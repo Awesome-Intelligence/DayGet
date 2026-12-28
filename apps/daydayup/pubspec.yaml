@@ -1,0 +1,27 @@
+name: daydayup
+description: DayDayUp —— 和 AI 一起学习的 app。第一批只有应用空壳（Mono 主题 + 品牌页脚 + 外壳）。
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+
+# pub 工作区成员：根 pubspec 的 workspace: 用 apps/* 通配，必须写这一行。
+resolution: workspace
+dependencies:
+  flutter:
+    sdk: flutter
+  # 底座 UI / 主题 / 文案 / 设置组件。
+  kit:
+    path: ../../kit
+  # Material 控件的新家（Flutter 3.47 起从 flutter SDK 拆出，官方包）。
+  # kit 的 ThemeData / Widget 类型都来自它，app 侧必须同源，否则两套 Theme 类型不互通。
+  material_ui: ^1.11.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
