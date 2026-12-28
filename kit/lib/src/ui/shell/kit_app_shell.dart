@@ -10,6 +10,16 @@ import '../../settings/theme_enums.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/kit_theme.dart';
 import '../../theme/theme_tokens.dart';
+import '../components/liquid_glass.dart';
+
+/// 支持的语言环境。繁体必须用 scriptCode 表达 —— `Locale('zh', 'Hant')`
+/// 会把 Hant 当成 countryCode，匹配不到 material_ui 的 zh_Hant 资源。
+final appSupportedLocales = <Locale>[
+  const Locale('zh'),
+  Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant'),
+  const Locale('en'),
+  const Locale('ja'),
+];
 
 /// 带设置的完整应用外壳 —— 一个 [AppSettings] 驱动整套主题 + 文案 + 语言。
 ///
@@ -43,6 +53,9 @@ class KitAppShell extends StatelessWidget {
     this.tokens,
     this.locale,
     this.debugShowCheckedModeBanner = false,
+    this.reduceTransparency = false,
+    this.reduceBrightness = false,
+    this.glassTintLevel = LiquidGlassTintLevel.regular,
   }) : assert(
          home != null || routerConfig != null,
          '要么给 home，要么给 routerConfig —— 两个都没有的话没东西可显示',
@@ -73,32 +86,75 @@ class KitAppShell extends StatelessWidget {
 
   final bool debugShowCheckedModeBanner;
 
+  /// 系统是否开启「降低透明度」（iOS Reduce Transparency 无直接 MediaQuery API，
+  /// 可由宿主经平台通道传入；「增强对比度」会自动触发同等回退）。
+  final bool reduceTransparency;
+
+  /// 系统是否开启「减少明亮效果」（iOS 26.4+，压抑按压闪光与镜面高光）。
+  final bool reduceBrightness;
+
+  /// iOS 27 Liquid Glass 透明度滑块档位（超透明 ↔ 完全着色）。
+  final LiquidGlassTintLevel glassTintLevel;
+
   @override
   Widget build(BuildContext context) {
     final style = settings.themeStyle;
     final language = settings.language;
     final router = routerConfig;
+    final isIos26 = style == ThemeStyle.ios26;
 
     // 主题和文案的注入 —— 两条路径（MaterialApp / MaterialApp.router）共用。
     Widget inject(BuildContext context, Widget? child) {
       // 到了这里 Theme 已经按 themeMode 定好，反查就得到「实际生效的深浅」——
       // 跟随系统时不用自己监听平台亮度。
       final isDark = Theme.of(context).brightness == Brightness.dark;
-      final resolved = tokens ?? tokensFor(style, isDark);
+      final mq = MediaQuery.maybeOf(context);
+      final highContrast = mq?.highContrast ?? false;
+      final boldText = mq?.boldText ?? false;
+      final resolved =
+          tokens ??
+          tokensFor(
+            style,
+            isDark,
+            highContrast: highContrast,
+            boldText: boldText,
+          );
       // system 语言要按「系统实际给的 locale」落，不能用 settings.language 猜。
+      // 必须传整个 Locale：繁简的 languageCode 都是 zh，只看 languageCode 会落回简体。
       final effectiveLanguage = language == AppLanguage.system
-          ? AppLanguage.fromSystemLanguage(Localizations.localeOf(context).languageCode)
+          ? AppLanguage.fromLocale(Localizations.localeOf(context))
           : language;
 
-      return KitTheme(
-        tokens: resolved,
-        reducedMotion: settings.reducedMotion,
-        child: KitStringsScope(
-          strings: KitStrings.forLanguage(effectiveLanguage),
-          child: child ?? const SizedBox.shrink(),
+      final content = child ?? const SizedBox.shrink();
+      // 用同步后的 tokens 再套一层 Theme：Material 控件（TextField/TextButton 等）
+      // 也跟随粗体文本与增强对比度，不只是 kit 组件。
+      return Theme(
+        data: kitThemeData(resolved),
+        child: KitTheme(
+          tokens: resolved,
+          reducedMotion:
+              settings.reducedMotion ||
+              (mq?.disableAnimations ?? false) ||
+              (mq?.reduceMotion ?? false),
+          reduceTransparency: reduceTransparency || highContrast,
+          reduceBrightness: reduceBrightness || highContrast,
+          glassTintLevel: glassTintLevel,
+          child: KitStringsScope(
+            strings: KitStrings.forLanguage(effectiveLanguage),
+            child: resolved.themeStyle == ThemeStyle.ios26
+                ? LiquidGlassBackdrop(child: content)
+                : content,
+          ),
         ),
       );
     }
+
+    final hcLight = isIos26
+        ? kitThemeData(ios26ThemeTokens(false, highContrast: true))
+        : null;
+    final hcDark = isIos26
+        ? kitThemeData(ios26ThemeTokens(true, highContrast: true))
+        : null;
 
     if (router != null) {
       return MaterialApp.router(
@@ -106,9 +162,11 @@ class KitAppShell extends StatelessWidget {
         debugShowCheckedModeBanner: debugShowCheckedModeBanner,
         theme: kitThemeData(tokens ?? tokensFor(style, false)),
         darkTheme: kitThemeData(tokens ?? tokensFor(style, true)),
+        highContrastTheme: hcLight,
+        highContrastDarkTheme: hcDark,
         themeMode: _themeModeOf(settings.appearanceMode),
         locale: locale ?? _localeOf(language),
-        supportedLocales: const [Locale('zh'), Locale('en')],
+        supportedLocales: appSupportedLocales,
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
         routerConfig: router,
         builder: inject,
@@ -120,9 +178,11 @@ class KitAppShell extends StatelessWidget {
       debugShowCheckedModeBanner: debugShowCheckedModeBanner,
       theme: kitThemeData(tokens ?? tokensFor(style, false)),
       darkTheme: kitThemeData(tokens ?? tokensFor(style, true)),
+      highContrastTheme: hcLight,
+      highContrastDarkTheme: hcDark,
       themeMode: _themeModeOf(settings.appearanceMode),
       locale: locale ?? _localeOf(language),
-      supportedLocales: const [Locale('zh'), Locale('en')],
+      supportedLocales: appSupportedLocales,
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       builder: inject,
       home: home,
@@ -131,17 +191,23 @@ class KitAppShell extends StatelessWidget {
 }
 
 ThemeMode _themeModeOf(AppearanceMode mode) => switch (mode) {
-      AppearanceMode.system => ThemeMode.system,
-      AppearanceMode.light => ThemeMode.light,
-      AppearanceMode.dark => ThemeMode.dark,
-    };
+  AppearanceMode.system => ThemeMode.system,
+  AppearanceMode.light => ThemeMode.light,
+  AppearanceMode.dark => ThemeMode.dark,
+};
 
 /// 语言偏好 → MaterialApp 的 locale。
 ///
-/// [AppLanguage.tag] 是给平台 API 用的 BCP-47 全称（`zh-Hans`），
-/// 这里只取主语言段做应用内覆盖 —— 底座只区分中英，不漏到 `zh-Hant` 这一层。
+/// [AppLanguage.tag] 是给平台 API 用的 BCP-47 全称，这里转成 Flutter 的
+/// [Locale]；繁体用 scriptCode='Hant' 而不是 countryCode，才能命中
+/// material_ui 里的 zh_Hant 资源。
 Locale? _localeOf(AppLanguage language) => switch (language) {
-      AppLanguage.system => null,
-      AppLanguage.chinese => const Locale('zh'),
-      AppLanguage.english => const Locale('en'),
-    };
+  AppLanguage.system => null,
+  AppLanguage.chinese => const Locale('zh'),
+  AppLanguage.traditionalChinese => Locale.fromSubtags(
+    languageCode: 'zh',
+    scriptCode: 'Hant',
+  ),
+  AppLanguage.english => const Locale('en'),
+  AppLanguage.japanese => const Locale('ja'),
+};

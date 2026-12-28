@@ -13,3 +13,7 @@ export 'src/membership_store.dart';
 export 'src/usage_tracker.dart';
 export 'src/membership_manager.dart';
 export 'src/plan_option.dart';
+export 'src/product_catalog.dart';
+export 'src/entitlement.dart';
+export 'src/change_strategy.dart';
+export 'src/paywall_state.dart';

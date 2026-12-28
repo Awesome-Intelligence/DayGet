@@ -1,7 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../settings/theme_enums.dart';
+import '../../theme/kit_icons.dart';
 import '../../theme/kit_theme.dart';
 import 'cards.dart';
+import 'progress.dart';
 import 'tag_text.dart';
 
 /// 列表条目 —— M3 ListItem 等价物。
@@ -65,15 +68,23 @@ class AppListItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = KitTheme.of(context);
     final scheme = tokens.colorScheme;
+    final ios26 = tokens.themeStyle == ThemeStyle.ios26;
 
     final leading = _buildLeading(context);
-    final trailing = trailingContent ??
+    final trailing =
+        trailingContent ??
         (trailingText == null
             ? null
             : Text(
                 trailingText!,
-                style: tokens.textTheme.labelLarge
-                    ?.copyWith(color: scheme.onSurfaceVariant),
+                style:
+                    (ios26
+                            ? tokens.textTheme.bodyLarge
+                            : tokens.textTheme.labelLarge)
+                        ?.copyWith(
+                          fontWeight: ios26 ? FontWeight.w400 : null,
+                          color: scheme.onSurfaceVariant,
+                        ),
               ));
 
     Widget body = Row(
@@ -81,7 +92,7 @@ class AppListItem extends StatelessWidget {
       children: [
         if (leading != null) ...[
           leading,
-          const SizedBox(width: 16),
+          SizedBox(width: themedSpace(context, 16)),
         ],
         Expanded(
           child: Column(
@@ -104,45 +115,57 @@ class AppListItem extends StatelessWidget {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8),
+                    SizedBox(width: themedSpace(context, 8)),
                   ],
                   Expanded(
                     child: Text(
                       headlineText,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: tokens.textTheme.titleSmall,
+                      style: ios26
+                          ? tokens.textTheme.bodyLarge?.copyWith(
+                              fontWeight: accessibleFontWeight(
+                                context,
+                                FontWeight.w400,
+                              ),
+                            )
+                          : tokens.textTheme.titleSmall,
                     ),
                   ),
                 ],
               ),
               if (supportingText != null) ...[
-                const SizedBox(height: 2),
+                SizedBox(height: themedSpace(context, 2)),
                 Text(
                   supportingText!,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: tokens.textTheme.bodySmall
-                      ?.copyWith(color: scheme.onSurfaceVariant),
-                ),
-              ],
-              if (progress != null) ...[
-                const SizedBox(height: 8),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(2),
-                  child: LinearProgressIndicator(
-                    value: progress!.clamp(0.0, 1.0).toDouble(),
-                    minHeight: 4,
-                    color: scheme.primary,
-                    backgroundColor: tokens.extras.surfaceVariant,
+                  style: tokens.textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
                   ),
                 ),
               ],
+              if (progress != null) ...[
+                SizedBox(height: themedSpace(context, 8)),
+                if (ios26)
+                  // iOS 26 统一走确定型进度条组件（6pt、3pt 圆角、走减动效 token）。
+                  LinearProgressBar(progress: progress!, color: scheme.primary)
+                else
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(2),
+                    child: LinearProgressIndicator(
+                      value: progress!.clamp(0.0, 1.0).toDouble(),
+                      minHeight: 4,
+                      color: scheme.primary,
+                      backgroundColor: tokens.extras.surfaceVariant,
+                    ),
+                  ),
+              ],
               if (tags.isNotEmpty) ...[
-                const SizedBox(height: 6),
+                SizedBox(height: themedSpace(context, 6)),
                 Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
+                  spacing: themedSpace(context, 8),
+                  runSpacing: themedSpace(context, 4),
                   children: [
                     for (final tag in tags.take(3))
                       TagText(
@@ -157,7 +180,7 @@ class AppListItem extends StatelessWidget {
           ),
         ),
         if (trailing != null) ...[
-          const SizedBox(width: 12),
+          SizedBox(width: themedSpace(context, 12)),
           trailing,
         ],
       ],
@@ -167,13 +190,23 @@ class AppListItem extends StatelessWidget {
     body = ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 48),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        padding: themedInsets(
+          context,
+          const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        ),
         child: body,
       ),
     );
 
     if (onTap == null) return body;
-    return InkWell(onTap: onTap, child: body);
+    return InkWell(
+      onTap: onTap,
+      highlightColor: ios26
+          ? scheme.onSurface.withValues(alpha: tokens.isDark ? 0.14 : 0.08)
+          : null,
+      splashColor: ios26 ? Colors.transparent : null,
+      child: body,
+    );
   }
 
   Widget? _buildLeading(BuildContext context) {
@@ -200,19 +233,25 @@ class AppListItem extends StatelessWidget {
     if (leadingBadge != null || leadingBadgeLabel != null) {
       final color = leadingBadgeColor ?? scheme.primary;
       final label = leadingBadgeLabel ?? leadingBadge?.toString() ?? '';
+      final isIos26 = KitTheme.of(context).themeStyle == ThemeStyle.ios26;
       return Semantics(
         label: label,
         child: Container(
           width: 40,
           height: 40,
-          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          decoration: BoxDecoration(
+            color: isIos26 ? color.withValues(alpha: 0.14) : color,
+            shape: BoxShape.circle,
+          ),
           alignment: Alignment.center,
           child: Text(
             label,
-            style: KitTheme.of(context)
-                .textTheme
-                .titleSmall
-                ?.copyWith(color: scheme.surface),
+            style: KitTheme.of(context).textTheme.titleSmall?.copyWith(
+              color: isIos26
+                  ? _readableBadgeText(context, color)
+                  : scheme.surface,
+              fontWeight: isIos26 ? FontWeight.w600 : null,
+            ),
           ),
         ),
       );
@@ -220,6 +259,27 @@ class AppListItem extends StatelessWidget {
 
     return null;
   }
+}
+
+/// iOS 26 优先级徽章是 14% 同色淡底 + 彩色数字，浅色系统蓝/橙等小字需加深至 ≥4.5:1。
+Color _readableBadgeText(BuildContext context, Color color) {
+  final tokens = KitTheme.of(context);
+  final base = tokens.isDark ? const Color(0xFF1C1C1E) : Colors.white;
+  final bg = Color.alphaBlend(color.withValues(alpha: 0.14), base);
+  double contrast(Color a, Color b) {
+    final la = a.computeLuminance();
+    final lb = b.computeLuminance();
+    final hi = la > lb ? la : lb;
+    final lo = la > lb ? lb : la;
+    return (hi + 0.05) / (lo + 0.05);
+  }
+
+  var current = color;
+  final target = tokens.isDark ? Colors.white : Colors.black;
+  for (var i = 0; i < 12 && contrast(current, bg) < 4.5; i++) {
+    current = Color.lerp(current, target, 0.15)!;
+  }
+  return current;
 }
 
 /// 列表底部的添加入口。
@@ -236,9 +296,51 @@ class AddListItem extends StatelessWidget {
     final tokens = KitTheme.of(context);
     final scheme = tokens.colorScheme;
 
+    if (tokens.themeStyle == ThemeStyle.ios26) {
+      // iOS 26 添加行是普通列表行：蓝色标签文字（小号字加深保证对比）+ ≥44pt 行高与按压态。
+      return Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: tokens.shapes.small,
+          highlightColor: ios26PressHighlightColor(context),
+          splashColor: Colors.transparent,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 44),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              child: Row(
+                children: [
+                  Icon(
+                    themedIcon(context, Icons.add),
+                    size: 20,
+                    color: scheme.primary,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      text,
+                      style: tokens.textTheme.bodyLarge?.copyWith(
+                        fontSize: 17,
+                        fontWeight: accessibleFontWeight(
+                          context,
+                          FontWeight.w400,
+                        ),
+                        color: themedAccentTextColor(context, smallText: false),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     return AppCard(
       onTap: onTap,
-      padding: const EdgeInsets.all(12),
+      padding: themedInsets(context, const EdgeInsets.all(12)),
       child: Row(
         children: [
           Container(
@@ -246,17 +348,25 @@ class AddListItem extends StatelessWidget {
             height: 40,
             decoration: BoxDecoration(
               // 深色下 10%、浅色下 5%：同一个视觉强度，深色背景需要更多不透明度。
-              color: scheme.primary.withValues(alpha: tokens.isDark ? 0.10 : 0.05),
+              color: scheme.primary.withValues(
+                alpha: tokens.isDark ? 0.10 : 0.05,
+              ),
               shape: BoxShape.circle,
             ),
             alignment: Alignment.center,
-            child: Icon(Icons.add, size: 20, color: scheme.primary),
+            child: Icon(
+              themedIcon(context, Icons.add),
+              size: 20,
+              color: scheme.primary,
+            ),
           ),
-          const SizedBox(width: 12),
+          SizedBox(width: themedSpace(context, 12)),
           Expanded(
             child: Text(
               text,
-              style: tokens.textTheme.bodyLarge?.copyWith(color: scheme.primary),
+              style: tokens.textTheme.bodyLarge?.copyWith(
+                color: scheme.primary,
+              ),
             ),
           ),
         ],

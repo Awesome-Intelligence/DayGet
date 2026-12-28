@@ -1,14 +1,25 @@
+import 'dart:math' as math;
+
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoActivityIndicator;
 import 'package:material_ui/material_ui.dart';
 
+import '../../i18n/kit_strings.dart';
+import '../../settings/theme_enums.dart';
+import '../../theme/kit_icons.dart';
+import '../../theme/kit_shapes.dart';
 import '../../theme/kit_theme.dart';
+import 'buttons.dart';
+import 'liquid_glass.dart';
 
-/// 页头 —— 完全对齐 M3 TopAppBar 规范。
+/// 页头 —— M3 风格对齐 TopAppBar 规范；iOS 26 风格对齐 HIG Liquid Glass Toolbars。
 ///
-/// 布局：`[leading1][leading2] [标题] [action1][action2][menu]`，
-/// 64 高、标题绝对居中、没有多余空行。
+/// 非 iOS 26 布局：`[leading1][leading2] [标题] [action1][action2][menu]`，
+/// 64 高、标题居中（被左右按钮挤开时自动收字）、surface 实色底。
 ///
-/// 状态栏内边距在组件内部处理（`SafeArea` 只吃顶部）：内容往下避开状态栏，
-/// 底色仍然铺到屏幕最顶端 —— app 开了 edge-to-edge 也不会被状态栏盖住。
+/// iOS 26：56 高、不铺整条背景色/磨砂条，单色玻璃圆钮/胶囊直接浮在内容上；
+/// 相邻图标按钮自动合并为一颗胶囊分组；`prominentLabel` 用强调色染背景的
+/// 主操作胶囊放在最右侧（每栏最多一个，支持 `prominentLoading` 活动指示器）。
+/// 内容滚动穿过页头下方时，页面可在栏下缘挂载 `ScrollEdgeEffect`。
 class Header extends StatelessWidget {
   const Header({
     super.key,
@@ -21,6 +32,9 @@ class Header extends StatelessWidget {
     this.menu,
     this.onTitleClick,
     this.maxChars,
+    this.prominentLabel,
+    this.onProminentTap,
+    this.prominentLoading = false,
   });
 
   final String title;
@@ -45,84 +59,590 @@ class Header extends StatelessWidget {
   /// 标题场景用不上。
   final int? maxChars;
 
+  /// HIG 工具栏主操作（如 Done / Save / 完成）：放在 trailing 最右侧、独立分组，
+  /// 用强调色染背景（prominent）而非只给图标上色；整个工具栏最多一个。
+  final String? prominentLabel;
+  final VoidCallback? onProminentTap;
+  final bool prominentLoading;
+
   @override
   Widget build(BuildContext context) {
     final tokens = KitTheme.of(context);
 
-    return Container(
-      // 底色先铺满（含状态栏区域），再由 SafeArea 把内容顶下来。
+    final ios26 = tokens.themeStyle == ThemeStyle.ios26;
+    if (ios26) return _buildIos26Bar(context);
+
+    final bar = Container(
       color: tokens.colorScheme.surface,
       child: SafeArea(
         bottom: false,
         child: SizedBox(
           height: 64,
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Padding(
-                  padding: const EdgeInsets.only(left: 4),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (leading1 != null) leading1!,
-                      if (leading2 != null) leading2!,
-                    ],
-                  ),
-                ),
-              ),
-              // 标题行用 maxLines/ellipsis 自己收字，所以这里不用 Expanded ——
-              // 左右两组按钮压在 Stack 上层，标题超宽会先被截断再被盖住。
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 96),
-                child: InkWell(
-                  onTap: onTitleClick,
-                  borderRadius: tokens.shapes.small,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (titleIcon != null) ...[
-                        titleIcon!,
-                        const SizedBox(width: 8),
+          child: IconTheme(
+            data: IconThemeData(color: IconTheme.of(context).color, size: null),
+            child: CustomMultiChildLayout(
+              delegate: _HeaderLayoutDelegate(),
+              children: [
+                LayoutId(
+                  id: _HeaderSlot.leading,
+                  child: Padding(
+                    padding: themedInsets(
+                      context,
+                      const EdgeInsets.only(left: 4),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (leading1 != null) leading1!,
+                        if (leading2 != null) leading2!,
                       ],
-                      Flexible(
-                        child: Text(
-                          _truncate(title, maxChars),
-                          style: tokens.textTheme.titleLarge,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
+                LayoutId(
+                  id: _HeaderSlot.title,
+                  child: InkWell(
+                    onTap: onTitleClick,
+                    borderRadius: tokens.shapes.small,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (titleIcon != null) ...[
+                          titleIcon!,
+                          SizedBox(width: themedSpace(context, 8)),
+                        ],
+                        Flexible(
+                          child: Text(
+                            _truncate(title, maxChars),
+                            style: tokens.textTheme.titleLarge,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
-              ),
-              Align(
-                alignment: Alignment.centerRight,
-                child: Padding(
-                  padding: const EdgeInsets.only(right: 4),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (action1 != null) action1!,
-                      if (action2 != null) action2!,
-                      if (menu != null) menu!,
-                    ],
+                LayoutId(
+                  id: _HeaderSlot.trailing,
+                  child: Padding(
+                    padding: themedInsets(
+                      context,
+                      const EdgeInsets.only(right: 4),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (action1 != null) action1!,
+                        if (action2 != null) action2!,
+                        if (menu != null) menu!,
+                        if (prominentLabel != null) ...[
+                          const SizedBox(width: 4),
+                          FilledButton(
+                            onPressed: prominentLoading ? null : onProminentTap,
+                            style: FilledButton.styleFrom(
+                              minimumSize: const Size(64, 40),
+                            ),
+                            child: Text(prominentLabel!),
+                          ),
+                        ],
+                      ],
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
     );
+    return bar;
+  }
+
+  /// iOS 26 导航栏：不再铺整条磨砂底和发丝分隔线，而是让一颗颗玻璃圆钮 / 玻璃胶囊
+  /// 直接悬浮在内容上（内容滚动时可从按钮之间的空隙透出）。
+  /// - 图标按钮：单颗变玻璃圆钮；相邻两颗及以上合并成同一颗玻璃胶囊（HIG 工具栏分组规则）。
+  /// - 图标颜色：默认近黑单色（monochrome），不用 iOS 17 的全员系统蓝。
+  Widget _buildIos26Bar(BuildContext context) {
+    final tokens = KitTheme.of(context);
+    final fg = tokens.colorScheme.onSurface;
+
+    final rawLeading = <Widget?>[leading1, leading2];
+    final leadingChildren = <Widget>[];
+    for (var i = 0; i < rawLeading.length; i++) {
+      final w = rawLeading[i];
+      if (w == null) continue;
+      leadingChildren.add(_wrapIos26BarItem(context, w, fg));
+      leadingChildren.add(const SizedBox(width: 8));
+    }
+    // 二级页没传 leading 时，自动补一颗 iOS 26 玻璃返回圆钮（左缘右滑手势也可用）。
+    if (leadingChildren.isEmpty && Navigator.canPop(context)) {
+      leadingChildren.add(
+        _ios26GlassIconCircle(
+          context,
+          iconData: themedIcon(context, Icons.chevron_left),
+          size: 25,
+          onTap: () => Navigator.maybePop(context),
+          tooltip: KitStringsScope.of(context).back,
+          fg: fg,
+          iconColor: fg,
+        ),
+      );
+    }
+    if (leadingChildren.isNotEmpty) {
+      leadingChildren.removeLast();
+    }
+
+    final trailingChildren = _buildIos26Trailing(context, fg);
+    // HIG「Toolbars / Layout」：不在栏下方铺整条实色或半透明磨砂背景条，
+    // 而是让玻璃钮/胶囊直接浮在内容上（滚动边缘效果由页面在栏下缘挂 ScrollEdgeEffect）。
+    return SafeArea(
+      bottom: false,
+      child: SizedBox(
+        height: 56,
+        child: CustomMultiChildLayout(
+          delegate: _HeaderLayoutDelegate(),
+          children: [
+            LayoutId(
+              id: _HeaderSlot.leading,
+              child: Padding(
+                padding: const EdgeInsets.only(left: 12),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: leadingChildren,
+                ),
+              ),
+            ),
+            LayoutId(
+              id: _HeaderSlot.title,
+              child: title.isEmpty
+                  ? const SizedBox.shrink()
+                  : InkWell(
+                      onTap: onTitleClick,
+                      borderRadius: tokens.shapes.small,
+                      highlightColor: ios26PressHighlightColor(context),
+                      splashColor: Colors.transparent,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          if (titleIcon != null) ...[
+                            titleIcon!,
+                            SizedBox(width: themedSpace(context, 6)),
+                          ],
+                          Flexible(
+                            child: Text(
+                              _truncate(title, maxChars),
+                              style: tokens.textTheme.headlineSmall,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+            ),
+            LayoutId(
+              id: _HeaderSlot.trailing,
+              child: Padding(
+                padding: const EdgeInsets.only(right: 12),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: trailingChildren,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _buildIos26Trailing(BuildContext context, Color fg) {
+    final items = <Widget?>[
+      action1,
+      action2,
+      menu,
+    ].whereType<Widget>().toList();
+    if (prominentLabel != null) {
+      items.add(
+        _Ios26ProminentBarAction(
+          label: prominentLabel!,
+          onTap: prominentLoading ? null : onProminentTap,
+          loading: prominentLoading,
+        ),
+      );
+    }
+    final out = <Widget>[];
+    var i = 0;
+    while (i < items.length) {
+      final w = items[i];
+      if (w is IconButton) {
+        final group = <IconButton>[];
+        while (i < items.length && items[i] is IconButton) {
+          group.add(items[i] as IconButton);
+          i++;
+        }
+        out.add(_ios26IconGroup(context, group, fg));
+        if (i < items.length) out.add(const SizedBox(width: 8));
+      } else {
+        out.add(_wrapIos26BarItem(context, w, fg));
+        i++;
+        if (i < items.length) out.add(const SizedBox(width: 8));
+      }
+    }
+    return out;
+  }
+
+  Widget _wrapIos26BarItem(BuildContext context, Widget w, Color fg) {
+    if (w is IconButton) return _ios26IconGroup(context, [w], fg);
+    if (w is TextActionButton) {
+      final tokens = KitTheme.of(context);
+      final enabled = w.enabled && w.onPressed != null;
+      return LiquidGlass(
+        borderRadius: KitShapes.pill,
+        tintOpacity: tokens.isDark ? 0.22 : 0.30,
+        blurSigma: 28,
+        shadow: true,
+        enabled: enabled,
+        onTap: enabled ? w.onPressed : null,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 44),
+          child: Center(
+            widthFactor: 1,
+            heightFactor: 1,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (w.icon != null) ...[
+                  Icon(themedIcon(context, w.icon!), size: 16, color: fg),
+                  const SizedBox(width: 5),
+                ],
+                Text(
+                  w.text,
+                  style: tokens.textTheme.bodyMedium?.copyWith(
+                    fontSize: 16,
+                    fontWeight: accessibleFontWeight(
+                      context,
+                      FontWeight.w500,
+                    ),
+                    color: enabled ? fg : tokens.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+    if (w is PopupMenuButton) {
+      // PopupMenuButton 本身不自带玻璃底：包进与其他工具钮一致的 44pt 玻璃圆钮。
+      final isDark = KitTheme.of(context).isDark;
+      return LiquidGlass(
+        borderRadius: BorderRadius.circular(999),
+        tintOpacity: isDark ? 0.22 : 0.30,
+        blurSigma: 28,
+        shadow: true,
+        child: SizedBox(
+          width: 44,
+          height: 44,
+          child: IconButtonTheme(
+            data: IconButtonThemeData(
+              style: IconButton.styleFrom(
+                minimumSize: const Size(44, 44),
+                maximumSize: const Size(44, 44),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                padding: EdgeInsets.zero,
+                foregroundColor: fg,
+              ),
+            ),
+            child: IconTheme(
+              data: IconThemeData(
+                color: fg,
+                size: 20,
+                applyTextScaling: true,
+              ),
+              child: Center(child: w),
+            ),
+          ),
+        ),
+      );
+    }
+    // SimpleMenuButton 等已经自带玻璃圆壳的组件直接透传。
+    return w;
+  }
+
+  Widget _ios26IconGroup(
+    BuildContext context,
+    List<IconButton> buttons,
+    Color fg,
+  ) {
+    final tokens = KitTheme.of(context);
+    if (buttons.length == 1) {
+      final b = buttons.first;
+      final enabled = b.onPressed != null;
+      final color = enabled ? fg : tokens.colorScheme.onSurfaceVariant;
+      return _ios26GlassIconCircle(
+        context,
+        iconData: _iconDataOf(context, b.icon),
+        fallbackIcon: b.icon,
+        size: 20,
+        onTap: b.onPressed,
+        tooltip: b.tooltip,
+        fg: fg,
+        iconColor: color,
+      );
+    }
+    return LiquidGlass(
+      borderRadius: KitShapes.pill,
+      tintOpacity: tokens.isDark ? 0.22 : 0.30,
+      blurSigma: 28,
+      shadow: true,
+      padding: const EdgeInsets.symmetric(horizontal: 2),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var i = 0; i < buttons.length; i++) ...[
+            if (i > 0) const SizedBox(width: 0),
+            _rawGlassTap(
+              context,
+              onTap: buttons[i].onPressed,
+              tooltip: buttons[i].tooltip,
+              // HIG 触控热区 ≥44×44pt（之前 38×36 明显偏小）。
+              width: 44,
+              height: 44,
+              child: _iconWidgetOf(
+                context,
+                buttons[i].icon,
+                size: 20,
+                color: buttons[i].onPressed == null
+                    ? tokens.colorScheme.onSurfaceVariant
+                    : fg,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _ios26GlassIconCircle(
+    BuildContext context, {
+    required IconData? iconData,
+    Widget? fallbackIcon,
+    double size = 19,
+    required VoidCallback? onTap,
+    required Color fg,
+    Color? iconColor,
+    String? tooltip,
+  }) {
+    final tokens = KitTheme.of(context);
+    // HIG：符号随文字缩放；圆形热区保底 44pt，放大后随符号一起长大。
+    final scaledIcon = MediaQuery.textScalerOf(context).scale(size);
+    final box = math.max(44.0, scaledIcon + 8);
+    Widget circle = LiquidGlass(
+      borderRadius: const BorderRadius.all(Radius.circular(999)),
+      tintOpacity: tokens.isDark ? 0.22 : 0.30,
+      blurSigma: 28,
+      shadow: true,
+      onTap: onTap,
+      enabled: onTap != null,
+      semanticLabel: tooltip,
+      child: SizedBox(
+        width: box,
+        height: box,
+        child: Center(
+          child: iconData != null
+              ? Icon(iconData, size: size, color: iconColor ?? fg)
+              : IconTheme(
+                  data: IconThemeData(
+                    size: size,
+                    color: iconColor ?? fg,
+                    applyTextScaling: true,
+                  ),
+                  child: fallbackIcon ?? const SizedBox.shrink(),
+                ),
+        ),
+      ),
+    );
+    if (tooltip != null && tooltip.isNotEmpty) {
+      circle = Tooltip(message: tooltip, child: circle);
+    }
+    return circle;
+  }
+
+  Widget _rawGlassTap(
+    BuildContext context, {
+    required VoidCallback? onTap,
+    required double width,
+    required double height,
+    required Widget child,
+    String? tooltip,
+  }) {
+    Widget inner = SizedBox(
+      width: width,
+      height: height,
+      child: Center(child: child),
+    );
+    // 在共享玻璃胶囊内部提供按压高亮（每个按钮独立的 44×44pt 热区与按压态）。
+    inner = Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        customBorder: const StadiumBorder(),
+        highlightColor: ios26PressHighlightColor(context),
+        splashColor: Colors.transparent,
+        child: inner,
+      ),
+    );
+    if (tooltip != null && tooltip.isNotEmpty) {
+      inner = Tooltip(message: tooltip, child: inner);
+    }
+    return Semantics(
+      button: true,
+      enabled: onTap != null,
+      label: tooltip,
+      child: inner,
+    );
+  }
+
+  IconData? _iconDataOf(BuildContext context, Widget w) {
+    if (w is Icon && w.icon != null) return themedIcon(context, w.icon!);
+    return null;
+  }
+
+  Widget _iconWidgetOf(
+    BuildContext context,
+    Widget w, {
+    required double size,
+    required Color color,
+  }) {
+    final data = _iconDataOf(context, w);
+    if (data != null) return Icon(data, size: size, color: color);
+    return IconTheme(
+      data: IconThemeData(size: size, color: color, applyTextScaling: true),
+      child: w,
+    );
   }
 }
+
+/// 页头排版：标题居中，但左右两组按钮各占各的位置，标题被挤开而不是被盖住。
+///
+/// 之前用 Stack 叠放，标题只预留固定的左右留白（96）—— 右侧按钮一多
+/// （比如「额度徽章 + 升级 + 设置」）就压到标题上，标题只剩半个字。
+/// 这里改成一次布局：先量左右两组，标题在剩下的空当里居中，
+/// 空当不够就收字（ellipsis）。
+class _HeaderLayoutDelegate extends MultiChildLayoutDelegate {
+  @override
+  void performLayout(Size size) {
+    final leading = layoutChild(
+      _HeaderSlot.leading,
+      BoxConstraints.loose(size),
+    );
+    final trailing = layoutChild(
+      _HeaderSlot.trailing,
+      BoxConstraints.loose(size),
+    );
+
+    final left = leading.width;
+    final right = size.width - trailing.width;
+    final free = (right - left).clamp(0.0, size.width);
+
+    final title = layoutChild(
+      _HeaderSlot.title,
+      BoxConstraints(
+        maxWidth: free,
+        minHeight: size.height,
+        maxHeight: size.height,
+      ),
+    );
+
+    // 先按屏幕居中，再夹回左右两组之间。
+    var x = (size.width - title.width) / 2;
+    if (x < left) x = left;
+    if (x + title.width > right) x = right - title.width;
+
+    positionChild(
+      _HeaderSlot.leading,
+      Offset(0, (size.height - leading.height) / 2),
+    );
+    positionChild(
+      _HeaderSlot.title,
+      Offset(x, (size.height - title.height) / 2),
+    );
+    positionChild(
+      _HeaderSlot.trailing,
+      Offset(size.width - trailing.width, (size.height - trailing.height) / 2),
+    );
+  }
+
+  @override
+  bool shouldRelayout(covariant _HeaderLayoutDelegate oldDelegate) => false;
+}
+
+/// 页头三个位置的 id。
+enum _HeaderSlot { leading, title, trailing }
 
 String _truncate(String title, int? maxChars) {
   if (maxChars == null || maxChars <= 0) return title;
   final runes = title.runes.toList();
   if (runes.length <= maxChars) return title;
   return '${String.fromCharCodes(runes.take(maxChars))}…';
+}
+
+/// 顶栏 prominent 主按钮（HIG：每栏最多一个、放 trailing、用背景染色强调）。
+class _Ios26ProminentBarAction extends StatelessWidget {
+  const _Ios26ProminentBarAction({
+    required this.label,
+    required this.onTap,
+    required this.loading,
+  });
+
+  final String label;
+  final VoidCallback? onTap;
+  final bool loading;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = KitTheme.of(context);
+    final disabled = onTap == null && !loading;
+    return LiquidGlass(
+      borderRadius: KitShapes.pill,
+      tint: disabled ? null : tokens.colorScheme.primary,
+      tintOpacity: disabled ? (tokens.isDark ? 0.26 : 0.30) : 0.92,
+      blurSigma: 24,
+      onTap: onTap,
+      enabled: onTap != null,
+      semanticLabel: label,
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 4),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 44),
+        child: Center(
+          widthFactor: 1,
+          heightFactor: 1,
+          child: loading
+              ? CupertinoActivityIndicator(
+                  radius: 9,
+                  color: tokens.colorScheme.onPrimary,
+                )
+              : Text(
+                  label,
+                  style: tokens.textTheme.labelLarge?.copyWith(
+                    fontSize: 16,
+                    fontWeight: accessibleFontWeight(
+                      context,
+                      FontWeight.w600,
+                    ),
+                    color: disabled
+                        ? tokens.colorScheme.onSurfaceVariant
+                        : tokens.colorScheme.onPrimary,
+                  ),
+                ),
+        ),
+      ),
+    );
+  }
 }

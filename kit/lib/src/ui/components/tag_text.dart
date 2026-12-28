@@ -1,6 +1,38 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../settings/theme_enums.dart';
+
+import '../../theme/kit_icons.dart';
 import '../../theme/kit_theme.dart';
+
+/// iOS 26 浅色底纹小标签文字保证 ≥4.5:1 对比度：业务标签色过浅时自动向黑/白微调，
+/// 本身达标的颜色（如 blueTextLight）保持原样。
+Color _readableTagColor(
+  Color color, {
+  required bool isDark,
+  required bool isSelected,
+}) {
+  final baseSurface = isDark ? const Color(0xFF1C1C1E) : Colors.white;
+  final bg = Color.alphaBlend(
+    color.withValues(alpha: isSelected ? 0.20 : 0.13),
+    baseSurface,
+  );
+  double luminance(Color c) => c.computeLuminance();
+  double contrast(Color a, Color b) {
+    final la = luminance(a);
+    final lb = luminance(b);
+    final hi = la > lb ? la : lb;
+    final lo = la > lb ? lb : la;
+    return (hi + 0.05) / (lo + 0.05);
+  }
+
+  var current = color;
+  final target = isDark ? Colors.white : Colors.black;
+  for (var i = 0; i < 12 && contrast(current, bg) < 4.5; i++) {
+    current = Color.lerp(current, target, 0.15)!;
+  }
+  return current;
+}
 
 /// 标签文字 —— 全局唯一的标签渲染形式，**不用胶囊底色**。
 ///
@@ -40,6 +72,70 @@ class TagText extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = KitTheme.of(context);
 
+    if (tokens.themeStyle == ThemeStyle.ios26) {
+      final textColor = _readableTagColor(
+        color,
+        isDark: tokens.isDark,
+        isSelected: isSelected,
+      );
+      final label = Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            text,
+            style: tokens.textTheme.labelMedium?.copyWith(
+              fontSize: 12,
+              fontWeight: accessibleFontWeight(context, FontWeight.w500),
+              color: textColor,
+            ),
+          ),
+          if (isSelected && showSelectedIcon) ...[
+            const SizedBox(width: 3),
+            Icon(themedIcon(context, selectedIcon), size: 12, color: textColor),
+          ],
+        ],
+      );
+      Widget chip = Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: isSelected ? 0.20 : 0.13),
+          borderRadius: tokens.shapes.extraSmall,
+          border: isSelected
+              ? Border.all(color: color.withValues(alpha: 0.45), width: 1)
+              : null,
+        ),
+        child: label,
+      );
+      if (onTap != null) {
+        // 视觉标签保持紧凑，但热区扩到 ≥44×44pt（HIG Buttons）并补按压态与语义。
+        return Semantics(
+          button: true,
+          selected: isSelected,
+          label: text,
+          excludeSemantics: true,
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: onTap,
+              borderRadius: tokens.shapes.extraSmall,
+              highlightColor: ios26PressHighlightColor(context),
+              splashColor: Colors.transparent,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 44, minWidth: 44),
+                child: Align(
+                  alignment: Alignment.center,
+                  widthFactor: 1,
+                  heightFactor: 1,
+                  child: chip,
+                ),
+              ),
+            ),
+          ),
+        );
+      }
+      return chip;
+    }
+
     Widget content = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -52,8 +148,8 @@ class TagText extends StatelessWidget {
           ),
         ),
         if (isSelected && showSelectedIcon) ...[
-          const SizedBox(width: 4),
-          Icon(selectedIcon, size: 14, color: color),
+          SizedBox(width: themedSpace(context, 4)),
+          Icon(themedIcon(context, selectedIcon), size: 14, color: color),
         ],
       ],
     );
@@ -61,7 +157,10 @@ class TagText extends StatelessWidget {
     if (isSelected) {
       // 选中态用小圆角描边。大圆角空心描边读起来还是「胶囊」，小圆角才像勾选框。
       content = Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        padding: themedInsets(
+          context,
+          const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        ),
         decoration: BoxDecoration(
           border: Border.all(
             color: color,

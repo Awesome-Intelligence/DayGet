@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../i18n/kit_strings.dart';
+import '../../settings/theme_enums.dart';
 import '../../theme/kit_theme.dart';
+import '../../theme/motion.dart';
 
 /// 线性进度条：高 8、圆角 4。
 ///
@@ -24,17 +26,21 @@ class LinearProgressBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = KitTheme.of(context);
-    final reduced = KitTheme.reducedMotionOf(context);
     final value = progress.clamp(0.0, 1.0).toDouble();
 
+    final ios26 = tokens.themeStyle == ThemeStyle.ios26;
     return ClipRRect(
-      borderRadius: themedCorner(context, 4),
+      borderRadius: themedCorner(context, ios26 ? 3 : 4),
       child: SizedBox(
-        height: 8,
+        height: ios26 ? 6 : 8,
         child: TweenAnimationBuilder<double>(
           tween: Tween<double>(end: value),
-          duration: reduced ? Duration.zero : const Duration(milliseconds: 300),
-          curve: Curves.easeOutCubic,
+          duration: ios26MotionDuration(
+            context,
+            Ios26Motion.standard,
+            fallback: const Duration(milliseconds: 300),
+          ),
+          curve: motionCurve(context, Curves.easeOutCubic),
           builder: (context, v, _) => LinearProgressIndicator(
             value: v,
             color: color ?? tokens.colorScheme.primary,
@@ -70,18 +76,27 @@ class CircularProgressIndicatorWithText extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = KitTheme.of(context);
     final s = KitStringsScope.of(context);
-    final reduced = KitTheme.reducedMotionOf(context);
     final value = progress.clamp(0.0, 1.0).toDouble();
-    final textStyle =
-        size >= 60 ? tokens.textTheme.labelMedium : tokens.textTheme.labelSmall;
+    final baseStyle = size >= 60
+        ? tokens.textTheme.labelMedium
+        : tokens.textTheme.labelSmall;
+    // 等宽数字防止百分比变化时左右跳动。
+    final textStyle = baseStyle?.copyWith(
+      fontFeatures: const [FontFeature.tabularFigures()],
+      color: tokens.colorScheme.onSurface,
+    );
 
     return SizedBox(
       width: size,
       height: size,
       child: TweenAnimationBuilder<double>(
         tween: Tween<double>(end: value),
-        duration: reduced ? Duration.zero : const Duration(milliseconds: 300),
-        curve: Curves.easeOutCubic,
+        duration: ios26MotionDuration(
+          context,
+          Ios26Motion.standard,
+          fallback: const Duration(milliseconds: 300),
+        ),
+        curve: motionCurve(context, Curves.easeOutCubic),
         builder: (context, v, _) => Stack(
           alignment: Alignment.center,
           children: [

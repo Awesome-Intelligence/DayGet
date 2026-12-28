@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../i18n/kit_strings.dart';
+import '../../settings/theme_enums.dart';
+import '../../theme/kit_icons.dart';
 import '../../theme/kit_theme.dart';
 import '../../theme/theme_tokens.dart';
 import '../components/adaptive_grid.dart';
@@ -8,6 +10,7 @@ import '../components/cards.dart';
 import '../components/chips.dart';
 import '../components/header.dart';
 import '../components/motion.dart';
+import '../components/scroll_edge_effect.dart';
 import '../components/search_bar.dart';
 
 /// 列表页的三种呈现方式。
@@ -74,6 +77,7 @@ class KitListScreen<T> extends StatelessWidget {
     this.itemKey,
     this.listPadding = const EdgeInsets.all(16),
     this.itemSpacing = 8,
+    this.backgroundColor,
   });
 
   final String title;
@@ -140,12 +144,19 @@ class KitListScreen<T> extends StatelessWidget {
   /// 列表项间距。
   final double itemSpacing;
 
+  /// 模板底色。传 `Colors.transparent` 可以让页面透出外层的毛玻璃 / 纸纹背景
+  /// （见 `VibrancyBackdrop` / `PaperTexture`）；不传用主题底色。
+  final Color? backgroundColor;
+
   @override
   Widget build(BuildContext context) {
     final tokens = KitTheme.of(context);
+    if (tokens.themeStyle == ThemeStyle.ios26) {
+      return _Ios26ListLayout<T>(screen: this);
+    }
 
     return ColoredBox(
-      color: tokens.extras.background,
+      color: backgroundColor ?? tokens.extras.background,
       child: Column(
         children: [
           Header(
@@ -154,7 +165,7 @@ class KitListScreen<T> extends StatelessWidget {
             title: isSearchActive ? '' : title,
             leading1: isSearchActive
                 ? IconButton(
-                    icon: const Icon(Icons.arrow_back, size: 24),
+                    icon: Icon(themedIcon(context, Icons.arrow_back), size: 24),
                     tooltip: KitStringsScope.of(context).back,
                     onPressed: () => onSearchActiveChange(false),
                   )
@@ -162,7 +173,7 @@ class KitListScreen<T> extends StatelessWidget {
             action1: isSearchActive
                 ? null
                 : IconButton(
-                    icon: const Icon(Icons.search, size: 24),
+                    icon: Icon(themedIcon(context, Icons.search), size: 24),
                     tooltip: KitStringsScope.of(context).search,
                     onPressed: onSearchClick,
                   ),
@@ -183,17 +194,26 @@ class KitListScreen<T> extends StatelessWidget {
         // 搜索 + 筛选区：底色用 surface，和列表区的 background 拉开一层，
         // 滚动时列表从下面穿过去也不会粘在一起。
         ColoredBox(
-          color: tokens.colorScheme.surface,
+          // iOS 26：筛选胶囊直接浮在干净底色上，不铺一条不透明白色横条。
+          color: tokens.themeStyle == ThemeStyle.ios26
+              ? Colors.transparent
+              : tokens.colorScheme.surface,
           child: Column(
             children: [
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+                padding: themedInsets(
+                  context,
+                  const EdgeInsets.symmetric(horizontal: 16),
+                ),
                 child: Column(
                   children: [
                     CollapsibleSection(
                       isVisible: isSearchActive,
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        padding: themedInsets(
+                          context,
+                          const EdgeInsets.symmetric(vertical: 8),
+                        ),
                         child: KitSearchBar(
                           query: searchQuery,
                           onQueryChange: onSearchQueryChange,
@@ -204,7 +224,10 @@ class KitListScreen<T> extends StatelessWidget {
                     CollapsibleSection(
                       isVisible: !isSearchActive,
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        padding: themedInsets(
+                          context,
+                          const EdgeInsets.symmetric(vertical: 8),
+                        ),
                         // 用 Row 而不是横向 ListView：筛选标签一般 3–6 个，
                         // 建一份懒列表不划算，还会因为拿不到确定高度而需要写死行高
                         // （写死就会把 Chip 的 48 触控区裁掉）。
@@ -212,8 +235,13 @@ class KitListScreen<T> extends StatelessWidget {
                           scrollDirection: Axis.horizontal,
                           child: Row(
                             children: [
-                              for (var i = 0; i < filterOptions.length; i++) ...[
-                                if (i > 0) const SizedBox(width: 8),
+                              for (
+                                var i = 0;
+                                i < filterOptions.length;
+                                i++
+                              ) ...[
+                                if (i > 0)
+                                  SizedBox(width: themedSpace(context, 8)),
                                 KitFilterChip(
                                   title: filterOptions[i],
                                   isSelected: selectedFilterIndex == i,
@@ -250,7 +278,7 @@ class KitListScreen<T> extends StatelessWidget {
                     }
                     return viewMode == ListViewMode.gallery
                         ? _gallery(context)
-                        : _list();
+                        : _list(context);
                   },
                 ),
         ),
@@ -259,17 +287,17 @@ class KitListScreen<T> extends StatelessWidget {
     );
   }
 
-  Widget _list() {
+  Widget _list(BuildContext context) {
     // 空列表走不到这里（上面已经分给空态），所以 items 非空。
     if (itemSpacing <= 0) {
       return ListView.builder(
-        padding: listPadding,
+        padding: themedInsets(context, listPadding),
         itemCount: items.length,
         itemBuilder: (context, i) => _item(items[i]),
       );
     }
     return ListView.separated(
-      padding: listPadding,
+      padding: themedInsets(context, listPadding),
       itemCount: items.length,
       separatorBuilder: (_, __) => SizedBox(height: itemSpacing),
       itemBuilder: (context, i) => _item(items[i]),
@@ -281,7 +309,7 @@ class KitListScreen<T> extends StatelessWidget {
       builder: (context, constraints) {
         final spacing = gridSpacingFor(constraints.maxWidth);
         return GridView.builder(
-          padding: EdgeInsets.all(spacing.margin),
+          padding: themedInsets(context, EdgeInsets.all(spacing.margin)),
           // 列数下限用调用方给的 galleryColumns：自适应算法在窄窗口下只保证 2 列，
           // 而两列的照片墙在平板上显得很空。
           gridDelegate: adaptiveGridDelegate(
@@ -311,6 +339,202 @@ class KitListScreen<T> extends StatelessWidget {
   }
 }
 
+/// iOS 26 列表模板布局：
+/// - 顶部悬浮无底色 `Header` + 34pt Large Title（官方 Large Title 34/w700）；
+/// - 列表向下滚动时 Large Title 收起、`Header` 淡入 17pt 标准标题，并在列表上缘显示
+///   `ScrollEdgeEffect`（渐进模糊 + 底色雾），不铺整条磨砂长条；
+/// - 搜索与筛选胶囊保持互斥；底部预留悬浮标签栏高度的安全间距。
+class _Ios26ListLayout<T> extends StatefulWidget {
+  const _Ios26ListLayout({required this.screen});
+
+  final KitListScreen<T> screen;
+
+  @override
+  State<_Ios26ListLayout<T>> createState() => _Ios26ListLayoutState<T>();
+}
+
+class _Ios26ListLayoutState<T> extends State<_Ios26ListLayout<T>> {
+  bool _scrolled = false;
+
+  bool _onScroll(ScrollNotification notification) {
+    if (notification.metrics.axis == Axis.vertical) {
+      final next = notification.metrics.pixels > 12;
+      if (next != _scrolled) setState(() => _scrolled = next);
+    }
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final screen = widget.screen;
+    final tokens = KitTheme.of(context);
+    final strings = KitStringsScope.of(context);
+    final topInset = MediaQuery.paddingOf(context).top;
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final isDefaultPadding = screen.listPadding == const EdgeInsets.all(16);
+    final effectivePadding = isDefaultPadding
+        ? EdgeInsets.fromLTRB(16, 6, 16, bottomInset + 104)
+        : screen.listPadding;
+
+    return ColoredBox(
+      color: screen.backgroundColor ?? tokens.extras.background,
+      child: Column(
+        children: [
+          SizedBox(height: topInset),
+          Header(
+            title: screen.isSearchActive || !_scrolled ? '' : screen.title,
+            leading1: screen.isSearchActive
+                ? IconButton(
+                    icon: Icon(themedIcon(context, Icons.arrow_back), size: 22),
+                    tooltip: strings.back,
+                    onPressed: () => screen.onSearchActiveChange(false),
+                  )
+                : null,
+            action1: screen.isSearchActive
+                ? null
+                : IconButton(
+                    icon: Icon(themedIcon(context, Icons.search), size: 22),
+                    tooltip: strings.search,
+                    onPressed: screen.onSearchClick,
+                  ),
+            action2: screen.action2,
+            menu: screen.menu,
+          ),
+          CollapsibleSection(
+            isVisible: !screen.isSearchActive && !_scrolled,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 2),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  screen.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: tokens.textTheme.displayLarge,
+                ),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Column(
+              children: [
+                CollapsibleSection(
+                  isVisible: screen.isSearchActive,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: KitSearchBar(
+                      query: screen.searchQuery,
+                      onQueryChange: screen.onSearchQueryChange,
+                      onSearch: () {},
+                    ),
+                  ),
+                ),
+                if (screen.filterOptions.isNotEmpty)
+                  CollapsibleSection(
+                    isVisible: !screen.isSearchActive,
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 2, bottom: 8),
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            for (
+                              var i = 0;
+                              i < screen.filterOptions.length;
+                              i++
+                            ) ...[
+                              if (i > 0) const SizedBox(width: 8),
+                              KitFilterChip(
+                                title: screen.filterOptions[i],
+                                isSelected: screen.selectedFilterIndex == i,
+                                onTap: () => screen.onFilterSelected(i),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          if (screen.headerContentTop != null) screen.headerContentTop!,
+          if (screen.headerContentBottom != null) screen.headerContentBottom!,
+          Expanded(
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: NotificationListener<ScrollNotification>(
+                    onNotification: _onScroll,
+                    child: _buildContent(context, effectivePadding),
+                  ),
+                ),
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  child: ScrollEdgeEffect(visible: _scrolled, height: 22),
+                ),
+              ],
+            ),
+          ),
+          if (screen.footerContent != null) screen.footerContent!,
+        ],
+      ),
+    );
+  }
+
+  Widget _buildContent(BuildContext context, EdgeInsetsGeometry padding) {
+    final screen = widget.screen;
+    if (screen.viewMode == ListViewMode.calendar &&
+        screen.calendarContent != null) {
+      return screen.calendarContent!;
+    }
+    final showNoResults =
+        screen.searchQuery.isNotEmpty || screen.selectedFilterIndex != 0;
+    if (screen.items.isEmpty) {
+      return Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(vertical: 24),
+          child: showNoResults ? screen.noResultsState : screen.emptyState,
+        ),
+      );
+    }
+    if (screen.viewMode == ListViewMode.gallery) {
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          final spacing = gridSpacingFor(constraints.maxWidth);
+          return GridView.builder(
+            padding: EdgeInsets.all(spacing.margin),
+            gridDelegate: adaptiveGridDelegate(
+              width: constraints.maxWidth,
+              minColumns: screen.galleryColumns,
+              spacing: spacing.gutter,
+              childAspectRatio: 1,
+            ),
+            itemCount: screen.items.length,
+            itemBuilder: (context, i) => screen._item(screen.items[i]),
+          );
+        },
+      );
+    }
+    if (screen.itemSpacing <= 0) {
+      return ListView.builder(
+        padding: padding,
+        itemCount: screen.items.length,
+        itemBuilder: (context, i) => screen._item(screen.items[i]),
+      );
+    }
+    return ListView.separated(
+      padding: padding,
+      itemCount: screen.items.length,
+      separatorBuilder: (_, _) => SizedBox(height: screen.itemSpacing),
+      itemBuilder: (context, i) => screen._item(screen.items[i]),
+    );
+  }
+}
+
 /// 列表条目数据模型。
 @immutable
 class KitListItem {
@@ -333,11 +557,7 @@ class KitListItem {
 ///
 /// 只是「最朴素的那种条目」，业务页可以照它改。
 class KitListItemCard extends StatelessWidget {
-  const KitListItemCard({
-    super.key,
-    required this.item,
-    required this.onTap,
-  });
+  const KitListItemCard({super.key, required this.item, required this.onTap});
 
   final KitListItem item;
   final VoidCallback onTap;
@@ -346,6 +566,7 @@ class KitListItemCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = KitTheme.of(context);
     final scheme = tokens.colorScheme;
+    final ios26 = tokens.themeStyle == ThemeStyle.ios26;
     final strings = KitStringsScope.of(context);
     // 首字母要按「一个字符」取 —— 用 `item.name[0]` 会把 emoji 或组合字符
     // 从中间砍成半个，渲染出方块。
@@ -372,14 +593,18 @@ class KitListItemCard extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(width: 12),
+          SizedBox(width: themedSpace(context, 12)),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   item.name,
-                  style: tokens.textTheme.titleSmall,
+                  style: ios26
+                      ? tokens.textTheme.bodyLarge?.copyWith(
+                          color: scheme.onSurface,
+                        )
+                      : tokens.textTheme.titleSmall,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -393,9 +618,12 @@ class KitListItemCard extends StatelessWidget {
             ),
           ),
           if (item.isEmergency) ...[
-            const SizedBox(width: 8),
+            SizedBox(width: themedSpace(context, 8)),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              padding: themedInsets(
+                context,
+                const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              ),
               decoration: BoxDecoration(
                 color: scheme.errorContainer,
                 borderRadius: tokens.shapes.small,

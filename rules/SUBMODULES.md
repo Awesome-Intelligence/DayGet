@@ -1,5 +1,10 @@
 # 子模块（skills 上游镜像）
 
+> **边界**：`skills/` 是第三方上游镜像的 **git submodule** —— 不是本仓库的一手源码。
+> 它不参与构建、静态分析和文件行数门禁（`scripts/checks/file-size.sh` 等），也不要直接改里面的文件；
+> 要改去上游仓库提 PR。子模块清单的唯一真相是仓库根的 `.gitmodules`，空目录用
+> `git submodule update --init --recursive` 补齐（详见下文）。`kit/`、`scripts/` 等底座代码不属于 submodule。
+
 `skills/` 下的第三方 skill 是**上游仓库的镜像**。它们用 git submodule 挂进来，
 不是把文件抄进本仓库 —— 这样上游更新了能自动跟上，本仓库也不会被 14MB 的 SVG 参考库撑大。
 
@@ -7,6 +12,12 @@
 |---|---|---|
 | `skills/android-skills/` | [android/skills](https://github.com/android/skills) | submodule |
 | `skills/logo-design-skill/` | [kaankiziltug/logo-design-skill](https://github.com/kaankiziltug/logo-design-skill) | submodule |
+| `skills/app-store-screenshots/` | [Forks-Awesome-Intelligence/app-store-screenshots](https://github.com/Forks-Awesome-Intelligence/app-store-screenshots) | submodule |
+| `skills/guizang-social-card-skill/` | [Forks-Awesome-Intelligence/guizang-social-card-skill](https://github.com/Forks-Awesome-Intelligence/guizang-social-card-skill) | submodule |
+| `skills/app-store-compliance/` | [mjmirza/app-store-compliance](https://github.com/mjmirza/app-store-compliance)（ORA 2.3） | submodule |
+| `skills/modern-web-guidance/` | [GoogleChrome/modern-web-guidance](https://github.com/GoogleChrome/modern-web-guidance)（Apache-2.0） | submodule |
+| `skills/ponytail/` | [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail)（MIT） | submodule |
+| `skills/ip-as-logo-skill/` | [s1dashu/ip-as-logo-skill](https://github.com/s1dashu/ip-as-logo-skill)（MIT） | submodule |
 
 ---
 
@@ -36,7 +47,7 @@
 git clone --recurse-submodules <本仓库地址> myapp
 ```
 
-忘了的话 `skills/android-skills/` 和 `skills/logo-design-skill/` 会是**空目录**，
+忘了的话 `skills/` 下那几个子模块目录会是**空目录**，
 且 `git status` 不会报错 —— 一眼看不出来。补救：
 
 ```bash
@@ -115,10 +126,32 @@ git submodule sync                            # .gitmodules 改了之后同步�
 | `skills/android-skills/` | `.claude/skills/android-skills/`（整包，skill 在 `<分类>/<名字>/SKILL.md`） |
 | `skills/android-skills/` | `.agents/skills/`（整包，另一套 agent 的目录约定） |
 | `skills/logo-design-skill/skills/logo-design/` | `.claude/skills/logo-design-skill/` |
+| `skills/app-store-compliance/agent-os/skill/SKILL.md` + 仓库根的 `data/` `docs/` `references/` `scripts/` `templates/` | `.claude/skills/app-store-compliance/`（跑上游 `scripts/install.sh` 一次拷齐，别只拷 SKILL.md） |
+| `skills/modern-web-guidance/skills/modern-web-guidance/` | `.claude/skills/modern-web-guidance/`（整包，含 `guides/`；上游 `SKILL.md` 默认走 `npx`，离线可直接读 guides） |
+| `skills/ponytail/skills/ponytail/` + 同目录 5 个 `ponytail-*` | `.claude/skills/`（6 个 skill 整包；或给 WorkBuddy 装到 `.workbuddy/skills/`） |
+| `skills/ponytail/AGENTS.md` | 目标项目根 `AGENTS.md`（always-on 规则，可选；纯文本规则，不需要 node） |
+| `skills/ip-as-logo-skill/`（根 `SKILL.md` + `assets/`，整包） | `.claude/skills/ip-as-logo/`（skill 名取自 `SKILL.md` frontmatter；WorkBuddy 用 `.workbuddy/skills/ip-as-logo/`） |
 
 注意 `logo-design-skill` 那行：上游是个多 skill 仓库，真正的 skill 在
 `skills/logo-design/` 下（仓库根还有 `docs/` `evals/` `tests/` `tools/`），不是仓库根。
+`app-store-compliance` 也是同理：SKILL.md 在 `agent-os/skill/`，但运行时读的是仓库根的
+`data/` / `docs/` / `references/` / `scripts/`，**只拷 SKILL.md 会缺载荷**。
 **改了上游布局，这里也要跟着改**，否则装出去的就是空的。
+
+`ponytail` 不是单 skill 仓库，而是「规则集 + 6 个 skill + 多 agent 插件适配」：
+`AGENTS.md` 是 always-on 规则（`lite/full/ultra/off` 由 hooks 切换），真正的 skill 在
+`skills/` 下（主 skill + review / audit / debt / gain / help）。**只装 skill 或只拷
+`AGENTS.md` 就能用，不需要 node**；想要模式自动注入才需要按上游 `INSTALL.md` 装 hooks
+（依赖 node 在非交互 shell 的 PATH 里）。许可证 MIT。
+
+`ip-as-logo-skill` 是标准单 skill 仓库：`SKILL.md` 就在仓库根，装的时候拷**整包**（含
+`assets/`），目录名按 frontmatter 的 `ip-as-logo` 而不是仓库名。它本身不调 CLI，但要求
+agent 接了顶级图像模型（优先 GPT Image 2，也支持 Seedance 5.0 Pro / Nano Banana Pro /
+Nano Banana 2），没有就让用户启用或给 key，**不降级成 SVG**。许可证 MIT。
+
+许可证：`app-store-compliance` 走 ORA 2.3（不是 MIT）。纳入本仓库作为上游镜像没问题；
+分发到 fork 的 app 时保留上游 LICENSE / NOTICE 与署名，别把 playbook 本身单独卖。
+详见 `skills/README.md` 的许可证段落。
 
 ---
 

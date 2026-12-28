@@ -1,0 +1,147 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:kit/kit.dart'
+    show AppLanguage, AppSettings, AppearanceMode, ThemeStyle;
+import 'package:kit/kit_ui.dart'
+    show
+        KitStrings,
+        KitStringsScope,
+        KitTheme,
+        LiquidGlassBackdrop,
+        PaperTexture,
+        ThemeTokens,
+        appSupportedLocales,
+        ios26ThemeTokens,
+        kitThemeData,
+        tokensFor;
+
+/// 应用外壳 —— app 层自己组装 MaterialApp + KitTheme。
+///
+/// 主题风格选择走底座全部预设（含正式的 `ThemeStyle.ios26`）：
+/// iOS 26 档位配 `LiquidGlassBackdrop` 流光壁纸底、电子纸档位配 `PaperTexture`
+/// 底纹，其余铺普通主题底色。
+class Ios26AppShell extends StatelessWidget {
+  const Ios26AppShell({
+    super.key,
+    required this.settings,
+    required this.routerConfig,
+    this.title = '',
+    this.debugShowCheckedModeBanner = false,
+    this.contentWrapper,
+    this.reduceTransparency = false,
+  });
+
+  final AppSettings settings;
+  final RouterConfig<Object> routerConfig;
+  final String title;
+  final bool debugShowCheckedModeBanner;
+
+  /// 系统「降低透明度」开关（iOS 无 MediaQuery 直接字段，可由宿主经平台通道传入）。
+  final bool reduceTransparency;
+
+  /// 在主题/文案作用域内、Navigator 之上包一层（如断网提示条 host）。
+  final Widget Function(BuildContext context, Widget child)? contentWrapper;
+
+  ThemeTokens _tokens(
+    ThemeStyle style,
+    bool isDark, {
+    bool highContrast = false,
+    bool boldText = false,
+  }) => tokensFor(
+    style,
+    isDark,
+    highContrast: highContrast,
+    boldText: boldText,
+  );
+
+  Widget _inject(BuildContext context, Widget? child) {
+    // Theme 已按 themeMode 定好，反查实际生效的深浅，跟随系统时不用自己监听。
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final mq = MediaQuery.maybeOf(context);
+    final highContrast = mq?.highContrast ?? false;
+    final boldText = mq?.boldText ?? false;
+    final effectiveLanguage = settings.language == AppLanguage.system
+        ? AppLanguage.fromLocale(Localizations.localeOf(context))
+        : settings.language;
+    final tokens = _tokens(
+      settings.themeStyle,
+      isDark,
+      highContrast: highContrast,
+      boldText: boldText,
+    );
+    final content = _backdrop(tokens, child ?? const SizedBox.shrink());
+    // Material 控件也跟随粗体文本 / 增强对比度（不只 Kit 组件）。
+    return Theme(
+      data: kitThemeData(tokens),
+      child: KitTheme(
+        tokens: tokens,
+        reducedMotion:
+            settings.reducedMotion ||
+            (mq?.disableAnimations ?? false) ||
+            (mq?.reduceMotion ?? false),
+        reduceTransparency: reduceTransparency || highContrast,
+        child: KitStringsScope(
+          strings: KitStrings.forLanguage(effectiveLanguage),
+          child: contentWrapper?.call(context, content) ?? content,
+        ),
+      ),
+    );
+  }
+
+  /// 页面底色统一在这里铺，页面自己全部透明 —— 风格相关的质感（流光壁纸 / 纸纹）
+  /// 才透得出来。普通风格就是一块主题底色。
+  Widget _backdrop(ThemeTokens tokens, Widget child) =>
+      switch (tokens.themeStyle) {
+        ThemeStyle.ios26 => LiquidGlassBackdrop(child: child),
+        ThemeStyle.eInk => ColoredBox(
+          color: tokens.extras.background,
+          child: PaperTexture(child: child),
+        ),
+        _ => ColoredBox(color: tokens.extras.background, child: child),
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final style = settings.themeStyle;
+    final language = settings.language;
+    return MaterialApp.router(
+      title: title,
+      debugShowCheckedModeBanner: debugShowCheckedModeBanner,
+      // 页面 Scaffold 全部透明：底色由 [_backdrop] 铺，质感层才不会被盖住。
+      theme: kitThemeData(_tokens(style, false))
+          .copyWith(scaffoldBackgroundColor: Colors.transparent),
+      darkTheme: kitThemeData(_tokens(style, true))
+          .copyWith(scaffoldBackgroundColor: Colors.transparent),
+      highContrastTheme: style == ThemeStyle.ios26
+          ? kitThemeData(ios26ThemeTokens(false, highContrast: true))
+                .copyWith(scaffoldBackgroundColor: Colors.transparent)
+          : null,
+      highContrastDarkTheme: style == ThemeStyle.ios26
+          ? kitThemeData(ios26ThemeTokens(true, highContrast: true))
+                .copyWith(scaffoldBackgroundColor: Colors.transparent)
+          : null,
+      themeMode: _themeModeOf(settings.appearanceMode),
+      locale: _localeOf(language),
+      supportedLocales: appSupportedLocales,
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      routerConfig: routerConfig,
+      builder: _inject,
+    );
+  }
+}
+
+ThemeMode _themeModeOf(AppearanceMode mode) => switch (mode) {
+  AppearanceMode.system => ThemeMode.system,
+  AppearanceMode.light => ThemeMode.light,
+  AppearanceMode.dark => ThemeMode.dark,
+};
+
+Locale? _localeOf(AppLanguage language) => switch (language) {
+  AppLanguage.system => null,
+  AppLanguage.chinese => const Locale('zh'),
+  AppLanguage.traditionalChinese => Locale.fromSubtags(
+    languageCode: 'zh',
+    scriptCode: 'Hant',
+  ),
+  AppLanguage.english => const Locale('en'),
+  AppLanguage.japanese => const Locale('ja'),
+};

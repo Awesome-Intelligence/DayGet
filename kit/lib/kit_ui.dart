@@ -6,13 +6,24 @@
 ///
 /// 主题：
 /// - `AppTheme` / `KitApp` —— 主题入口（一步到位带 MaterialApp）
-/// - `KitAppShell` —— 带 `AppSettings` 的应用外壳（5 套风格 + 跟随系统深浅 + 中英切换）
+/// - `KitAppShell` —— 带 `AppSettings` 的应用外壳（3 套预设风格 + 跟随系统深浅 + 中英切换）
 /// - `KitTheme.of(context)` —— 取 tokens（颜色/扩展色/排版/圆角/标签色）
-/// - `kitThemeData(tokens)` —— 自己写 MaterialApp 时用
-/// - `themedCorner` / `themedElevation` / `themedControlRadius` / `themedStrokeWidth` /
-///   `themedCircleRadius` / `themedDisabledContentColor` / `tagColor`
-/// - 5 套预设：`monoThemeTokens` / `swissThemeTokens` / `notionThemeTokens` /
-///   `eInkThemeTokens` / `macOSThemeTokens`
+/// - `kitThemeData(tokens)` —— 自己写 MaterialApp 时用；
+///   `tokensFor(style, isDark, highContrast: true)` 取「增强对比度」专用 tokens
+///   （`KitApp` / `KitAppShell` 已自动挂 `highContrastTheme`）
+/// - `themedCorner` / `themedControlRadius` / `themedConcentricRadius` /
+///   `themedAccentTextColor`（小号蓝字自动用 ≥4.5:1 加深蓝）/ `themedStrokeWidth` /
+///   `themedDisabledContentColor` / `themedSpace` / `themedInsets` / `tagColor`
+/// - 无障碍回退：`highContrastOf`（`MediaQuery.highContrast`）、
+///   `reduceTransparencyOf`（`KitTheme.reduceTransparency` 或系统高对比）——玻璃与
+///   `ScrollEdgeEffect` 开启回退时不挂 `BackdropFilter`，改高不透明实色底或纯渐变；
+///   `reduceBrightnessOf`（iOS 26.4「减少明亮效果」）收敛镜面高光与按压闪亮；
+///   `glassTintLevelOf` / `LiquidGlassTintLevel`（iOS 27 透明度滑块：超透明 ↔ 完全着色）
+/// - 动效：`motionDuration` / `motionDisabled`（合并系统减动效）/ `motionAllowsTransform` /
+///   `motionCurve`（iOS 26 用弹簧近似曲线）
+/// - 图标：`themedIcon`（iOS 26 换打包的官方 SF Symbols，Swiss / E-Ink 挑 sharp / outlined 变体）
+/// - 质感（可选组件）：`VibrancyBackdrop`（毛玻璃）/ `PaperTexture`（电子纸网点）
+/// - 3 套预设：`swissThemeTokens` / `eInkThemeTokens` / `ios26ThemeTokens`
 ///
 /// 组件：
 /// - 骨架：`Header` / `SettingsScreen` / `SettingsSectionHeader` / `SettingsCard`
@@ -28,14 +39,28 @@
 ///   `FilledIconButton` / `TextActionButton`
 /// - 列表行：`AppSettingsRow` / `AppSettingsIcon` / `AppIconTile` / `ToggleRow`
 /// - 卡片：`AppCard` / `SmallCard` / `CardTitle` / `StatsCard` / `StatItem`
+/// - iOS 26 液态玻璃：`LiquidGlass`（含 `LiquidGlassVariant.regular/clear` 与无障碍回退）/
+///   `LiquidGlassBackdrop` / `ScrollEdgeEffect`（玻璃只用于功能浮层）
 /// - 菜单：`SimpleMenuButton` / `SimpleMenuItem` / `ActionMenuRow` / `SelectDropdown`
-/// - 导航：`AppBottomNavigation` / `BottomNavItem` / `PageIndicator`
+/// - 导航：`AppBottomNavigation` / `BottomNavItem` / `PageIndicator`；
+///   自适应外壳 `KitAdaptiveShell`（宽屏侧栏 / 窄屏底栏，可折叠、分组、底部固定区）+
+///   `KitSidebar` / `KitNavDestination` / `KitSidebarAction`
 /// - 通知：`AppNotificationList`
 /// - 头像：`UserAvatar` / `AvatarStack` / `ExpandedAvatarRow` / `ContactItem`
 /// - 网格：`adaptiveGridColumns` / `adaptiveGridDelegate` / `gridSpacingFor`
 /// - 动效：`CollapsibleSection` / `AnimatedContentSwitch` / `M3Motion` / `motionDuration`
+/// - 首次引导：`OnboardingFlow` / `OnboardingPage`（全屏分页 + 跳过 + 圆点）；
+///   `FeatureIntroSheet` / `FeatureIntroItem`（iOS 系统应用风格欢迎页：图标组 + 功能列表 + 胶囊继续）
 /// - 弹窗：`ConfirmDialog` / `SelectDialog` / `DeleteConfirmDialog` /
-///   `InputDialog` / `LoadingDialog`
+///   `InputDialog` / `LoadingDialog`；外壳函数 `kitDialogShell` 在
+///   `dialog_shell.dart` 定义并由 `kit_ui.dart` 直接导出（iOS 26 为 32 圆角玻璃卡）
+/// - 顶栏主操作：`Header(prominentLabel: ..., onProminentTap: ...)` —— iOS 26 下为 trailing
+///   强调色染色胶囊（每栏最多一个，支持 `prominentLoading`）
+/// - 更新提示：`UpdateDialog` / `UpdateBanner` / `UpdateRequiredPage`
+/// - 增长/容错：`OfflineBanner` / `StartupErrorScreen`
+/// - 品牌：`BrandFooter`（设置页底部「关于」区：App logo/名称/版本 + 公司文字字标）
+/// - 今日摘要：`TodayBriefCard`（所有入口共用 `todayBriefText` 这一句）
+/// - 写操作结果：`showUndoableResult`（文案与模型看到的是同一句）
 /// - agent：`ChatMessage` / `ChatMessageList` / `ChatStepsFold` / `ChatStepRow` /
 ///   `ToolApprovalCard`
 /// - 会员：`MembershipPaywall` / `QuotaPaywall` / `QuotaReason` / `UpgradeSheet`
@@ -59,7 +84,11 @@ export 'package:kit_membership/membership.dart'
 export 'src/theme/app_theme.dart';
 export 'src/theme/color_schemes.dart';
 export 'src/theme/extended_colors.dart';
+export 'src/theme/ios26_colors.dart';
+export 'src/theme/kit_icons.dart';
+export 'src/theme/sf_symbol_icons.dart';
 export 'src/theme/kit_shapes.dart';
+export 'src/theme/kit_spacing.dart';
 export 'src/theme/kit_theme.dart';
 export 'src/theme/motion.dart';
 export 'src/theme/palettes.dart';
@@ -68,45 +97,66 @@ export 'src/theme/typography_tokens.dart';
 
 // 文案
 export 'src/i18n/kit_strings.dart';
+export 'src/i18n/kit_strings_extra.dart';
+export 'src/i18n/theme_style_labels.dart';
 
 // 外壳
 export 'src/ui/shell/kit_app_shell.dart';
+export 'src/ui/shell/kit_sidebar.dart';
+export 'src/ui/shell/kit_adaptive_shell.dart';
+export 'src/ui/shell/kit_push_sidebar.dart';
 
 // 异步状态：四态密封类 + mapUiState / uiStateOf。
 // 页面用它承载加载/成功/失败，不要每个页面各写一套 isLoading+data+error。
 export 'src/ui/state/ui_state.dart';
 
 // 组件
+// 首次引导（页面内容由 app 给，底座只管流程与样式）。
+export 'src/ui/onboarding/onboarding_flow.dart';
+export 'src/ui/onboarding/feature_intro_sheet.dart';
+
 export 'src/ui/components/active_filters_bar.dart';
 export 'src/ui/components/adaptive_grid.dart';
 export 'src/ui/components/avatar.dart';
 export 'src/ui/components/bottom_navigation.dart';
+export 'src/ui/components/brand_footer.dart';
 export 'src/ui/components/buttons.dart';
 export 'src/ui/components/calendar.dart';
 export 'src/ui/components/cards.dart';
 export 'src/ui/components/chips.dart';
 export 'src/ui/components/dialogs.dart';
+export 'src/ui/components/dialog_shell.dart';
 export 'src/ui/components/dropdowns.dart';
 export 'src/ui/components/empty_state.dart';
 export 'src/ui/components/feedback.dart';
+export 'src/ui/components/action_toast.dart';
 export 'src/ui/components/header.dart';
+export 'src/ui/components/ios26_alert.dart';
 export 'src/ui/components/list_items.dart';
+export 'src/ui/components/liquid_glass.dart';
+export 'src/ui/components/scroll_edge_effect.dart';
 export 'src/ui/components/menu.dart';
 export 'src/ui/components/motion.dart';
 export 'src/ui/components/notification_list.dart';
+export 'src/ui/components/offline_banner.dart';
 export 'src/ui/components/page_indicator.dart';
+export 'src/ui/components/paper_texture.dart';
 export 'src/ui/components/progress.dart';
 export 'src/ui/components/search_bar.dart';
 export 'src/ui/components/settings_rows.dart';
 export 'src/ui/components/skeleton.dart';
+export 'src/ui/components/startup_error_screen.dart';
 export 'src/ui/components/stats.dart';
 export 'src/ui/components/status_mark.dart';
 export 'src/ui/components/tag_text.dart';
 export 'src/ui/components/text_fields.dart';
+export 'src/ui/components/today_brief_card.dart';
 export 'src/ui/components/toggle_row.dart';
 export 'src/ui/components/scroll_to_top.dart';
 export 'src/ui/components/undo_history.dart';
+export 'src/ui/components/update_banner.dart';
 export 'src/ui/components/update_dialog.dart';
+export 'src/ui/components/vibrancy_backdrop.dart';
 export 'src/ui/agent/chat_message.dart';
 export 'src/ui/agent/chat_message_list.dart';
 export 'src/ui/agent/chat_message_mapper.dart';
@@ -114,6 +164,8 @@ export 'src/ui/agent/tool_approval_card.dart';
 
 // 日期显示
 export 'src/ui/format/date_display.dart';
+// 今日摘要那句话（各入口共用）。
+export 'src/ui/format/brief_text.dart';
 
 // 会员
 export 'src/ui/membership/paywall.dart';

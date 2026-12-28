@@ -1,6 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../i18n/kit_strings.dart';
+import '../../settings/theme_enums.dart';
+import '../../theme/ios26_colors.dart';
+import '../../theme/kit_icons.dart';
+import '../../theme/kit_shapes.dart';
 import '../../theme/kit_theme.dart';
 
 /// 筛选 Chip —— M3 FilterChip 封装。圆角走主题的 medium 桶，内边距水平 12 垂直 4。
@@ -35,6 +39,56 @@ class KitFilterChip extends StatelessWidget {
     final tokens = KitTheme.of(context);
     final scheme = tokens.colorScheme;
 
+    final ios26 = tokens.themeStyle == ThemeStyle.ios26;
+    if (ios26) {
+      // HIG：筛选 Chip 属于内容层（常在横向滚动列表里），不用 Liquid Glass；
+      // 改用原生填充胶囊（未选 systemFill、选中强调色底白字）+ 44pt 触控热区。
+      final fg = isSelected ? scheme.onPrimary : tokens.colorScheme.onSurface;
+      return _Ios26FilledPill(
+        onTap: onTap,
+        selected: isSelected,
+        visualHeight: 32,
+        horizontalPadding: 15,
+        color: isSelected
+            ? scheme.primary
+            : scheme.onSurface.withValues(alpha: tokens.isDark ? 0.10 : 0.06),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            if (leadingDotColor != null) ...[
+              Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(
+                  color: leadingDotColor,
+                  shape: BoxShape.circle,
+                ),
+              ),
+              const SizedBox(width: 5),
+            ],
+            if (leadingIcon != null) ...[
+              Icon(themedIcon(context, leadingIcon!), size: 15, color: fg),
+              const SizedBox(width: 4),
+            ],
+            Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: tokens.textTheme.bodySmall?.copyWith(
+                fontSize: 13,
+                fontWeight: accessibleFontWeight(
+                  context,
+                  isSelected ? FontWeight.w600 : FontWeight.w500,
+                ),
+                color: fg,
+                height: 18 / 13,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     return FilterChip(
       selected: isSelected,
       onSelected: (_) => onTap(),
@@ -42,7 +96,6 @@ class KitFilterChip extends StatelessWidget {
       showCheckmark: false,
       backgroundColor: scheme.surface,
       selectedColor: scheme.primary,
-      // 不写死 labelStyle.color：选中态要整块反色。
       label: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -55,18 +108,16 @@ class KitFilterChip extends StatelessWidget {
                 shape: BoxShape.circle,
               ),
             ),
-            const SizedBox(width: 4),
+            SizedBox(width: themedSpace(context, 4)),
           ],
           if (leadingIcon != null) ...[
             Icon(
-              leadingIcon,
+              themedIcon(context, leadingIcon!),
               size: 16,
               color: isSelected ? scheme.onPrimary : scheme.onSurfaceVariant,
             ),
-            const SizedBox(width: 4),
+            SizedBox(width: themedSpace(context, 4)),
           ],
-          // 不用 Flexible：chip 放在横向滚动里时宽度约束是无界的，Flexible 会直接抛
-          // 「non-zero flex but incoming width constraints are unbounded」。
           Text(
             title,
             maxLines: 1,
@@ -100,6 +151,23 @@ class AddTagChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = KitTheme.of(context);
+    if (tokens.themeStyle == ThemeStyle.ios26) {
+      final strings = KitStringsScope.of(context);
+      return _Ios26FilledPill(
+        onTap: onTap,
+        semanticLabel: strings.add,
+        visualHeight: 28,
+        horizontalPadding: 10,
+        color: tokens.colorScheme.onSurface.withValues(
+          alpha: tokens.isDark ? 0.10 : 0.06,
+        ),
+        child: Icon(
+          themedIcon(context, Icons.add),
+          size: 16,
+          color: tokens.colorScheme.primary,
+        ),
+      );
+    }
     return SizedBox(
       height: 24,
       child: ActionChip(
@@ -107,14 +175,18 @@ class AddTagChip extends StatelessWidget {
         label: Text('+', style: tokens.textTheme.labelSmall),
         backgroundColor: tokens.extras.surfaceVariant,
         side: BorderSide.none,
-        shape: RoundedRectangleBorder(
-          borderRadius: themedCorner(context, 6),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: themedCorner(context, 6)),
         // 不让 chip 自己撑到 48：这里刻意是「贴着文字」的小 chip。
         materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
         visualDensity: VisualDensity.compact,
-        labelPadding: const EdgeInsets.symmetric(horizontal: 2),
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        labelPadding: themedInsets(
+          context,
+          const EdgeInsets.symmetric(horizontal: 2),
+        ),
+        padding: themedInsets(
+          context,
+          const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        ),
       ),
     );
   }
@@ -133,6 +205,25 @@ class AnswerChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = KitTheme.of(context);
+    if (tokens.themeStyle == ThemeStyle.ios26) {
+      return _Ios26FilledPill(
+        onTap: onTap,
+        visualHeight: 34,
+        horizontalPadding: 16,
+        color: tokens.colorScheme.onSurface.withValues(
+          alpha: tokens.isDark ? 0.10 : 0.06,
+        ),
+        child: Text(
+          text,
+          maxLines: 1,
+          style: tokens.textTheme.bodySmall?.copyWith(
+            fontSize: 14,
+            fontWeight: accessibleFontWeight(context, FontWeight.w500),
+            color: themedAccentTextColor(context, smallText: true),
+          ),
+        ),
+      );
+    }
     return ActionChip(
       onPressed: onTap,
       label: Text(text, style: tokens.textTheme.labelLarge),
@@ -166,13 +257,13 @@ class KitFilterChipRowIndexed extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: padding,
+      padding: themedInsets(context, padding),
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: Row(
           children: [
             for (var i = 0; i < options.length; i++) ...[
-              if (i > 0) const SizedBox(width: 8),
+              if (i > 0) SizedBox(width: themedSpace(context, 8)),
               KitFilterChip(
                 title: options[i],
                 isSelected: selectedIndex == i,
@@ -214,19 +305,19 @@ class KitFilterChipRow<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: padding,
+      padding: themedInsets(context, padding),
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: Row(
           children: [
             for (var i = 0; i < options.length; i++) ...[
-              if (i > 0) const SizedBox(width: 8),
+              if (i > 0) SizedBox(width: themedSpace(context, 8)),
               KitFilterChip(
                 title: optionLabel(options[i]),
                 isSelected: options[i] == selectedOption,
                 onTap: () => onOptionSelected(options[i]),
-                leadingDotColor: (leadingDotColors != null &&
-                        i < leadingDotColors!.length)
+                leadingDotColor:
+                    (leadingDotColors != null && i < leadingDotColors!.length)
                     ? leadingDotColors![i]
                     : null,
               ),
@@ -269,6 +360,25 @@ class SelectableTag extends StatelessWidget {
     final sel = selectedColor ?? scheme.primary;
     final unsel = unselectedColor ?? tokens.extras.surfaceVariant;
 
+    if (tokens.themeStyle == ThemeStyle.ios26) {
+      return _Ios26FilledPill(
+        onTap: onTap,
+        selected: isSelected,
+        visualHeight: 32,
+        horizontalPadding: 14,
+        color: isSelected ? sel : unsel,
+        child: Text(
+          text,
+          maxLines: 1,
+          style: tokens.textTheme.labelMedium?.copyWith(
+            fontSize: 13,
+            fontWeight: accessibleFontWeight(context, FontWeight.w500),
+            color: isSelected ? bestContrastTextColor(sel) : scheme.onSurface,
+          ),
+        ),
+      );
+    }
+
     return SizedBox(
       height: 32,
       child: FilterChip(
@@ -301,15 +411,53 @@ class SelectableTag extends StatelessWidget {
 /// 静态徽章（不可点）。圆角走 shapes.small，padding 8/4，labelMedium，
 /// primaryContainer 底。
 class AppBadge extends StatelessWidget {
-  const AppBadge({super.key, required this.text});
+  const AppBadge({super.key, required this.text, this.onTap, this.tooltip});
 
   final String text;
+
+  /// 给了就能点（例：额度徽章点进升级面板）。空 = 纯展示。
+  final VoidCallback? onTap;
+
+  /// 读屏/长按提示；给了 [onTap] 就该给。
+  final String? tooltip;
 
   @override
   Widget build(BuildContext context) {
     final tokens = KitTheme.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+    if (tokens.themeStyle == ThemeStyle.ios26) {
+      // 徽章属于静态内容标签，按 HIG 不套玻璃；胶囊化 + primaryContainer 淡色底。
+      final labelStyle = tokens.textTheme.labelMedium?.copyWith(
+        fontSize: 12,
+        fontWeight: accessibleFontWeight(context, FontWeight.w600),
+        color: tokens.colorScheme.onPrimaryContainer,
+      );
+      final Widget pill;
+      if (onTap != null) {
+        pill = _Ios26FilledPill(
+          onTap: onTap,
+          semanticLabel: tooltip ?? text,
+          visualHeight: 26,
+          horizontalPadding: 12,
+          color: tokens.colorScheme.primaryContainer,
+          child: Text(text, style: labelStyle),
+        );
+      } else {
+        pill = Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          decoration: BoxDecoration(
+            color: tokens.colorScheme.primaryContainer,
+            borderRadius: KitShapes.pill,
+          ),
+          child: Text(text, style: labelStyle),
+        );
+      }
+      return tooltip == null ? pill : Tooltip(message: tooltip!, child: pill);
+    }
+    final content = Container(
+      padding: themedInsets(
+        context,
+        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      ),
       decoration: BoxDecoration(
         color: tokens.colorScheme.primaryContainer,
         borderRadius: tokens.shapes.small,
@@ -321,6 +469,20 @@ class AppBadge extends StatelessWidget {
         ),
       ),
     );
+
+    if (onTap == null) return content;
+
+    final button = Material(
+      color: Colors.transparent,
+      borderRadius: tokens.shapes.small,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: tokens.shapes.small,
+        child: content,
+      ),
+    );
+    return tooltip == null ? button : Tooltip(message: tooltip!, child: button);
   }
 }
 
@@ -352,15 +514,33 @@ class KitCheckbox extends StatelessWidget {
     final scheme = tokens.colorScheme;
     final strings = KitStringsScope.of(context);
 
+    final ios26 = tokens.themeStyle == ThemeStyle.ios26;
     return Semantics(
-      label: contentDescription ??
+      label:
+          contentDescription ??
           (isChecked ? strings.selectedState : strings.unselectedState),
       child: Checkbox(
         value: isChecked,
         onChanged: (v) => onCheckedChange(v ?? false),
         activeColor: checkedColor ?? scheme.primary,
         checkColor: scheme.onPrimary,
-        side: BorderSide(color: scheme.onSurfaceVariant, width: 2),
+        // HIG iOS 26 `checkbox-selected` / `checkbox-deselected`：圆角小方块（8 圆角），
+        // 未选浅灰填充无描边、选中系统蓝填充白勾。
+        shape: ios26
+            ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))
+            : null,
+        side: ios26
+            ? BorderSide.none
+            : BorderSide(color: scheme.onSurfaceVariant, width: 2),
+        fillColor: ios26
+            ? WidgetStatePropertyAll(
+                isChecked
+                    ? (checkedColor ?? scheme.primary)
+                    : (tokens.isDark
+                          ? Ios26Colors.fillDark
+                          : const Color(0xFFE5E5EA)),
+              )
+            : null,
       ),
     );
   }
@@ -389,8 +569,52 @@ class ColorDot extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = KitTheme.of(context).colorScheme;
     // 深色模式的色板偏浅，按亮度选黑/白勾保证对比。
-    final checkColor = color.computeLuminance() > 0.5 ? Colors.black : Colors.white;
+    final checkColor = bestContrastTextColor(color);
 
+    final isIos26 = tokens_themeStyleIsIos26(context);
+    if (isIos26) {
+      final inner = Container(
+        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        alignment: Alignment.center,
+        child: isSelected
+            ? Icon(
+                themedIcon(context, Icons.check),
+                size: 16,
+                color: checkColor,
+              )
+            : null,
+      );
+      return Semantics(
+        button: true,
+        label: colorName,
+        selected: isSelected,
+        child: GestureDetector(
+          onTap: onTap,
+          behavior: HitTestBehavior.opaque,
+          child: SizedBox(
+            width: 48,
+            height: 48,
+            child: Center(
+              child: isSelected
+                  ? Container(
+                      width: 44,
+                      height: 44,
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: scheme.onSurface.withValues(alpha: 0.32),
+                          width: 1.5,
+                        ),
+                      ),
+                      child: inner,
+                    )
+                  : SizedBox(width: 38, height: 38, child: inner),
+            ),
+          ),
+        ),
+      );
+    }
     return Semantics(
       button: true,
       label: colorName,
@@ -413,8 +637,11 @@ class ColorDot extends StatelessWidget {
                     : null,
               ),
               child: isSelected
-                  // 装饰性勾：选中态已由描边 + 无障碍 selected 传达。
-                  ? Icon(Icons.check, size: 16, color: checkColor)
+                  ? Icon(
+                      themedIcon(context, Icons.check),
+                      size: 16,
+                      color: checkColor,
+                    )
                   : null,
             ),
           ),
@@ -443,6 +670,8 @@ class ColorDotRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return Wrap(
       // 视觉 40 + 点击区 48：4px 间距下视觉间距正好 12。
+      // 这处刻意不走 themedSpace —— 它跟固定 48 的点击区是配套的光学关系，
+      // 跟着密度缩反而会让点击区互相挤。
       spacing: 4,
       runSpacing: 4,
       children: [
@@ -459,3 +688,78 @@ class ColorDotRow extends StatelessWidget {
 }
 
 /// 色名清单见 `color_schemes.dart` 的 `tagColorNames`（生成物，与 tagColor 映射同源）。
+
+bool tokens_themeStyleIsIos26(BuildContext context) =>
+    KitTheme.of(context).themeStyle == ThemeStyle.ios26;
+
+/// WCAG 黑白前景最优解阈值：对比度公式下黑字胜出的临界点为 L ≈ 0.179
+/// （而不是直觉的 0.5，0.5 会让中饱和蓝绿底配上低对比白字）。
+Color bestContrastTextColor(Color background) =>
+    background.computeLuminance() > 0.179 ? Colors.black : Colors.white;
+
+/// iOS 26 内容层填充胶囊：
+/// - 视觉高度紧凑（26~34pt），外层 `InkWell` 热区恒 ≥ 44×44pt（HIG Buttons）；
+/// - `Material` + `InkWell` 提供真实按压态（不依赖水波纹）与 button 语义；
+/// - 避免横向无界 `Row` 里的 `Center` 撑爆问题（用 widthFactor=1 收缩宽度）。
+class _Ios26FilledPill extends StatelessWidget {
+  const _Ios26FilledPill({
+    required this.child,
+    required this.onTap,
+    required this.color,
+    this.selected,
+    this.semanticLabel,
+    this.visualHeight = 32,
+    this.horizontalPadding = 14,
+  });
+
+  final Widget child;
+  final VoidCallback? onTap;
+  final Color color;
+  final bool? selected;
+  final String? semanticLabel;
+  final double visualHeight;
+  final double horizontalPadding;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: onTap != null,
+      enabled: onTap != null,
+      selected: selected,
+      label: semanticLabel,
+      // 传了 semanticLabel 时排除子级重复文本，避免读屏念两遍。
+      excludeSemantics: semanticLabel != null,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          customBorder: const StadiumBorder(),
+          highlightColor: ios26PressHighlightColor(context),
+          splashColor: Colors.transparent,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 44, minWidth: 44),
+            child: Align(
+              widthFactor: 1,
+              heightFactor: 1,
+              child: Container(
+                // 最小高视觉 32/26；Dynamic Type 放大后随文字长高，不裁切标签。
+                constraints: BoxConstraints(minHeight: visualHeight),
+                alignment: Alignment.center,
+                padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
+                decoration: BoxDecoration(
+                  color: color,
+                  borderRadius: KitShapes.pill,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [child],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

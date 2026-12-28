@@ -1,13 +1,45 @@
 import 'package:flutter/foundation.dart';
 import 'package:kit/kit.dart';
+import 'package:kit_membership/membership.dart' as mship;
 
-/// demo 的全局状态：设置 + 站内消息。
+import 'ai/ai_availability.dart';
+import 'ai/ai_consent.dart';
+import 'demo_membership.dart';
+import 'todo/todo_store.dart';
+
+/// demo 的全局状态：设置 + 站内消息 + 待办 + 会员。
 ///
 /// 放在路由**之上** —— 页签里的页面（聊天写消息、通知页读消息）要共享同一份，
 /// 底栏角标也得跟着变。放在页面里就各写各的，迟早对不上。
 class DemoStore extends ChangeNotifier {
-  DemoStore({AppSettings initialSettings = const AppSettings()})
-    : _settings = initialSettings;
+  DemoStore({
+    AppSettings initialSettings = const AppSettings(),
+    OnboardingStore? onboarding,
+    NotificationStore? notifications,
+    TodoStore? todos,
+    mship.MembershipManager? membershipManager,
+    AiConsentController? aiConsent,
+  })  : _settings = initialSettings,
+        onboarding = onboarding ?? MemoryOnboardingStore(),
+        notifications = notifications ??
+            NotificationStore(MemoryEntityStore(const JsonCodec())),
+        todos = todos ?? TodoStore(MemoryEntityStore(const JsonCodec())),
+        membership = membershipManager ??
+            mship.MembershipManager(
+              catalog: demoPlanCatalog,
+              store: mship.MembershipStore(
+                mship.MemoryStorageBackend(),
+              ),
+              usage: mship.UsageTracker(
+                mship.MemoryStorageBackend(),
+              ),
+              productCatalog: demoProductCatalog,
+              platform: demoStorePlatform,
+            ),
+        aiConsent =
+            aiConsent ?? AiConsentController(MemoryStorageBackend()) {
+    aiAvailability = DemoAiAvailability(consent: this.aiConsent);
+  }
 
   AppSettings _settings;
 
@@ -20,9 +52,24 @@ class DemoStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 站内消息。demo 用内存实现（真机换 `FileEntityStore` 即可）。
-  final NotificationStore notifications =
-      NotificationStore(MemoryEntityStore(const JsonCodec()));
+  /// 首次引导的完成状态。真机 / 桌面由 `AppStorage` 注入 `StorageBackedOnboardingStore`；
+  /// 测试可注入一个已完成的 store，跳过引导直接测业务页。
+  final OnboardingStore onboarding;
+
+  /// 站内消息仓库。
+  final NotificationStore notifications;
+
+  /// 待办业务数据（UI 按钮与 agent 工具共用同一份）。
+  final TodoStore todos;
+
+  /// 会员 / 额度状态（启动时由页面 `refresh()` 从磁盘恢复）。
+  final mship.MembershipManager membership;
+
+  /// AI 同意门（首次使用 AI 前弹窗，选择落盘）。
+  final AiConsentController aiConsent;
+
+  /// AI 可用性统一口径：所有 AI 入口只读它，不各自判断。
+  late final DemoAiAvailability aiAvailability;
 
   List<AppNotification> _items = const [];
   int _unread = 0;
@@ -51,5 +98,23 @@ class DemoStore extends ChangeNotifier {
   Future<void> markAllRead() async {
     await notifications.markAllRead();
     await reloadNotifications();
+  }
+
+  /// 清空全部通知（逐条删，数据真的落到存储里）。
+  Future<void> clearNotifications() async {
+    final list = await notifications.list();
+    for (final n in list) {
+      await notifications.remove(n.id);
+    }
+    await reloadNotifications();
+  }
+
+  @override
+  void dispose() {
+    aiAvailability.dispose();
+    membership.dispose();
+    aiConsent.dispose();
+    todos.dispose();
+    super.dispose();
   }
 }

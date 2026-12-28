@@ -18,7 +18,8 @@ npm run dev            # http://localhost:8787
 
 > CI：`.github/workflows/ci.yml` 里的 `Backend (gateway)` job 每次 push 跑 `npm ci`
 > → `bash scripts/ci.sh backend`（= `npm run check` 类型检查 + `npm run smoke` 冒烟）。
-> 冒烟不花钱、不连网：skill 能加载、契约能校验、SSE 断连能 abort、鉴权/限流/session 归属都对。
+> 冒烟不花钱、不连网：skill 能加载、契约能校验、SSE 断连能 abort、鉴权/限流/session 归属都对，
+> MCP 三类原语、MCP 限流与 `/mcp` 的 Bearer 鉴权也都在里面（用假 invoke，不调模型）。
 > 消费方项目没装 backend/ 时这条 job 自动跳过。
 
 ```bash
@@ -29,6 +30,20 @@ curl -N -X POST http://localhost:8787/v1/skills/summarize/invoke \
   -d '{"input": {"text": "一段长文本…"}}'
 ```
 
+## 模型 provider
+
+网关的 agent loop 由 `claude-agent-sdk` 驱动，所以 provider 表示「Claude 协议栈背后的服务」：
+
+- `anthropic`（默认）：官方 API，或 `ANTHROPIC_BASE_URL` 指向的兼容端点；
+- `bedrock`：AWS Bedrock 上的 Claude，用 `MODEL_REGION` / `MODEL_ACCESS_KEY_ID` /
+  `MODEL_SECRET_ACCESS_KEY` 配凭据；
+- `compat`：Anthropic 兼容代理（OpenAI / Gemini / DeepSeek 等由代理做协议转换），
+  必须给 `MODEL_BASE_URL`。
+
+优先级：skill frontmatter 的 `provider` / `model` > `AGENT_PROVIDER` / `AGENT_MODEL`
+> 默认值。端上（local）运行时另外原生支持 OpenAI / Responses / Gemini / Bedrock /
+OpenAI 兼容端点，见根 README 的「模型 / Provider」。
+
 ## API
 
 | 路由 | 说明 |
@@ -36,6 +51,7 @@ curl -N -X POST http://localhost:8787/v1/skills/summarize/invoke \
 | `GET /health` | 存活检查 |
 | `GET /v1/skills` | skill 列表 `[{id, name, description}]` |
 | `POST /v1/skills/:id/invoke` | body `{input, sessionId?}` → SSE 事件流 |
+| `ALL /mcp` | MCP Server（Tools / Prompts / Resources） |
 
 SSE 事件（`event:` 与 data JSON 里的 `type` 一致）：
 `start{sessionId}` → `text{text}` / `tool_use{name,args}` → `tool_done{name,result}` /
@@ -43,6 +59,51 @@ SSE 事件（`event:` 与 data JSON 里的 `type` 一致）：
 
 事件名跟 `kit-agent` 的 `AgentEvent` 一一对应 —— 两边对不上会直接失败：
 `scripts/verify_gateway.py` 跨语言比对 `src/agent.ts` 与 Dart 端的映射表（跑在 `ci.sh verify`）。
+
+## MCP Server（`POST /mcp`）
+
+网关同时是标准 MCP Server（SDK v2，Streamable HTTP / 2026-07-28 规范），
+把 `skills/<id>/SKILL.md` 直接暴露给 Claude Desktop / Cursor / VS Code / WorkBuddy 等 MCP 客户端：
+
+| 原语 | 映射 | 说明 |
+|---|---|---|
+| **Tools** | 每个 skill 一个 tool，名字 = skill id | 入参/出参 schema 来自 frontmatter 的 `input` / `output`；调用即跑一次 agent loop，返回文本 + `structuredContent` |
+| **Prompts** | 每个 skill 一个 prompt，名字 = skill id | 参数是字符串，按 `input` schema 转回 number/boolean；内容是 SKILL.md 正文 + 入参 + 输出契约 |
+| **Resources** | `gateway://skills`、`gateway://skills/<id>` | 前者是 skill 索引，后者是 skill 定义（含完整 JSON Schema 与 prompt 正文） |
+
+**新增 skill 不用写 TS**：重启网关后 tool / prompt / resource 三者自动出现。
+
+客户端配置（按客户端实际的键名调整，字段一样）：
+
+```json
+{
+  "mcpServers": {
+    "agent-gateway": {
+      "url": "http://127.0.0.1:8787/mcp",
+      "headers": { "Authorization": "Bearer <GATEWAY_TOKEN>" }
+    }
+  }
+}
+```
+
+```bash
+curl -s -X POST http://127.0.0.1:8787/mcp \
+  -H 'Content-Type: application/json' \
+  -H 'Accept: application/json, text/event-stream' \
+  -H "Authorization: Bearer $GATEWAY_TOKEN" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+```
+
+边界（和 `/v1` 一致，别绕过）：
+
+- 鉴权走同一套 `GATEWAY_TOKEN` / `GATEWAY_TOKENS`；token → userId 进 MCP 工具的执行上下文。
+- **MCP tool 调用 = 一次模型请求**，和 `/v1/invoke` 共用 `RateLimiter`；先校验入参、再限流、最后才调模型。
+  `tools/list` / `prompts/get` / `resources/read` 是免费的，不占额度。
+- MCP 调用**无状态**：不传 `sessionId`，每次都是新会话。要续接对话走 `/v1/skills/:id/invoke`。
+- agent 的中间事件（`text` 增量、`tool_use` 等）不往 MCP 客户端灌，只回终态，避免把内部过程外泄。
+- 默认只接受 localhost 的 Host/Origin（防 DNS rebinding）；部署到公网必须配 `MCP_ALLOWED_HOSTS`。
+- 日志只记 `userId` / `skillId` / 事件类型，不记正文。
+- `MCP_ENABLED=false` 可完全关掉这个端点，不影响 `/v1`。
 
 ## 写一个新 skill
 
@@ -53,6 +114,8 @@ SSE 事件（`event:` 与 data JSON 里的 `type` 一致）：
 ---
 name: <显示名>
 description: <一句话>
+provider: anthropic  # 可选：anthropic / bedrock / compat
+model: claude-opus-5-5  # 可选：覆盖 AGENT_MODEL
 maxTurns: 2          # 可选，agent 最大轮数
 tools: []            # 可选，工具白名单；空 = 纯对话
 input:  { type: object, ... }
@@ -110,5 +173,12 @@ GATEWAY_TOKENS="alice:tok-a,bob:tok-b" npm run dev
 | `GATEWAY_TOKEN` | 无 | 单用户 token；不配 = 不鉴权（仅本机开发） |
 | `GATEWAY_TOKENS` | 无 | 多用户：`userId:token,userId:token` |
 | `RATE_LIMIT_PER_MIN` | 60 | 每用户每分钟请求上限 |
-| `AGENT_MODEL` | claude-opus-5-5 | 模型 |
+| `AGENT_PROVIDER` | anthropic | provider：`anthropic` / `bedrock` / `compat` |
+| `AGENT_MODEL` | claude-opus-5-5 | 默认模型，skill frontmatter 可覆盖 |
+| `MODEL_API_KEY` / `MODEL_BASE_URL` / `MODEL_NAME` | 无 | 通用模型配置，优先于各家原名 |
+| `MODEL_REGION` / `MODEL_ACCESS_KEY_ID` / `MODEL_SECRET_ACCESS_KEY` / `MODEL_SESSION_TOKEN` | 无 | `provider=bedrock` 时的 AWS 凭据 |
 | `ANTHROPIC_API_KEY` | 无 | **只在服务端**，客户端不带 |
+| `MCP_ENABLED` | true | `false` 关闭 `/mcp`，不影响 `/v1` |
+| `MCP_PATH` | /mcp | MCP 端点路径 |
+| `MCP_ALLOWED_HOSTS` | 无 | 允许的 Host（逗号分隔）；配了才放开非 localhost 访问 |
+| `MCP_ALLOWED_ORIGINS` | 无 | 允许的 Origin（逗号分隔）；配了会替换默认的 localhost 名单 |

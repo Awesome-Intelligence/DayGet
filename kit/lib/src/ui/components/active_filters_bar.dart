@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../i18n/kit_strings.dart';
+import '../../settings/theme_enums.dart';
+import '../../theme/kit_icons.dart';
 import '../../theme/kit_theme.dart';
 
 /// 筛选类型。
@@ -82,12 +84,18 @@ class ActiveFiltersBar extends StatelessWidget {
           Expanded(
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+              padding: themedInsets(
+                context,
+                const EdgeInsets.symmetric(horizontal: 16),
+              ),
               child: Row(
                 children: [
                   for (final filter in filters)
                     Padding(
-                      padding: const EdgeInsets.only(right: 8),
+                      padding: themedInsets(
+                        context,
+                        const EdgeInsets.only(right: 8),
+                      ),
                       child: _FilterChip(
                         filter: filter,
                         onRemove: () => onRemoveFilter(filter),
@@ -98,14 +106,23 @@ class ActiveFiltersBar extends StatelessWidget {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.only(right: 8),
+            padding: themedInsets(context, const EdgeInsets.only(right: 8)),
             child: TextButton(
               onPressed: onClearAll,
               style: TextButton.styleFrom(
-                foregroundColor: tokens.colorScheme.primary,
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                minimumSize: const Size(0, 40),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                foregroundColor: tokens.themeStyle == ThemeStyle.ios26
+                    ? themedAccentTextColor(context, smallText: true)
+                    : tokens.colorScheme.primary,
+                padding: themedInsets(
+                  context,
+                  const EdgeInsets.symmetric(horizontal: 8),
+                ),
+                minimumSize: tokens.themeStyle == ThemeStyle.ios26
+                    ? const Size(44, 44)
+                    : const Size(0, 40),
+                tapTargetSize: tokens.themeStyle == ThemeStyle.ios26
+                    ? MaterialTapTargetSize.padded
+                    : MaterialTapTargetSize.shrinkWrap,
                 textStyle: tokens.textTheme.labelMedium,
               ),
               child: Text(strings.clearAll),
@@ -132,20 +149,100 @@ class _FilterChip extends StatelessWidget {
     final tokens = KitTheme.of(context);
     final strings = KitStringsScope.of(context);
     final scheme = tokens.colorScheme;
-    final dotColor = filter.color ??
+    final dotColor =
+        filter.color ??
         (filter.type == FilterType.tag ? scheme.tertiary : null);
+
+    final ios26 = tokens.themeStyle == ThemeStyle.ios26;
+    final chipBg = ios26
+        ? scheme.onSurface.withValues(alpha: tokens.isDark ? 0.10 : 0.06)
+        : scheme.secondaryContainer;
+    final chipFg = ios26 ? scheme.onSurface : scheme.onSecondaryContainer;
+
+    if (ios26) {
+      // 内容层填充胶囊（不用玻璃）；删除按钮独立提供 44×44pt 透明热区与读屏语义，
+      // 避免 InputChip 在 shrinkWrap 下把关闭图标热区缩到 16pt。
+      return Container(
+        height: 44,
+        constraints: const BoxConstraints(maxWidth: 220),
+        decoration: BoxDecoration(
+          color: chipBg,
+          borderRadius: BorderRadius.circular(22),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: Padding(
+                padding: const EdgeInsets.only(left: 12),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (dotColor != null) ...[
+                      Container(
+                        width: 8,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          color: dotColor,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                    ],
+                    Flexible(
+                      child: Text(
+                        filter.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: tokens.textTheme.bodySmall?.copyWith(
+                          fontSize: 14,
+                          color: chipFg,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Semantics(
+              label: strings.removeFilter(filter.label),
+              button: true,
+              excludeSemantics: true,
+              onTap: onRemove,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: onRemove,
+                child: SizedBox(
+                  width: 44,
+                  height: 44,
+                  child: Center(
+                    child: Icon(
+                      themedIcon(context, Icons.close),
+                      size: 16,
+                      color: chipFg,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
 
     return InputChip(
       selected: true,
       onDeleted: onRemove,
       // 选中态不画勾（靠底色表达选中）
       showCheckmark: false,
-      backgroundColor: scheme.secondaryContainer,
-      selectedColor: scheme.secondaryContainer,
-      labelStyle: tokens.textTheme.labelMedium?.copyWith(
-        color: scheme.onSecondaryContainer,
+      backgroundColor: chipBg,
+      selectedColor: chipBg,
+      labelStyle: tokens.textTheme.labelMedium?.copyWith(color: chipFg),
+      deleteIcon: Icon(
+        themedIcon(context, Icons.close),
+        size: 16,
+        color: chipFg,
       ),
-      deleteIcon: Icon(Icons.close, size: 16, color: scheme.onSecondaryContainer),
       deleteButtonTooltipMessage: strings.removeFilter(filter.label),
       label: Row(
         mainAxisSize: MainAxisSize.min,
@@ -154,9 +251,12 @@ class _FilterChip extends StatelessWidget {
             Container(
               width: 8,
               height: 8,
-              decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
+              decoration: BoxDecoration(
+                color: dotColor,
+                shape: BoxShape.circle,
+              ),
             ),
-            const SizedBox(width: 6),
+            SizedBox(width: themedSpace(context, 6)),
           ],
           Text(filter.label),
         ],

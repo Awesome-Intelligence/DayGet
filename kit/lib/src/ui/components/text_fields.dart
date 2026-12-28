@@ -1,17 +1,23 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../i18n/kit_strings.dart';
+import '../../i18n/kit_strings_extra.dart';
 import '../../settings/theme_enums.dart' show ThemeStyle;
+import '../../theme/ios26_colors.dart';
+import '../../theme/kit_icons.dart';
 import '../../theme/kit_theme.dart';
 import '../../theme/palettes.dart' show Swiss;
+import 'liquid_glass.dart';
 
-/// 项目统一输入框圆角 —— M3 规范 4（macOS 走 6，见 [themedControlRadius]）。
-BorderRadius textFieldCorner(BuildContext context) =>
-    themedControlRadius(context, BorderRadius.circular(themedRadius(context, 4)));
+/// 项目统一输入框圆角 —— 默认 4（iOS 26 走 12，直角风格走 0，见 [themedControlRadius]）。
+BorderRadius textFieldCorner(BuildContext context) => themedControlRadius(
+  context,
+  BorderRadius.circular(themedRadius(context, 4)),
+);
 
 /// 输入框的边框/聚焦色。
 ///
-/// 三套规范三种答案，所以不能交给 M3 默认值：
-/// - macOS 毛玻璃：聚焦边框是白 25%，**不是主色蓝**（蓝框在毛玻璃上像系统控件串味）；
+/// 不同风格规范不同，所以不能全交给 M3 默认值：
 /// - 瑞士：聚焦边框是信号红（规范原文 `focus:border-red`）；
 /// - 其余：主色。
 InputDecoration themedInputDecoration(
@@ -26,11 +32,53 @@ InputDecoration themedInputDecoration(
   final tokens = KitTheme.of(context);
   final scheme = tokens.colorScheme;
   final focused = switch (tokens.themeStyle) {
-    ThemeStyle.macOS => scheme.onSurface.withValues(alpha: 0.25),
     ThemeStyle.swiss => Swiss.redBlock,
     _ => scheme.primary,
   };
   final corner = textFieldCorner(context);
+
+  if (tokens.themeStyle == ThemeStyle.ios26) {
+    // iOS 26 填充式输入框：三级灰填充 `rgba(118,118,128,0.12)`（与 Ios26Colors.fillLight 同源），
+    // 常态无边框，圆角与 themedControlRadius 统一为 12（同心分组容器内缩圆角）；
+    // label 放在框外上方小灰字（iOS 表单标题样式），不浮在框内压字。
+    final fill = tokens.isDark ? Ios26Colors.fillDark : Ios26Colors.fillLight;
+    final iosCorner = corner;
+    return InputDecoration(
+      labelText: null,
+      hintText: (hint != null && hint.isNotEmpty) ? hint : null,
+      hintStyle: tokens.textTheme.bodyLarge?.copyWith(
+        fontWeight: accessibleFontWeight(context, FontWeight.w400),
+        color: tokens.colorScheme.onSurfaceVariant,
+      ),
+      helperText: error == null ? helper : null,
+      errorText: error,
+      suffixIcon: suffix,
+      prefixIcon: prefix,
+      filled: true,
+      fillColor: fill,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+      border: OutlineInputBorder(
+        borderRadius: iosCorner,
+        borderSide: BorderSide.none,
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: iosCorner,
+        borderSide: BorderSide.none,
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: iosCorner,
+        borderSide: BorderSide(color: scheme.primary, width: 1.5),
+      ),
+      errorBorder: OutlineInputBorder(
+        borderRadius: iosCorner,
+        borderSide: BorderSide(color: scheme.error),
+      ),
+      focusedErrorBorder: OutlineInputBorder(
+        borderRadius: iosCorner,
+        borderSide: BorderSide(color: scheme.error, width: 1.5),
+      ),
+    );
+  }
 
   return InputDecoration(
     labelText: (label != null && label.isNotEmpty) ? label : null,
@@ -112,8 +160,19 @@ class SimpleTextField extends StatefulWidget {
 }
 
 class _SimpleTextFieldState extends State<SimpleTextField> {
-  late final TextEditingController _controller =
-      TextEditingController(text: widget.value);
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.value,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.addListener(_onTextChanged);
+  }
+
+  void _onTextChanged() {
+    if (mounted) setState(() {});
+  }
 
   @override
   void didUpdateWidget(SimpleTextField oldWidget) {
@@ -129,6 +188,7 @@ class _SimpleTextFieldState extends State<SimpleTextField> {
 
   @override
   void dispose() {
+    _controller.removeListener(_onTextChanged);
     _controller.dispose();
     super.dispose();
   }
@@ -137,6 +197,31 @@ class _SimpleTextFieldState extends State<SimpleTextField> {
   Widget build(BuildContext context) {
     final tokens = KitTheme.of(context);
     final single = widget.singleLine;
+    final ios26 = tokens.themeStyle == ThemeStyle.ios26;
+    final strings = KitStringsScope.of(context);
+
+    // HIG Text fields：单行非密码输入框有内容时提供尾部一键清除按钮（≥44pt 热区）。
+    final Widget? clearSuffix =
+        ios26 &&
+            single &&
+            !widget.obscureText &&
+            widget.enabled &&
+            _controller.text.isNotEmpty
+        ? IconButton(
+            onPressed: () {
+              _controller.clear();
+              widget.onValueChange('');
+            },
+            tooltip: strings.clear,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+            icon: Icon(
+              themedIcon(context, Icons.cancel),
+              size: 18,
+              color: tokens.colorScheme.onSurfaceVariant,
+            ),
+          )
+        : null;
 
     Widget field = TextField(
       controller: _controller,
@@ -144,9 +229,11 @@ class _SimpleTextFieldState extends State<SimpleTextField> {
       onChanged: widget.onValueChange,
       enabled: widget.enabled,
       obscureText: widget.obscureText,
-      keyboardType: widget.keyboardType ??
+      keyboardType:
+          widget.keyboardType ??
           (single ? TextInputType.text : TextInputType.multiline),
-      textInputAction: widget.textInputAction ??
+      textInputAction:
+          widget.textInputAction ??
           (single ? TextInputAction.done : TextInputAction.newline),
       onSubmitted: widget.onSubmitted,
       minLines: single ? 1 : 3,
@@ -157,12 +244,35 @@ class _SimpleTextFieldState extends State<SimpleTextField> {
         label: widget.label,
         hint: widget.hint,
         helper: widget.helperText,
-        error: widget.isError ? (widget.helperText ?? '') : null,
+        error: widget.isError ? (widget.helperText ?? ' ') : null,
+        suffix: clearSuffix,
       ),
     );
 
     if (widget.contentDescription != null) {
       field = Semantics(label: widget.contentDescription, child: field);
+    }
+    if (tokens.themeStyle == ThemeStyle.ios26 && widget.label.isNotEmpty) {
+      // MergeSemantics 让外置 label 与输入框合并成一个读屏节点，不会念两遍或失联。
+      return MergeSemantics(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(left: 4, bottom: 6),
+              child: Text(
+                widget.label,
+                style: tokens.textTheme.bodySmall?.copyWith(
+                  fontSize: 13,
+                  color: tokens.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+            field,
+          ],
+        ),
+      );
     }
     return field;
   }
@@ -206,8 +316,9 @@ class ComposerField extends StatefulWidget {
 }
 
 class _ComposerFieldState extends State<ComposerField> {
-  late final TextEditingController _own =
-      TextEditingController(text: widget.value);
+  late final TextEditingController _own = TextEditingController(
+    text: widget.value,
+  );
 
   TextEditingController get _controller => widget.controller ?? _own;
 
@@ -233,20 +344,136 @@ class _ComposerFieldState extends State<ComposerField> {
   Widget build(BuildContext context) {
     final tokens = KitTheme.of(context);
     final scheme = tokens.colorScheme;
+    final strings = KitStringsScope.of(context);
     final hasSubmit = widget.onSubmit != null;
+
+    if (tokens.themeStyle == ThemeStyle.ios26) {
+      // iOS 26 消息输入条：液态玻璃胶囊 + 单色麦克风图标（主操作留给右侧蓝色发送钮）。
+      return LiquidGlass(
+        borderRadius: BorderRadius.circular(25),
+        blurSigma: 28,
+        tintOpacity: tokens.isDark ? 0.24 : 0.42,
+        shadow: true,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 2, 4, 2),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Row(
+              // 多行输入框撑高时按钮贴底对齐（与 iOS Messages 一致），不悬在中间。
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _controller,
+                    focusNode: widget.focusNode,
+                    onChanged: widget.onValueChange,
+                    minLines: 1,
+                    maxLines: 4,
+                    keyboardType: TextInputType.multiline,
+                    textInputAction: hasSubmit
+                        ? TextInputAction.send
+                        : TextInputAction.newline,
+                    onSubmitted: hasSubmit ? (_) => widget.onSubmit!() : null,
+                    style: tokens.textTheme.bodyLarge?.copyWith(
+                      color: scheme.onSurface,
+                    ),
+                    cursorColor: scheme.primary,
+                    decoration: InputDecoration(
+                      isDense: true,
+                      border: InputBorder.none,
+                      contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                      hintText: widget.placeholder,
+                      hintStyle: tokens.textTheme.bodyLarge?.copyWith(
+                        fontWeight: accessibleFontWeight(
+                          context,
+                          FontWeight.w400,
+                        ),
+                        color: tokens.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ),
+                ValueListenableBuilder<TextEditingValue>(
+                  valueListenable: _controller,
+                  builder: (context, value, _) {
+                    final canSend = hasSubmit && value.text.trim().isNotEmpty;
+                    if (canSend) {
+                      return Semantics(
+                        button: true,
+                        label: strings.send,
+                        excludeSemantics: true,
+                        onTap: widget.onSubmit,
+                        child: Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            onTap: widget.onSubmit,
+                            customBorder: const CircleBorder(),
+                            // HIG Buttons：自定义发送按钮必须有按压态；iOS 26 关闭水波纹。
+                            highlightColor: ios26PressHighlightColor(context),
+                            splashColor: Colors.transparent,
+                            child: SizedBox(
+                              width: 44,
+                              height: 44,
+                              child: Center(
+                                child: Container(
+                                  width: 32,
+                                  height: 32,
+                                  decoration: BoxDecoration(
+                                    color: scheme.primary,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: Icon(
+                                    themedIcon(context, Icons.arrow_upward),
+                                    size: 18,
+                                    color: scheme.onPrimary,
+                                    // 32pt 圆钮内固定视觉尺寸，不随 Dynamic Type 撑爆。
+                                    applyTextScaling: false,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    }
+                    return IconButton(
+                      onPressed: widget.onMicTap,
+                      tooltip: widget.micContentDescription,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints.tightFor(
+                        width: 44,
+                        height: 44,
+                      ),
+                      icon: Icon(
+                        themedIcon(context, Icons.mic_none),
+                        size: 20,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    );
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
 
     return Container(
       decoration: BoxDecoration(
         color: scheme.surfaceContainerHigh,
         borderRadius: tokens.shapes.extraLarge,
       ),
-      padding: const EdgeInsets.fromLTRB(20, 4, 4, 4),
+      padding: themedInsets(context, const EdgeInsets.fromLTRB(20, 4, 4, 4)),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           Expanded(
             child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12),
+              padding: themedInsets(
+                context,
+                const EdgeInsets.symmetric(vertical: 12),
+              ),
               child: TextField(
                 controller: _controller,
                 focusNode: widget.focusNode,
@@ -254,18 +481,22 @@ class _ComposerFieldState extends State<ComposerField> {
                 minLines: 1,
                 maxLines: 4,
                 keyboardType: TextInputType.multiline,
-                textInputAction:
-                    hasSubmit ? TextInputAction.send : TextInputAction.newline,
+                textInputAction: hasSubmit
+                    ? TextInputAction.send
+                    : TextInputAction.newline,
                 onSubmitted: hasSubmit ? (_) => widget.onSubmit!() : null,
-                style: tokens.textTheme.bodyLarge?.copyWith(color: scheme.onSurface),
+                style: tokens.textTheme.bodyLarge?.copyWith(
+                  color: scheme.onSurface,
+                ),
                 cursorColor: scheme.primary,
                 decoration: InputDecoration(
                   isDense: true,
                   border: InputBorder.none,
                   contentPadding: EdgeInsets.zero,
                   hintText: widget.placeholder,
-                  hintStyle: tokens.textTheme.bodyLarge
-                      ?.copyWith(color: scheme.onSurfaceVariant),
+                  hintStyle: tokens.textTheme.bodyLarge?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
                 ),
               ),
             ),
@@ -278,7 +509,7 @@ class _ComposerFieldState extends State<ComposerField> {
               tooltip: widget.micContentDescription,
               iconSize: 22,
               color: scheme.primary,
-              icon: const Icon(Icons.mic_none),
+              icon: Icon(themedIcon(context, Icons.mic_none)),
             ),
           ),
         ],

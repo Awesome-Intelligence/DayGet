@@ -3,7 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../format/kit_date_format.dart';
 import '../../i18n/kit_strings.dart';
 import '../../settings/theme_enums.dart';
+import '../../theme/kit_icons.dart';
 import '../../theme/kit_theme.dart';
+import '../../theme/motion.dart';
 import '../format/date_display.dart';
 
 /// 日历视图模式。
@@ -116,10 +118,9 @@ class _AppCalendarState extends State<AppCalendar> {
   @override
   Widget build(BuildContext context) {
     final tokens = KitTheme.of(context);
-    final reducedMotion = KitTheme.reducedMotionOf(context);
-    // macOS 毛玻璃规范：动效只改颜色，不位移。
-    final noMotion =
-        reducedMotion || tokens.themeStyle == ThemeStyle.macOS;
+    // 翻页是位移类动画：禁动画（减动效 / Swiss / E-Ink）与只变色的风格
+    // （`motionAllowsTransform` 为 false 时）都不做横移，直接换。
+    final noMotion = !motionAllowsTransform(context);
 
     final yearMonth = DateTime(_displayed.year, _displayed.month);
     // key 带上日期本身：周视图翻周时年月不变，只带年月会认成「同一页」而不做动画。
@@ -128,7 +129,7 @@ class _AppCalendarState extends State<AppCalendar> {
     );
 
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: themedInsets(context, const EdgeInsets.all(16)),
       decoration: BoxDecoration(
         color: tokens.colorScheme.surface,
         borderRadius: tokens.shapes.medium,
@@ -141,30 +142,42 @@ class _AppCalendarState extends State<AppCalendar> {
             viewMode: widget.viewMode,
             onPrevious: () => _go(-1),
             onNext: () => _go(1),
-            onTitleClick: widget.onViewModeChange == null ? null : _cycleViewMode,
+            onTitleClick: widget.onViewModeChange == null
+                ? null
+                : _cycleViewMode,
           ),
-          const SizedBox(height: 12),
+          SizedBox(height: themedSpace(context, 12)),
           const _WeekdayLabels(),
-          const SizedBox(height: 8),
+          SizedBox(height: themedSpace(context, 8)),
           AnimatedSwitcher(
-            duration: noMotion ? Duration.zero : const Duration(milliseconds: 220),
-            switchInCurve: Curves.easeOutCubic,
-            switchOutCurve: Curves.easeInCubic,
+            duration: ios26ReducedDissolveDuration(context) > Duration.zero
+                ? ios26ReducedDissolveDuration(context)
+                : ios26MotionDuration(
+                    context,
+                    Ios26Motion.standard,
+                    fallback: const Duration(milliseconds: 220),
+                  ),
+            switchInCurve: motionCurve(context, Curves.easeOutCubic),
+            switchOutCurve: motionCurve(context, Curves.easeInCubic),
             transitionBuilder: (child, animation) {
-              if (noMotion) return child;
+              // HIG Reduced Motion：iOS 26 减动效下承载信息的翻页改为无位移溶解。
+              if (noMotion) {
+                return ios26ReducedDissolveDuration(context) > Duration.zero
+                    ? FadeTransition(opacity: animation, child: child)
+                    : child;
+              }
               // AnimatedSwitcher 的 builder 拿不到前后状态，所以统一成
               // 「淡入 + 轻微横移」，翻页方向由 _forward 决定。
               final begin = Offset(_forward ? 0.12 : -0.12, 0);
               return SlideTransition(
-                position: Tween<Offset>(begin: begin, end: Offset.zero)
-                    .animate(animation),
+                position: Tween<Offset>(
+                  begin: begin,
+                  end: Offset.zero,
+                ).animate(animation),
                 child: FadeTransition(opacity: animation, child: child),
               );
             },
-            child: KeyedSubtree(
-              key: contentKey,
-              child: _buildGrid(yearMonth),
-            ),
+            child: KeyedSubtree(key: contentKey, child: _buildGrid(yearMonth)),
           ),
         ],
       ),
@@ -195,7 +208,10 @@ class _AppCalendarState extends State<AppCalendar> {
       children: [
         for (final week in weeks)
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: 2),
+            padding: themedInsets(
+              context,
+              const EdgeInsets.symmetric(vertical: 2),
+            ),
             child: _weekRow(week, highlightWeek: highlightWeek),
           ),
       ],
@@ -228,9 +244,12 @@ class _AppCalendarState extends State<AppCalendar> {
     );
 
     if (widget.onWeekSelected == null || firstDate == null) return row;
+    final ios26 = KitTheme.of(context).themeStyle == ThemeStyle.ios26;
     return InkWell(
       onTap: () => widget.onWeekSelected!(firstDate),
       borderRadius: themedCorner(context, 12),
+      highlightColor: ios26 ? ios26PressHighlightColor(context) : null,
+      splashColor: ios26 ? Colors.transparent : null,
       child: row,
     );
   }
@@ -268,7 +287,7 @@ class _CalendarHeader extends StatelessWidget {
           onPressed: onPrevious,
           tooltip: strings.previousMonth,
           color: tokens.colorScheme.onSurfaceVariant,
-          icon: const Icon(Icons.chevron_left),
+          icon: Icon(themedIcon(context, Icons.chevron_left)),
         ),
         Expanded(
           child: Center(
@@ -278,13 +297,22 @@ class _CalendarHeader extends StatelessWidget {
               child: InkWell(
                 onTap: onTitleClick,
                 borderRadius: tokens.shapes.small,
+                highlightColor: tokens.themeStyle == ThemeStyle.ios26
+                    ? ios26PressHighlightColor(context)
+                    : null,
+                splashColor: tokens.themeStyle == ThemeStyle.ios26
+                    ? Colors.transparent
+                    : null,
                 child: Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  padding: themedInsets(
+                    context,
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  ),
                   child: Text(
                     title,
-                    style: tokens.textTheme.titleMedium
-                        ?.copyWith(color: tokens.colorScheme.onSurface),
+                    style: tokens.textTheme.titleMedium?.copyWith(
+                      color: tokens.colorScheme.onSurface,
+                    ),
                   ),
                 ),
               ),
@@ -295,7 +323,7 @@ class _CalendarHeader extends StatelessWidget {
           onPressed: onNext,
           tooltip: strings.nextMonth,
           color: tokens.colorScheme.onSurfaceVariant,
-          icon: const Icon(Icons.chevron_right),
+          icon: Icon(themedIcon(context, Icons.chevron_right)),
         ),
       ],
     );
@@ -317,8 +345,9 @@ class _WeekdayLabels extends StatelessWidget {
             child: Text(
               KitDateFormat.weekdayNarrow(weekday, language),
               textAlign: TextAlign.center,
-              style: tokens.textTheme.labelSmall
-                  ?.copyWith(color: tokens.colorScheme.onSurfaceVariant),
+              style: tokens.textTheme.labelSmall?.copyWith(
+                color: tokens.colorScheme.onSurfaceVariant,
+              ),
             ),
           ),
       ],
@@ -346,23 +375,33 @@ class _CalendarDayCell extends StatelessWidget {
     final strings = KitStringsScope.of(context);
 
     // 背景色优先级：选中 > 整周高亮 > 今天 > 普通。
+    final ios26 = tokens.themeStyle == ThemeStyle.ios26;
+    // iOS 系统日历惯例：今天用主色字/浅主色圆底，选中用实心主色圆；周高亮用中性浅灰。
     final background = isSelected
         ? tokens.colorScheme.primary
         : isWeekSelected
-            ? tokens.colorScheme.primaryContainer
-            : day.isToday
-                ? tokens.colorScheme.secondaryContainer
-                : tokens.colorScheme.surface;
+        ? (ios26
+              ? tokens.colorScheme.onSurface.withValues(alpha: 0.08)
+              : tokens.colorScheme.primaryContainer)
+        : day.isToday
+        ? (ios26
+              ? tokens.colorScheme.primary.withValues(alpha: 0.14)
+              : tokens.colorScheme.secondaryContainer)
+        : tokens.colorScheme.surface;
 
     final foreground = isSelected
         ? tokens.colorScheme.onPrimary
         : isWeekSelected
-            ? tokens.colorScheme.onPrimaryContainer
-            : day.isToday
-                ? tokens.colorScheme.onSecondaryContainer
-                : day.isCurrentMonth
-                    ? tokens.colorScheme.onSurface
-                    : tokens.colorScheme.onSurfaceVariant.withValues(alpha: 0.5);
+        ? (ios26
+              ? tokens.colorScheme.onSurface
+              : tokens.colorScheme.onPrimaryContainer)
+        : day.isToday
+        ? (ios26
+              ? themedAccentTextColor(context, smallText: true)
+              : tokens.colorScheme.onSecondaryContainer)
+        : day.isCurrentMonth
+        ? tokens.colorScheme.onSurface
+        : tokens.colorScheme.onSurfaceVariant.withValues(alpha: 0.5);
 
     // 读屏要能听出「几月几号 + 今天 / 已选中 / 本周已选中」，
     // 光念一个「15」是没用的。
@@ -376,34 +415,46 @@ class _CalendarDayCell extends StatelessWidget {
       label.write(strings.weekSelectedSuffix);
     }
 
-    return Semantics(
-      label: label.toString(),
-      button: true,
-      // 排掉子节点的语义：不然读屏会把「11月15日，已选中」和格子里的「15」念两遍。
-      excludeSemantics: true,
-      child: AspectRatio(
-        aspectRatio: 1,
-        child: Padding(
-          padding: const EdgeInsets.all(2),
-          child: Material(
-            color: background,
-            shape: RoundedRectangleBorder(
-              borderRadius: themedCircleShape(context),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: onTap,
-              child: Center(
-                child: Text(
-                  day.dayNumber,
-                  style: tokens.textTheme.bodyMedium
-                      ?.copyWith(color: foreground),
-                ),
+    final cell = Padding(
+      padding: themedInsets(context, const EdgeInsets.all(2)),
+      child: Material(
+        color: background,
+        shape: RoundedRectangleBorder(borderRadius: themedCircleShape(context)),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          highlightColor: tokens.themeStyle == ThemeStyle.ios26
+              ? ios26PressHighlightColor(context)
+              : null,
+          splashColor: tokens.themeStyle == ThemeStyle.ios26
+              ? Colors.transparent
+              : null,
+          child: Center(
+            child: Text(
+              day.dayNumber,
+              style: tokens.textTheme.bodyMedium?.copyWith(
+                fontWeight: (isSelected || day.isToday)
+                    ? FontWeight.w600
+                    : null,
+                color: foreground,
               ),
             ),
           ),
         ),
       ),
+    );
+
+    return Semantics(
+      label: label.toString(),
+      button: true,
+      selected: isSelected,
+      // 排掉子节点的语义并补 onTap：不然读屏双击无法选中日期。
+      excludeSemantics: true,
+      onTap: onTap,
+      // 窄屏（如 320pt）AspectRatio(1) 会把格高压到 44 以下；iOS 下保证点击区 ≥44pt。
+      child: ios26
+          ? SizedBox(height: 48, child: cell)
+          : AspectRatio(aspectRatio: 1, child: cell),
     );
   }
 }
@@ -420,7 +471,8 @@ int _daysInMonth(int year, int month) => DateTime(year, month + 1, 0).day;
 
 /// 加减月份后归一到 1 号：避免「1 月 31 日 + 1 个月」溢出成 3 月。
 /// 展示层只用到年月，丢掉「几号」没有副作用。
-DateTime _addMonths(DateTime d, int delta) => DateTime(d.year, d.month + delta, 1);
+DateTime _addMonths(DateTime d, int delta) =>
+    DateTime(d.year, d.month + delta, 1);
 
 /// 加减天数用构造器而不是 `add(Duration)` —— Duration 是绝对时长，
 /// 遇到夏令时切换那天会偏一小时，跨到前一天/后一天。
@@ -441,23 +493,27 @@ List<CalendarDay> _generateMonthDays(DateTime yearMonth) {
   if (firstWeekday > 1) {
     final prevMonthDays = _daysInMonth(first.year, first.month - 1);
     for (var i = prevMonthDays - firstWeekday + 2; i <= prevMonthDays; i++) {
-      result.add(CalendarDay(
-        date: DateTime(first.year, first.month - 1, i),
-        dayNumber: '$i',
-        isCurrentMonth: false,
-        isToday: _sameDay(DateTime(first.year, first.month - 1, i), today),
-      ));
+      result.add(
+        CalendarDay(
+          date: DateTime(first.year, first.month - 1, i),
+          dayNumber: '$i',
+          isCurrentMonth: false,
+          isToday: _sameDay(DateTime(first.year, first.month - 1, i), today),
+        ),
+      );
     }
   }
 
   // 本月
   for (var day = 1; day <= daysInMonth; day++) {
     final date = DateTime(first.year, first.month, day);
-    result.add(CalendarDay(
-      date: date,
-      dayNumber: '$day',
-      isToday: _sameDay(date, today),
-    ));
+    result.add(
+      CalendarDay(
+        date: date,
+        dayNumber: '$day',
+        isToday: _sameDay(date, today),
+      ),
+    );
   }
 
   // 下个月补齐最后一周
@@ -465,12 +521,14 @@ List<CalendarDay> _generateMonthDays(DateTime yearMonth) {
   if (remaining < 7) {
     for (var day = 1; day <= remaining; day++) {
       final date = DateTime(first.year, first.month + 1, day);
-      result.add(CalendarDay(
-        date: date,
-        dayNumber: '$day',
-        isCurrentMonth: false,
-        isToday: _sameDay(date, today),
-      ));
+      result.add(
+        CalendarDay(
+          date: date,
+          dayNumber: '$day',
+          isCurrentMonth: false,
+          isToday: _sameDay(date, today),
+        ),
+      );
     }
   }
 

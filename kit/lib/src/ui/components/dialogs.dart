@@ -1,25 +1,15 @@
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoActivityIndicator;
 import 'package:material_ui/material_ui.dart';
 
 import '../../i18n/kit_strings.dart';
+import '../../settings/theme_enums.dart';
+import '../../theme/ios26_colors.dart';
+import '../../theme/kit_icons.dart';
 import '../../theme/kit_theme.dart';
 import 'buttons.dart';
-
-/// 弹窗外壳 —— 统一 28 圆角、surface 底、0 阴影。
-///
-/// M3 的对话框用色阶分层，不叠阴影；Swiss / Notion / E-Ink 更是明确禁阴影。
-Widget kitDialogShell(BuildContext context, Widget child) {
-  final tokens = KitTheme.of(context);
-  return Dialog(
-    backgroundColor: tokens.colorScheme.surface,
-    surfaceTintColor: Colors.transparent,
-    elevation: 0,
-    shape: RoundedRectangleBorder(borderRadius: tokens.shapes.extraLarge),
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 400),
-      child: Padding(padding: const EdgeInsets.all(24), child: child),
-    ),
-  );
-}
+import 'dialog_shell.dart';
+import 'ios26_alert.dart';
+import 'text_fields.dart';
 
 /// 确认弹窗 —— M3 规范，28 圆角、紧凑内边距。
 ///
@@ -40,6 +30,7 @@ class ConfirmDialog extends StatelessWidget {
     this.icon,
     this.iconContentDescription,
     this.iconBackgroundColor,
+    this.destructive = false,
   });
 
   final String title;
@@ -49,7 +40,7 @@ class ConfirmDialog extends StatelessWidget {
   final String? confirmText;
   final String? dismissText;
 
-  /// 顶部图标（删除确认用垃圾桶）。给了才会渲染 64 的圆角图标块。
+  /// 顶部图标（删除确认用垃圾桶）。给了才会渲染 64 的圆角图标块（iOS 26 为 28pt 小图标）。
   final IconData? icon;
 
   /// 图标的无障碍描述；图标只是强化语义时可留空。
@@ -57,23 +48,81 @@ class ConfirmDialog extends StatelessWidget {
 
   final Color? iconBackgroundColor;
 
+  /// 破坏性确认（删除/清空等），iOS 26 下按 HIG destructive 角色用浅灰胶囊 + 系统红字。
+  final bool destructive;
+
   @override
   Widget build(BuildContext context) {
     final tokens = KitTheme.of(context);
     final strings = KitStringsScope.of(context);
 
+    if (tokens.themeStyle == ThemeStyle.ios26) {
+      return kitDialogShell(
+        context,
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 22, 20, 0),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // iOS 原生 alert 标题旁不放大图标，只留标题与说明文字（HIG Anatomy）。
+                  Text(
+                    title,
+                    textAlign: TextAlign.left,
+                    style: tokens.textTheme.titleMedium?.copyWith(
+                      fontSize: 17,
+                      fontWeight: accessibleFontWeight(context, FontWeight.w600),
+                      height: 22 / 17,
+                      color: tokens.colorScheme.onSurface,
+                    ),
+                  ),
+                  if (message.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      message,
+                      textAlign: TextAlign.left,
+                      style: tokens.textTheme.bodyMedium?.copyWith(
+                        fontSize: 14,
+                        height: 19 / 14,
+                        color: tokens.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            Ios26AlertButtonBar(
+              cancelText: dismissText ?? strings.cancel,
+              confirmText: confirmText ?? strings.confirm,
+              onCancel: onDismiss,
+              onConfirm: onConfirm,
+              destructive: destructive,
+            ),
+          ],
+        ),
+      );
+    }
+
     return kitDialogShell(
       context,
       Column(
         mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: themedCrossAxisAlignment(context, CrossAxisAlignment.center),
+        crossAxisAlignment: themedCrossAxisAlignment(
+          context,
+          CrossAxisAlignment.center,
+        ),
         children: [
           if (icon != null) ...[
             Container(
               width: 64,
               height: 64,
               decoration: BoxDecoration(
-                color: iconBackgroundColor ?? tokens.colorScheme.primaryContainer,
+                color:
+                    iconBackgroundColor ?? tokens.colorScheme.primaryContainer,
                 borderRadius: tokens.shapes.large,
               ),
               alignment: Alignment.center,
@@ -84,7 +133,7 @@ class ConfirmDialog extends StatelessWidget {
                 semanticLabel: iconContentDescription,
               ),
             ),
-            const SizedBox(height: 16),
+            SizedBox(height: themedSpace(context, 16)),
           ],
           Text(
             title,
@@ -92,15 +141,16 @@ class ConfirmDialog extends StatelessWidget {
             style: tokens.textTheme.headlineSmall,
           ),
           if (message.isNotEmpty) ...[
-            const SizedBox(height: 8),
+            SizedBox(height: themedSpace(context, 8)),
             Text(
               message,
               textAlign: themedTextAlign(context, TextAlign.center),
-              style: tokens.textTheme.bodyMedium
-                  ?.copyWith(color: tokens.colorScheme.onSurfaceVariant),
+              style: tokens.textTheme.bodyMedium?.copyWith(
+                color: tokens.colorScheme.onSurfaceVariant,
+              ),
             ),
           ],
-          const SizedBox(height: 20),
+          SizedBox(height: themedSpace(context, 20)),
           Row(
             mainAxisAlignment: MainAxisAlignment.end,
             children: [
@@ -108,7 +158,7 @@ class ConfirmDialog extends StatelessWidget {
                 text: dismissText ?? strings.cancel,
                 onPressed: onDismiss,
               ),
-              const SizedBox(width: 8),
+              SizedBox(width: themedSpace(context, 8)),
               SmallSecondaryButton(
                 text: confirmText ?? strings.confirm,
                 onPressed: onConfirm,
@@ -130,6 +180,7 @@ class ConfirmDialog extends StatelessWidget {
     IconData? icon,
     String? iconContentDescription,
     Color? iconBackgroundColor,
+    bool destructive = false,
   }) async {
     final result = await showDialog<bool>(
       context: context,
@@ -141,6 +192,7 @@ class ConfirmDialog extends StatelessWidget {
         icon: icon,
         iconContentDescription: iconContentDescription,
         iconBackgroundColor: iconBackgroundColor,
+        destructive: destructive,
         onConfirm: () => Navigator.of(dialogContext).pop(true),
         onDismiss: () => Navigator.of(dialogContext).pop(false),
       ),
@@ -199,18 +251,115 @@ class _SelectDialogState extends State<SelectDialog> {
     final tokens = KitTheme.of(context);
     final strings = KitStringsScope.of(context);
 
+    if (tokens.themeStyle == ThemeStyle.ios26) {
+      return kitDialogShell(
+        context,
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 22, 20, 14),
+              child: Text(
+                widget.title,
+                textAlign: TextAlign.left,
+                style: tokens.textTheme.titleMedium?.copyWith(
+                  fontSize: 17,
+                  fontWeight: accessibleFontWeight(context, FontWeight.w600),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Material(
+                color: tokens.isDark
+                    ? Ios26Colors.fillDark
+                    : tokens.extras.surfaceVariant,
+                borderRadius: tokens.shapes.small,
+                clipBehavior: Clip.antiAlias,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 280),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (var i = 0; i < widget.options.length; i++) ...[
+                          if (i > 0)
+                            const Divider(
+                              height: 0.5,
+                              thickness: 0.5,
+                              indent: 14,
+                            ),
+                          Semantics(
+                            selected: _pending == i,
+                            child: InkWell(
+                              onTap: () => setState(() => _pending = i),
+                              highlightColor: ios26PressHighlightColor(context),
+                              splashColor: Colors.transparent,
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  minHeight: 44,
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 10,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          widget.options[i],
+                                          style: tokens.textTheme.bodyLarge
+                                              ?.copyWith(
+                                                fontWeight: accessibleFontWeight(context, FontWeight.w400),
+                                              ),
+                                        ),
+                                      ),
+                                      if (_pending == i)
+                                        Icon(
+                                          themedIcon(context, Icons.check),
+                                          size: 20,
+                                          color: tokens.colorScheme.primary,
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Ios26AlertButtonBar(
+              cancelText: strings.cancel,
+              confirmText: strings.confirm,
+              onCancel: widget.onDismiss,
+              onConfirm: () => widget.onSelect(_pending),
+            ),
+          ],
+        ),
+      );
+    }
+
     return kitDialogShell(
       context,
       Column(
         mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: themedCrossAxisAlignment(context, CrossAxisAlignment.center),
+        crossAxisAlignment: themedCrossAxisAlignment(
+          context,
+          CrossAxisAlignment.center,
+        ),
         children: [
           Text(
             widget.title,
             textAlign: themedTextAlign(context, TextAlign.center),
             style: tokens.textTheme.headlineSmall,
           ),
-          const SizedBox(height: 16),
+          SizedBox(height: themedSpace(context, 16)),
           // Flutter 3.32+ 起 Radio 的 groupValue/onChanged 已弃用，改由 RadioGroup 统一管。
           RadioGroup<int>(
             groupValue: _pending,
@@ -224,11 +373,14 @@ class _SelectDialogState extends State<SelectDialog> {
                     onTap: () => setState(() => _pending = i),
                     borderRadius: tokens.shapes.small,
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      padding: themedInsets(
+                        context,
+                        const EdgeInsets.symmetric(vertical: 4),
+                      ),
                       child: Row(
                         children: [
                           Radio<int>(value: i),
-                          const SizedBox(width: 8),
+                          SizedBox(width: themedSpace(context, 8)),
                           Expanded(
                             child: Text(
                               widget.options[i],
@@ -242,12 +394,15 @@ class _SelectDialogState extends State<SelectDialog> {
               ],
             ),
           ),
-          const SizedBox(height: 16),
+          SizedBox(height: themedSpace(context, 16)),
           Row(
             mainAxisAlignment: MainAxisAlignment.end,
             children: [
-              SmallSecondaryButton(text: strings.cancel, onPressed: widget.onDismiss),
-              const SizedBox(width: 8),
+              SmallSecondaryButton(
+                text: strings.cancel,
+                onPressed: widget.onDismiss,
+              ),
+              SizedBox(width: themedSpace(context, 8)),
               SmallSecondaryButton(
                 text: strings.confirm,
                 // 只调 onSelect：关闭弹窗是它的责任。
@@ -292,6 +447,7 @@ class DeleteConfirmDialog extends StatelessWidget {
       icon: Icons.delete,
       iconContentDescription: strings.delete,
       iconBackgroundColor: tokens.colorScheme.errorContainer,
+      destructive: true,
     );
   }
 
@@ -371,8 +527,9 @@ class InputDialog extends StatefulWidget {
 }
 
 class _InputDialogState extends State<InputDialog> {
-  late final TextEditingController _controller =
-      TextEditingController(text: widget.initialValue);
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.initialValue,
+  );
   late final FocusNode _focusNode = FocusNode();
 
   @override
@@ -391,46 +548,87 @@ class _InputDialogState extends State<InputDialog> {
   Widget build(BuildContext context) {
     final tokens = KitTheme.of(context);
     final strings = KitStringsScope.of(context);
+    final ios26 = tokens.themeStyle == ThemeStyle.ios26;
+
+    final field = TextField(
+      controller: _controller,
+      focusNode: _focusNode,
+      obscureText: widget.isPassword,
+      minLines: widget.singleLine ? 1 : 3,
+      maxLines: widget.singleLine ? 1 : null,
+      keyboardType: widget.isPassword
+          ? TextInputType.visiblePassword
+          : (widget.singleLine ? TextInputType.text : TextInputType.multiline),
+      textCapitalization: widget.singleLine
+          ? TextCapitalization.sentences
+          : TextCapitalization.none,
+      textInputAction: widget.singleLine
+          ? TextInputAction.done
+          : TextInputAction.newline,
+      onSubmitted: widget.singleLine ? (_) => _submit() : null,
+      style: tokens.textTheme.bodyLarge,
+      decoration: ios26
+          ? themedInputDecoration(
+              context,
+              hint: widget.hint.isNotEmpty ? widget.hint : null,
+            )
+          : InputDecoration(
+              hintText: widget.hint.isNotEmpty ? widget.hint : null,
+              border: OutlineInputBorder(
+                borderRadius: tokens.shapes.extraSmall,
+              ),
+            ),
+    );
+
+    if (ios26) {
+      return kitDialogShell(
+        context,
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 22, 20, 14),
+              child: Text(
+                widget.title,
+                textAlign: TextAlign.left,
+                style: tokens.textTheme.titleMedium?.copyWith(
+                  fontSize: 17,
+                  fontWeight: accessibleFontWeight(context, FontWeight.w600),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: field,
+            ),
+            Ios26AlertButtonBar(
+              cancelText: widget.dismissText ?? strings.cancel,
+              confirmText: widget.confirmText ?? strings.confirm,
+              onCancel: widget.onDismiss,
+              onConfirm: _submit,
+            ),
+          ],
+        ),
+      );
+    }
 
     return kitDialogShell(
       context,
       Column(
         mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: themedCrossAxisAlignment(context, CrossAxisAlignment.center),
+        crossAxisAlignment: themedCrossAxisAlignment(
+          context,
+          CrossAxisAlignment.center,
+        ),
         children: [
           Text(
             widget.title,
             textAlign: themedTextAlign(context, TextAlign.center),
             style: tokens.textTheme.headlineSmall,
           ),
-          const SizedBox(height: 16),
-          // 这里刻意用原生 TextField：输入弹窗是「一次性取值」，
-          // 不需要 SimpleTextField 的受控同步（那个是给表单用的）。
-          TextField(
-            controller: _controller,
-            focusNode: _focusNode,
-            obscureText: widget.isPassword,
-            minLines: widget.singleLine ? 1 : 3,
-            maxLines: widget.singleLine ? 1 : null,
-            keyboardType: widget.isPassword
-                ? TextInputType.visiblePassword
-                : (widget.singleLine ? TextInputType.text : TextInputType.multiline),
-            textCapitalization: widget.singleLine
-                ? TextCapitalization.sentences
-                : TextCapitalization.none,
-            textInputAction: widget.singleLine
-                ? TextInputAction.done
-                : TextInputAction.newline,
-            onSubmitted: widget.singleLine ? (_) => _submit() : null,
-            style: tokens.textTheme.bodyLarge,
-            decoration: InputDecoration(
-              hintText: widget.hint.isNotEmpty ? widget.hint : null,
-              border: OutlineInputBorder(
-                borderRadius: tokens.shapes.extraSmall,
-              ),
-            ),
-          ),
-          const SizedBox(height: 20),
+          SizedBox(height: themedSpace(context, 16)),
+          field,
+          SizedBox(height: themedSpace(context, 20)),
           Row(
             mainAxisAlignment: MainAxisAlignment.end,
             children: [
@@ -438,7 +636,7 @@ class _InputDialogState extends State<InputDialog> {
                 text: widget.dismissText ?? strings.cancel,
                 onPressed: widget.onDismiss,
               ),
-              const SizedBox(width: 8),
+              SizedBox(width: themedSpace(context, 8)),
               SmallSecondaryButton(
                 text: widget.confirmText ?? strings.confirm,
                 onPressed: _submit,
@@ -456,11 +654,7 @@ class _InputDialogState extends State<InputDialog> {
 /// [cancellable] = false 时点外部/返回键都关不掉（防重复提交时用）。
 /// 关掉它请 `Navigator.pop`，别指望用户点外面。
 class LoadingDialog extends StatelessWidget {
-  const LoadingDialog({
-    super.key,
-    this.message = '',
-    this.cancellable = true,
-  });
+  const LoadingDialog({super.key, this.message = '', this.cancellable = true});
 
   final String message;
   final bool cancellable;
@@ -468,6 +662,43 @@ class LoadingDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = KitTheme.of(context);
+    if (tokens.themeStyle == ThemeStyle.ios26) {
+      return PopScope(
+        canPop: cancellable,
+        child: kitDialogShell(
+          context,
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 22),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Semantics(
+                  label: KitStringsScope.of(context).loading,
+                  liveRegion: true,
+                  excludeSemantics: true,
+                  child: CupertinoActivityIndicator(
+                    radius: 11,
+                    color: tokens.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                if (message.isNotEmpty) ...[
+                  const SizedBox(width: 12),
+                  Flexible(
+                    child: Text(
+                      message,
+                      style: tokens.textTheme.bodyMedium?.copyWith(
+                        color: tokens.colorScheme.onSurface,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     return PopScope(
       canPop: cancellable,
       child: Dialog(
@@ -476,7 +707,7 @@ class LoadingDialog extends StatelessWidget {
         elevation: 0,
         shape: RoundedRectangleBorder(borderRadius: tokens.shapes.extraLarge),
         child: Padding(
-          padding: const EdgeInsets.all(24),
+          padding: themedInsets(context, const EdgeInsets.all(24)),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -486,12 +717,13 @@ class LoadingDialog extends StatelessWidget {
                 child: CircularProgressIndicator(strokeWidth: 2),
               ),
               if (message.isNotEmpty) ...[
-                const SizedBox(width: 16),
+                SizedBox(width: themedSpace(context, 16)),
                 Flexible(
                   child: Text(
                     message,
-                    style: tokens.textTheme.bodyMedium
-                        ?.copyWith(color: tokens.colorScheme.onSurface),
+                    style: tokens.textTheme.bodyMedium?.copyWith(
+                      color: tokens.colorScheme.onSurface,
+                    ),
                   ),
                 ),
               ],

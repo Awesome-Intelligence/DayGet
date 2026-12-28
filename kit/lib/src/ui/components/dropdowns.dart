@@ -1,6 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../i18n/kit_strings.dart';
+import '../../settings/theme_enums.dart';
+import '../../theme/ios26_colors.dart';
+import '../../theme/kit_icons.dart';
 import '../../theme/kit_theme.dart';
 
 /// 下拉选项。
@@ -46,8 +49,136 @@ class SelectDropdown<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = KitTheme.of(context);
     final s = KitStringsScope.of(context);
-    final selected = options.where((o) => o.value == selectedOption).firstOrNull;
+    final selected = options
+        .where((o) => o.value == selectedOption)
+        .firstOrNull;
     final hint = placeholder ?? s.selectPlaceholder;
+    if (tokens.themeStyle == ThemeStyle.ios26) {
+      // 与 themedInputDecoration 对齐：圆角走 themedControlRadius（12），三级填充色。
+      final iosRadius = themedControlRadius(context, tokens.shapes.small);
+      final iosBorder = OutlineInputBorder(
+        borderRadius: iosRadius,
+        borderSide: BorderSide.none,
+      );
+      final field = Container(
+        decoration: BoxDecoration(
+          color: tokens.isDark ? Ios26Colors.fillDark : Ios26Colors.fillLight,
+          borderRadius: iosRadius,
+        ),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: InputDecorator(
+            isEmpty: selected == null,
+            decoration: InputDecoration(
+              labelText: null,
+              hintText: hint,
+              hintStyle: tokens.textTheme.bodyLarge?.copyWith(
+                fontWeight: accessibleFontWeight(context, FontWeight.w400),
+                color: tokens.colorScheme.onSurfaceVariant,
+              ),
+              enabled: enabled,
+              filled: false,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 6,
+              ),
+              border: iosBorder,
+              enabledBorder: iosBorder,
+              disabledBorder: iosBorder,
+              focusedBorder: iosBorder,
+            ),
+            child: DropdownButtonHideUnderline(
+              child: DropdownButton<T>(
+                value: selected?.value,
+                isExpanded: true,
+                isDense: true,
+                borderRadius: BorderRadius.circular(20),
+                // 与 SimpleMenuButton 的 iOS 26 菜单材质一致（常规浮层，不用实心板）。
+                dropdownColor: tokens.colorScheme.surface.withValues(
+                  alpha: 0.94,
+                ),
+                elevation: 6,
+                // hint 已由 InputDecorator 绘制，这里不再重复一份（否则未选中时叠字）。
+                icon: Icon(
+                  themedIcon(context, Icons.expand_more),
+                  size: 20,
+                  color: tokens.colorScheme.onSurfaceVariant,
+                ),
+                style: tokens.textTheme.bodyLarge?.copyWith(
+                  fontWeight: accessibleFontWeight(context, FontWeight.w400),
+                  color: tokens.colorScheme.onSurface,
+                ),
+                items: [
+                  for (final option in options)
+                    DropdownMenuItem<T>(
+                      value: option.value,
+                      // HIG Menus：菜单行高 ≥44pt、符号在标题左侧、选中项带勾选语义。
+                      child: Semantics(
+                        selected: option.value == selectedOption,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 44),
+                          child: Row(
+                            children: [
+                              // 未选中项留等宽占位，保证所有选项标题左对齐。
+                              if (option.value == selectedOption)
+                                Icon(
+                                  themedIcon(context, Icons.check),
+                                  size: 18,
+                                  color: themedAccentTextColor(
+                                    context,
+                                    smallText: false,
+                                  ),
+                                )
+                              else
+                                const SizedBox(width: 18),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  option.label,
+                                  style: tokens.textTheme.bodyLarge?.copyWith(
+                                    fontWeight: accessibleFontWeight(context, FontWeight.w400),
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+                onChanged: enabled
+                    ? (value) {
+                        if (value != null) onOptionSelected(value);
+                      }
+                    : null,
+              ),
+            ),
+          ),
+        ),
+      );
+      if (label.isEmpty) return field;
+      return MergeSemantics(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(left: 4, bottom: 6),
+              child: Text(
+                label,
+                style: tokens.textTheme.bodySmall?.copyWith(
+                  fontSize: 13,
+                  color: tokens.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+            field,
+          ],
+        ),
+      );
+    }
+
     final radius = tokens.shapes.medium;
     final border = OutlineInputBorder(
       borderRadius: radius,
@@ -68,7 +199,10 @@ class SelectDropdown<T> extends StatelessWidget {
           color: tokens.colorScheme.onSurfaceVariant,
         ),
         enabled: enabled,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        contentPadding: themedInsets(
+          context,
+          const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        ),
         border: border,
         enabledBorder: border,
         disabledBorder: border,
@@ -83,7 +217,10 @@ class SelectDropdown<T> extends StatelessWidget {
           isDense: true,
           borderRadius: radius,
           hint: Text(hint, style: tokens.textTheme.bodyMedium),
-          icon: Icon(Icons.arrow_drop_down, color: tokens.colorScheme.onSurfaceVariant),
+          icon: Icon(
+            themedIcon(context, Icons.arrow_drop_down),
+            color: tokens.colorScheme.onSurfaceVariant,
+          ),
           items: [
             for (final option in options)
               DropdownMenuItem<T>(
@@ -91,8 +228,12 @@ class SelectDropdown<T> extends StatelessWidget {
                 child: Row(
                   children: [
                     if (option.value == selectedOption) ...[
-                      Icon(Icons.check, size: 20, color: tokens.colorScheme.primary),
-                      const SizedBox(width: 8),
+                      Icon(
+                        themedIcon(context, Icons.check),
+                        size: 20,
+                        color: tokens.colorScheme.primary,
+                      ),
+                      SizedBox(width: themedSpace(context, 8)),
                     ],
                     Flexible(
                       child: Text(

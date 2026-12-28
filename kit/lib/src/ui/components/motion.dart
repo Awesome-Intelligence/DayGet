@@ -1,6 +1,5 @@
 import 'package:flutter/widgets.dart';
 
-import '../../theme/kit_theme.dart';
 import '../../theme/motion.dart';
 
 /// 可展开/收起的一块内容 —— 高度撑开 + 淡入，收起时同步收缩。
@@ -35,9 +34,10 @@ class CollapsibleSection extends StatefulWidget {
 }
 
 class _CollapsibleSectionState extends State<CollapsibleSection>
-    // 这条必须是复数的 TickerProviderStateMixin：下面有高度和透明度两条
-    // controller。单数版会在建第二条时直接断言失败（"multiple tickers"）。
-    with TickerProviderStateMixin {
+        // 这条必须是复数的 TickerProviderStateMixin：下面有高度和透明度两条
+        // controller。单数版会在建第二条时直接断言失败（"multiple tickers"）。
+        with
+        TickerProviderStateMixin {
   late final AnimationController _height = AnimationController(
     vsync: this,
     duration: widget.duration,
@@ -53,17 +53,42 @@ class _CollapsibleSectionState extends State<CollapsibleSection>
   );
 
   // 曲线只造一次：`CurvedAnimation` 每帧都会读父动画，写在 build 里会每帧新建一个。
-  late final Animation<double> _heightFactor = directedCurve(
-    _height,
-    forward: M3Motion.emphasizedDecelerate,
-    reverse: M3Motion.emphasizedAccelerate,
+  late final CurvedAnimation _heightFactor = CurvedAnimation(
+    parent: _height,
+    curve: M3Motion.emphasizedDecelerate,
+    reverseCurve: M3Motion.emphasizedAccelerate,
   );
 
-  late final Animation<double> _opacity = directedCurve(
-    _fade,
-    forward: M3Motion.emphasizedDecelerate,
-    reverse: M3Motion.emphasizedAccelerate,
+  late final CurvedAnimation _opacity = CurvedAnimation(
+    parent: _fade,
+    curve: M3Motion.emphasizedDecelerate,
+    reverseCurve: M3Motion.emphasizedAccelerate,
   );
+
+  /// 同步 Apple / M3 节奏与减动效溶解时长（iOS 26 走 Apple spring 档位）。
+  void _syncTiming() {
+    final dissolve = ios26ReducedDissolveDuration(context);
+    _height.duration = ios26MotionDuration(
+      context,
+      Ios26Motion.standard,
+      fallback: widget.duration,
+    );
+    _height.reverseDuration = _height.duration;
+    _fade.duration = dissolve > Duration.zero
+        ? dissolve
+        : ios26MotionDuration(
+            context,
+            Ios26Motion.quick,
+            fallback: widget.fadeDuration,
+          );
+    _fade.reverseDuration = _fade.duration;
+    _heightFactor
+      ..curve = motionCurve(context, M3Motion.emphasizedDecelerate)
+      ..reverseCurve = motionCurve(context, M3Motion.emphasizedAccelerate);
+    _opacity
+      ..curve = motionCurve(context, M3Motion.emphasizedDecelerate)
+      ..reverseCurve = motionCurve(context, M3Motion.emphasizedAccelerate);
+  }
 
   @override
   void initState() {
@@ -77,13 +102,40 @@ class _CollapsibleSectionState extends State<CollapsibleSection>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncTiming();
+  }
+
+  @override
   void didUpdateWidget(CollapsibleSection oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _syncTiming();
     if (widget.isVisible == oldWidget.isVisible) return;
-    if (KitTheme.reducedMotionOf(context)) {
-      // 减动效：当场跳，别留半截动画在跑。
+    final dissolve = ios26ReducedDissolveDuration(context);
+    if (motionDisabled(context)) {
+      // 高度当场到位（无位移）；iOS 26 减动效下保留纯淡入淡出 dissolve，
+      // 遵循 Apple Reduced Motion 评估标准；其它主题直接硬切。
       _height.value = widget.isVisible ? 1 : 0;
-      _fade.value = widget.isVisible ? 1 : 0;
+      if (dissolve > Duration.zero) {
+        if (widget.isVisible) {
+          _fade.forward();
+        } else {
+          _fade.reverse();
+        }
+      } else {
+        _fade.value = widget.isVisible ? 1 : 0;
+      }
+      return;
+    }
+    if (!motionAllowsTransform(context)) {
+      // 禁位移时高度当场到位，只留淡入淡出。
+      _height.value = widget.isVisible ? 1 : 0;
+      if (widget.isVisible) {
+        _fade.forward();
+      } else {
+        _fade.reverse();
+      }
       return;
     }
     if (widget.isVisible) {
@@ -106,7 +158,8 @@ class _CollapsibleSectionState extends State<CollapsibleSection>
   @override
   Widget build(BuildContext context) {
     // 收完就整棵子树拿掉（见类文档）。
-    if (!widget.isVisible && _height.isDismissed) return const SizedBox.shrink();
+    if (!widget.isVisible && _height.isDismissed)
+      return const SizedBox.shrink();
 
     return SizeTransition(
       sizeFactor: _heightFactor,
@@ -147,11 +200,6 @@ class AnimatedContentSwitch<T> extends StatefulWidget {
 
 class _AnimatedContentSwitchState<T> extends State<AnimatedContentSwitch<T>>
     with SingleTickerProviderStateMixin {
-  static const Curve _exit =
-      Interval(0, 0.3, curve: M3Motion.emphasizedAccelerate);
-  static const Curve _enter =
-      Interval(0.3, 1, curve: M3Motion.emphasizedDecelerate);
-
   late final AnimationController _controller = AnimationController(
     vsync: this,
     duration: M3Motion.fadeThrough,
@@ -159,6 +207,18 @@ class _AnimatedContentSwitchState<T> extends State<AnimatedContentSwitch<T>>
   );
 
   T? _outgoingTarget;
+
+  /// iOS 26 走 Apple 标准过渡节奏；减动效下保留无位移溶解。
+  void _syncTiming() {
+    final dissolve = ios26ReducedDissolveDuration(context);
+    _controller.duration = dissolve > Duration.zero
+        ? dissolve
+        : ios26MotionDuration(
+            context,
+            Ios26Motion.standard,
+            fallback: M3Motion.fadeThrough,
+          );
+  }
 
   @override
   void initState() {
@@ -175,10 +235,28 @@ class _AnimatedContentSwitchState<T> extends State<AnimatedContentSwitch<T>>
   @override
   void didUpdateWidget(AnimatedContentSwitch<T> oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _syncTiming();
     if (widget.target == oldWidget.target) return;
-    if (KitTheme.reducedMotionOf(context)) return; // 直接换，不留旧内容
+    final dissolve = ios26ReducedDissolveDuration(context);
+    // HIG Reduced Motion：iOS 26 减动效下承载信息的状态变化改为无位移溶解，
+    // 而不是硬切；其它主题 / 禁动画风格仍直接换。
+    if (dissolve == Duration.zero && motionDisabled(context)) return;
     _outgoingTarget = oldWidget.target;
     _controller.forward(from: 0);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncTiming();
+    // 转场途中用户打开减动效（非 iOS 26 溶解通道）：立即停止并清掉退场内容。
+    if (ios26ReducedDissolveDuration(context) == Duration.zero &&
+        motionDisabled(context) &&
+        !_controller.isCompleted) {
+      _controller.stop();
+      _controller.value = 1;
+      _outgoingTarget = null;
+    }
   }
 
   @override
@@ -195,26 +273,42 @@ class _AnimatedContentSwitchState<T> extends State<AnimatedContentSwitch<T>>
     }
 
     final outgoing = _outgoingTarget as T;
+    final dissolve = ios26ReducedDissolveDuration(context);
+    final split = dissolve > Duration.zero ? 0.45 : 0.3;
+    final exit = Interval(
+      0,
+      split,
+      curve: motionCurve(context, M3Motion.emphasizedAccelerate),
+    );
+    final enter = Interval(
+      split,
+      1,
+      curve: motionCurve(context, M3Motion.emphasizedDecelerate),
+    );
+    // 禁位移时去掉 92% 放大的那段，只留淡入淡出。
+    final entering = motionAllowsTransform(context)
+        ? ScaleTransition(
+            scale: tweened(
+              _controller,
+              M3Motion.fadeThroughInitialScale,
+              1,
+              curve: enter,
+            ),
+            child: widget.builder(context, widget.target),
+          )
+        : widget.builder(context, widget.target);
     return Stack(
       children: [
         // 旧内容：只淡出，不缩放（缩小的同时淡出会看出「两个图层」）。
         FadeTransition(
           opacity: ReverseAnimation(
-            CurvedAnimation(parent: _controller, curve: _exit),
+            CurvedAnimation(parent: _controller, curve: exit),
           ),
           child: widget.builder(context, outgoing),
         ),
         FadeTransition(
-          opacity: CurvedAnimation(parent: _controller, curve: _enter),
-          child: ScaleTransition(
-            scale: tweened(
-              _controller,
-              M3Motion.fadeThroughInitialScale,
-              1,
-              curve: _enter,
-            ),
-            child: widget.builder(context, widget.target),
-          ),
+          opacity: CurvedAnimation(parent: _controller, curve: enter),
+          child: entering,
         ),
       ],
     );
