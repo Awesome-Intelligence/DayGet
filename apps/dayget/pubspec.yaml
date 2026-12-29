@@ -32,3 +32,7 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    # 设置页 BrandFooter 的 appLogo 位用（公司 logo 位仍由 kit 打包的公司标志承担；
+    # assets/logo/dayget-logo-icon-1024.png 是源图留档，不打包）。
+    - assets/logo/dayget-app-logo.png

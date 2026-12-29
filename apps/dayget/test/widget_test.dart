@@ -6,10 +6,17 @@ import 'package:kit/kit_ui.dart';
 import 'package:material_ui/material_ui.dart' show AssetImage, Image;
 
 void main() {
+  // 页脚里现在有两个 Image：appLogo（DayGet 产品 logo）和公司 logo，按资产名取后者。
   Image brandLogo(WidgetTester tester) => tester.widget<Image>(
         find.descendant(
           of: find.byType(BrandFooter),
-          matching: find.byType(Image),
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is Image &&
+                widget.image is AssetImage &&
+                (widget.image as AssetImage).assetName ==
+                    BrandFooter.brandLogoAsset,
+          ),
         ),
       );
 

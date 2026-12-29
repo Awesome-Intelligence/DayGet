@@ -115,7 +115,16 @@ class SettingsPage extends StatelessWidget {
                       ],
                     ),
                     SettingsSectionHeader(title: strings.about),
-                    BrandFooter(appName: 'DayGet', version: appVersion),
+                    BrandFooter(
+                      appName: 'DayGet',
+                      appLogo: Image.asset(
+                        'assets/logo/dayget-app-logo.png',
+                        width: 56,
+                        height: 56,
+                        semanticLabel: 'DayGet',
+                      ),
+                      version: appVersion,
+                    ),
                   ],
                 ),
               ),
