@@ -12,6 +12,26 @@ const int annotationContextLimit = 32;
 /// 由 `AnnotationMigration` 迁移读取。
 const int annotationAnchorVersion = 2;
 
+/// 一段文本范围（`[start, end)` 字符偏移），用于提问框引用与待确认高亮。
+class AnnotationRange {
+  const AnnotationRange(this.start, this.end);
+
+  final int start;
+  final int end;
+
+  bool get isValid => start >= 0 && end > start;
+
+  @override
+  bool operator ==(Object other) =>
+      other is AnnotationRange && other.start == start && other.end == end;
+
+  @override
+  int get hashCode => Object.hash(start, end);
+
+  @override
+  String toString() => 'AnnotationRange($start, $end)';
+}
+
 /// 标注对应的 AI 答案（批问回填）。
 class AnnotationAnswer {
   const AnnotationAnswer({required this.id, required this.text});
