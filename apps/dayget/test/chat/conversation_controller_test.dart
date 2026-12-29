@@ -1,5 +1,10 @@
+import 'dart:async';
+
+import 'package:dayget/chat/annotation.dart';
 import 'package:dayget/chat/conversation_controller.dart';
 import 'package:dayget/chat/conversation_message.dart';
+import 'package:dayget/chat/block_parser.dart';
+import 'package:dayget/chat/conversation_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kit/kit.dart' show JsonCodec, MemoryEntityStore;
 import 'package:kit_agent/kit_agent.dart';
@@ -124,6 +129,354 @@ void main() {
     controller.dispose();
   });
 
+  test('流式阶段不生成块、不可标注；完成后结构化出块', () async {
+    final store = newStore();
+    final runtime = _GatedRuntime();
+    final controller = controllerOn(EntityStorePowered(store), runtime: runtime);
+    final sending = controller.send('你好');
+    await Future<void>.delayed(Duration.zero);
+
+    runtime.events.add(const AgentEventText('半截回复'));
+    await Future<void>.delayed(Duration.zero);
+    final streaming = controller.messages.last;
+    expect(streaming.complete, isFalse);
+    expect(streaming.blocks, isEmpty);
+    expect(streaming.annotatable, isFalse);
+    expect(
+      controller.addAnnotation(
+        messageId: streaming.id,
+        blockId: '${streaming.id}-b0',
+        start: 0,
+        end: 2,
+      ),
+      isNull,
+      reason: '流式阶段不允许标注',
+    );
+
+    runtime.events.add(const AgentEventResult('半截回复'));
+    await runtime.events.close();
+    await sending;
+    final done = controller.messages.last;
+    expect(done.complete, isTrue);
+    expect(done.annotatable, isTrue);
+    expect(done.blocks.single.plainText, '半截回复');
+    controller.dispose();
+  });
+
+  test('添加标注：截取上下文、随消息落盘，重载恢复', () async {
+    final store = newStore();
+    final runtime = FakeAgentRuntime(
+      replies: [const FakeReply.text('第一段内容。\n\n第二段内容。')],
+    );
+    final controller = controllerOn(EntityStorePowered(store), runtime: runtime);
+    await controller.send('讲讲看');
+    final reply = controller.messages.last;
+    expect(reply.blocks.length, 2);
+
+    final annotation = controller.addAnnotation(
+      messageId: reply.id,
+      blockId: reply.blocks[0].id,
+      start: 0,
+      end: 3,
+      question: ' 这段什么意思？ ',
+    )!;
+    expect(annotation.quote, '第一段');
+    expect(annotation.prefix, '');
+    expect(annotation.suffix, '内容。');
+    expect(annotation.question, '这段什么意思？');
+    final pure = controller.addAnnotation(
+      messageId: reply.id,
+      blockId: reply.blocks[1].id,
+      start: 0,
+      end: 3,
+      question: '   ',
+    )!;
+    expect(pure.hasQuestion, isFalse);
+    expect(controller.messages.last.annotations.length, 2);
+
+    // 无效选区 / 不存在块返回 null。
+    expect(
+      controller.addAnnotation(
+        messageId: reply.id,
+        blockId: reply.blocks[0].id,
+        start: 3,
+        end: 3,
+      ),
+      isNull,
+    );
+    expect(
+      controller.addAnnotation(
+        messageId: reply.id,
+        blockId: 'no-such-block',
+        start: 0,
+        end: 1,
+      ),
+      isNull,
+    );
+
+    await Future<void>.delayed(Duration.zero);
+    final reloaded = controllerOn(
+      EntityStorePowered(store),
+      runtime: FakeAgentRuntime(),
+    );
+    await reloaded.load();
+    final restored = reloaded.messages.last;
+    expect(restored.blocks.length, 2);
+    expect(restored.annotations.length, 2);
+    expect(restored.annotations.first.id, annotation.id);
+    expect(restored.annotations.first.question, '这段什么意思？');
+    expect(restored.annotations.first.state, AnnotationState.active);
+    controller.dispose();
+    reloaded.dispose();
+  });
+
+  test('重载时锚定级联：原文变化后偏移重找 / 失配标 orphan', () async {
+    final store = newStore();
+    const text = '前缀 hello world foo';
+    final blocks = BlockParser.parse(text, messageId: 'm1');
+    final stale = Annotation(
+      id: 'a1',
+      messageId: 'm1',
+      blockId: 'm1-b0',
+      start: 6,
+      end: 11,
+      quote: 'world',
+      prefix: 'hello ',
+      suffix: ' foo',
+    );
+    final missing = Annotation(
+      id: 'a2',
+      messageId: 'm1',
+      blockId: 'm1-b0',
+      start: 0,
+      end: 2,
+      quote: '不存在',
+      prefix: '',
+      suffix: '',
+      question: '还在吗？',
+    );
+    await ConversationRepository(store).save(
+      ConversationMessage(
+        id: 'm1',
+        seq: 1,
+        role: MessageRole.assistant,
+        text: text,
+        blocks: blocks,
+        annotations: [stale, missing],
+      ),
+    );
+    final controller = controllerOn(
+      EntityStorePowered(store),
+      runtime: FakeAgentRuntime(),
+    );
+    await controller.load();
+    final loaded = controller.messages.single;
+    final reanchored = loaded.annotations[0];
+    expect(reanchored.state, AnnotationState.active);
+    expect(reanchored.start, text.indexOf('world'));
+    expect(reanchored.end, text.indexOf('world') + 5);
+    final orphan = loaded.annotations[1];
+    expect(orphan.state, AnnotationState.orphan);
+    expect(orphan.quote, '不存在');
+    expect(controller.orphanAnnotations(loaded).single.id, 'a2');
+    controller.dispose();
+  });
+
+  test('批问：一次请求按序号组装（纯高亮不进），答案按 annotationId 回填并落盘', () async {
+    final store = newStore();
+    final runtime = FakeAgentRuntime(
+      replies: [
+        const FakeReply.text('光合作用发生在叶绿体。\n\n线粒体负责呼吸作用。'),
+        const FakeReply.text(
+          '[{"annotationId":"id-2","answer":"叶绿体里完成光反应"},'
+          '{"annotationId":"id-3","answer":"线粒体产生能量"}]',
+          chunkSize: 10,
+        ),
+      ],
+    );
+    final controller = controllerOn(EntityStorePowered(store), runtime: runtime);
+    await controller.send('讲解一下');
+    final reply = controller.messages.last;
+    final a1 = controller.addAnnotation(
+      messageId: reply.id,
+      blockId: reply.blocks[0].id,
+      start: 0,
+      end: 4,
+      question: '这是什么？',
+    )!;
+    final a2 = controller.addAnnotation(
+      messageId: reply.id,
+      blockId: reply.blocks[1].id,
+      start: 0,
+      end: 3,
+      question: '为什么？',
+    )!;
+    final pure = controller.addAnnotation(
+      messageId: reply.id,
+      blockId: reply.blocks[0].id,
+      start: 7,
+      end: 9,
+    )!;
+    expect(a1.id, 'id-2');
+    expect(a2.id, 'id-3');
+    expect(pure.id, 'id-4');
+
+    final outcome = await controller.askBatch(reply.id);
+    expect(outcome.ok, isTrue);
+    expect(outcome.answered, 2);
+    expect(outcome.missing, 0);
+    expect(runtime.inputs.length, 2, reason: '对话一次 + 批问一次，无重试');
+    final prompt = runtime.inputs[1];
+    expect(prompt, contains('annotationId=id-2'));
+    expect(prompt, contains('annotationId=id-3'));
+    expect(prompt, contains('问题：这是什么？'));
+    expect(prompt, contains('问题：为什么？'));
+    expect(prompt, isNot(contains('id-4')), reason: '纯高亮不进批问');
+    expect(controller.batchInfoFor(reply.id), contains('已回填 2 条'));
+
+    final updated = controller.messages.last;
+    expect(updated.annotations.length, 3);
+    for (final a in [a1, a2]) {
+      final current = updated.annotations.firstWhere((x) => x.id == a.id);
+      expect(current.answerId, isNotNull);
+      expect(updated.answerFor(current)?.text,
+          a.id == 'id-2' ? '叶绿体里完成光反应' : '线粒体产生能量');
+    }
+    final pureNow = updated.annotations.firstWhere((x) => x.id == pure.id);
+    expect(pureNow.answerId, isNull);
+
+    // 落盘 + 重载恢复答案。
+    await Future<void>.delayed(Duration.zero);
+    final reloaded = controllerOn(
+      EntityStorePowered(store),
+      runtime: FakeAgentRuntime(),
+    );
+    await reloaded.load();
+    final restored = reloaded.messages.last;
+    expect(restored.answers.length, 2);
+    final restoredA1 = restored.annotations.firstWhere((x) => x.id == a1.id);
+    expect(restored.answerFor(restoredA1)?.text, '叶绿体里完成光反应');
+    controller.dispose();
+    reloaded.dispose();
+  });
+
+  test('批问缺条：已回填的写入，缺条保留未回填并提示', () async {
+    final store = newStore();
+    final runtime = FakeAgentRuntime(
+      replies: [
+        const FakeReply.text('第一段。\n\n第二段。'),
+        const FakeReply.text('[{"annotationId":"id-2","answer":"只答了第一条"}]'),
+      ],
+    );
+    final controller = controllerOn(EntityStorePowered(store), runtime: runtime);
+    await controller.send('讲');
+    final reply = controller.messages.last;
+    final a1 = controller.addAnnotation(
+      messageId: reply.id,
+      blockId: reply.blocks[0].id,
+      start: 0,
+      end: 1,
+      question: '问题一',
+    )!;
+    final a2 = controller.addAnnotation(
+      messageId: reply.id,
+      blockId: reply.blocks[1].id,
+      start: 0,
+      end: 1,
+      question: '问题二',
+    )!;
+    final outcome = await controller.askBatch(reply.id);
+    expect(outcome.ok, isTrue);
+    expect(outcome.answered, 1);
+    expect(outcome.missing, 1);
+    expect(controller.batchInfoFor(reply.id), contains('缺少 1 条'));
+    final updated = controller.messages.last;
+    expect(updated.annotations.firstWhere((a) => a.id == a1.id).answerId, isNotNull);
+    expect(updated.annotations.firstWhere((a) => a.id == a2.id).answerId, isNull);
+    controller.dispose();
+  });
+
+  test('批问失败（429）：保留标注与问题、明确提示、不自动重试', () async {
+    final store = newStore();
+    final runtime = FakeAgentRuntime(
+      replies: [
+        const FakeReply.text('一段回答。'),
+        const FakeReply.failure('429 Too Many Requests'),
+      ],
+    );
+    final controller = controllerOn(EntityStorePowered(store), runtime: runtime);
+    await controller.send('讲');
+    final reply = controller.messages.last;
+    final a1 = controller.addAnnotation(
+      messageId: reply.id,
+      blockId: reply.blocks[0].id,
+      start: 0,
+      end: 2,
+      question: '问题一',
+    )!;
+    final outcome = await controller.askBatch(reply.id);
+    expect(outcome.ok, isFalse);
+    expect(outcome.error, contains('批问失败'));
+    expect(outcome.error, contains('429'));
+    expect(outcome.error, contains('已保留'));
+    expect(runtime.inputs.length, 2, reason: '失败后不静默重试');
+    final updated = controller.messages.last;
+    expect(updated.annotations.single.id, a1.id);
+    expect(updated.annotations.single.question, '问题一');
+    expect(updated.annotations.single.answerId, isNull);
+    expect(updated.answers, isEmpty);
+    expect(controller.batchErrorFor(reply.id), contains('429'));
+    controller.dispose();
+  });
+
+  test('批问响应无法解析：按失败提示并保留标注', () async {
+    final store = newStore();
+    final runtime = FakeAgentRuntime(
+      replies: [
+        const FakeReply.text('一段回答。'),
+        const FakeReply.text('抱歉，我没有理解。'),
+      ],
+    );
+    final controller = controllerOn(EntityStorePowered(store), runtime: runtime);
+    await controller.send('讲');
+    final reply = controller.messages.last;
+    controller.addAnnotation(
+      messageId: reply.id,
+      blockId: reply.blocks[0].id,
+      start: 0,
+      end: 2,
+      question: '问题一',
+    );
+    final outcome = await controller.askBatch(reply.id);
+    expect(outcome.ok, isFalse);
+    expect(outcome.error, contains('无法解析批问结果'));
+    expect(outcome.error, contains('已保留'));
+    expect(controller.messages.last.annotations.single.answerId, isNull);
+    expect(runtime.inputs.length, 2);
+    controller.dispose();
+  });
+
+  test('只有纯高亮时批问不发请求', () async {
+    final store = newStore();
+    final runtime = FakeAgentRuntime(
+      replies: [const FakeReply.text('一段回答。')],
+    );
+    final controller = controllerOn(EntityStorePowered(store), runtime: runtime);
+    await controller.send('讲');
+    final reply = controller.messages.last;
+    controller.addAnnotation(
+      messageId: reply.id,
+      blockId: reply.blocks[0].id,
+      start: 0,
+      end: 2,
+    );
+    final outcome = await controller.askBatch(reply.id);
+    expect(outcome.ok, isFalse);
+    expect(outcome.error, contains('没有可批问的标注'));
+    expect(runtime.inputs.length, 1);
+    controller.dispose();
+  });
+
   test('系统提示可追加并落盘', () async {
     final store = newStore();
     final controller = controllerOn(
@@ -143,4 +496,23 @@ void main() {
 class EntityStorePowered {
   EntityStorePowered(this.store);
   final MemoryEntityStore store;
+}
+
+class _GatedRuntime implements AgentRuntime {
+  final StreamController<AgentEvent> events = StreamController<AgentEvent>();
+
+  @override
+  AgentSession session(SkillDefinition skill, {ToolApprover? approver}) =>
+      _GatedSession(events);
+}
+
+class _GatedSession implements AgentSession {
+  _GatedSession(this.events);
+  final StreamController<AgentEvent> events;
+
+  @override
+  Stream<AgentEvent> send(String input) => events.stream;
+
+  @override
+  void dispose() {}
 }

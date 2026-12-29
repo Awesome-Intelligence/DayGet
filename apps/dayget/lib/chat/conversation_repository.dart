@@ -1,5 +1,8 @@
 import 'package:kit/kit.dart' show EntityStore, StoredEntity;
 
+import 'annotation.dart';
+import 'block_parser.dart';
+import 'content_block.dart';
 import 'conversation_message.dart';
 
 /// 对话消息的持久化仓库：复用底座 `EntityStore`（`FileEntityStore` /
@@ -7,6 +10,7 @@ import 'conversation_message.dart';
 ///
 /// 只落「终态」消息：流式中的半截助手气泡不写盘（与 kit-agent
 /// `ChatLogPersistence` 的语义一致），重启后不会看到半截回复。
+/// 标注与批问答案挂在消息实体字段里，随消息一起落盘。
 class ConversationRepository {
   const ConversationRepository(this._store);
 
@@ -40,6 +44,9 @@ class ConversationRepository {
           'seq': message.seq,
           'role': message.role.name,
           'complete': message.complete,
+          'blocks': [for (final b in message.blocks) b.toJson()],
+          'annotations': [for (final a in message.annotations) a.toJson()],
+          'answers': [for (final a in message.answers) a.toJson()],
         },
       ),
     );
@@ -58,14 +65,50 @@ class ConversationRepository {
         .where((r) => r.name == roleName)
         .firstOrNull;
     if (role == null) return null;
-    final seq = entity.fields['seq'];
-    final complete = entity.fields['complete'];
+    final seqRaw = entity.fields['seq'];
+    final completeRaw = entity.fields['complete'];
+    final complete = completeRaw is bool ? completeRaw : true;
+
+    final blocksRaw = entity.fields['blocks'];
+    final blocks = <ContentBlock>[];
+    if (blocksRaw is List) {
+      for (final item in blocksRaw) {
+        final block = ContentBlock.fromJson(item);
+        if (block != null) blocks.add(block);
+      }
+    }
+    // 老数据 / 缺块：从正文重新结构化（确定性块 id）。
+    final effectiveBlocks = blocks.isEmpty && role == MessageRole.assistant
+        ? BlockParser.parse(entity.body, messageId: entity.id)
+        : List<ContentBlock>.unmodifiable(blocks);
+
+    final annotationsRaw = entity.fields['annotations'];
+    final annotations = <Annotation>[];
+    if (annotationsRaw is List) {
+      for (final item in annotationsRaw) {
+        final annotation = Annotation.fromJson(item);
+        if (annotation != null) annotations.add(annotation);
+      }
+    }
+
+    final answersRaw = entity.fields['answers'];
+    final answers = <AnnotationAnswer>[];
+    if (answersRaw is List) {
+      for (final item in answersRaw) {
+        final answer = AnnotationAnswer.fromJson(item);
+        if (answer != null) answers.add(answer);
+      }
+    }
+
     return ConversationMessage(
       id: entity.id,
-      seq: seq is int ? seq : 0,
+      seq: seqRaw is int ? seqRaw : 0,
       role: role,
       text: entity.body,
-      complete: complete is bool ? complete : true,
+      complete: complete,
+      blocks: effectiveBlocks,
+      annotations: List<Annotation>.unmodifiable(annotations),
+      answers: List<AnnotationAnswer>.unmodifiable(answers),
     );
   }
 }

@@ -167,6 +167,7 @@ class _ChatPageState extends State<ChatPage> {
                           child: ChatBubble(
                             key: ValueKey('msg-${messages[index].id}'),
                             message: messages[index],
+                            controller: widget.controller,
                           ),
                         ),
                       ),

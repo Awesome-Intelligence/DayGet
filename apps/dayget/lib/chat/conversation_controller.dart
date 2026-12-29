@@ -4,9 +4,30 @@ import 'package:flutter/foundation.dart' show ChangeNotifier;
 import 'package:kit/kit.dart' show EntityStore;
 import 'package:kit_agent/kit_agent.dart';
 
+import 'annotation.dart';
+import 'annotation_anchor.dart';
+import 'batch_question.dart';
+import 'block_parser.dart';
 import 'conversation_message.dart';
 import 'conversation_repository.dart';
 import 'dayget_skill.dart';
+
+/// 一次批问的结果（UI 据此提示回填/缺失/失败）。
+class BatchAskOutcome {
+  const BatchAskOutcome({
+    required this.ok,
+    this.answered = 0,
+    this.missing = 0,
+    this.ignoredExtra = 0,
+    this.error,
+  });
+
+  final bool ok;
+  final int answered;
+  final int missing;
+  final int ignoredExtra;
+  final String? error;
+}
 
 /// 对话控制器：持有消息列表、驱动 kit-agent 运行时流式事件、把终态消息
 /// 落到 [ConversationRepository]（底座 `EntityStore`）。
@@ -14,9 +35,12 @@ import 'dayget_skill.dart';
 /// 事件映射（与 kit-agent `ChatLog` 同口径）：
 /// - `AgentEventText` 是增量块，追加到当前助手气泡；
 /// - `AgentEventResult` 只标记整轮完成（不重复追加），完成时用
-///   [AIOutputCleaner.clean] 清洗并结构化（checkpoint 2 起生成块）；
+///   [AIOutputCleaner.clean] 清洗并结构化出内容块；
 /// - `AgentEventError` / 流抛错 → 丢弃未完成的半截助手气泡，落一条 Error 消息，
 ///   让用户看到明确原因而不是半截回复。
+///
+/// 标注：只在已完成的助手消息上创建；批问复用同一个会话发一次请求，
+/// 失败保留标注与问题、明确提示、不自动重试。
 class ConversationController extends ChangeNotifier {
   ConversationController({
     required AgentRuntime runtime,
@@ -39,14 +63,26 @@ class ConversationController extends ChangeNotifier {
   bool _loaded = false;
   bool _disposed = false;
   int _nextSeq = 1;
+  bool _busy = false;
+  String? _batchBusyMessageId;
+  final Map<String, String> _batchError = <String, String>{};
+  final Map<String, String> _batchInfo = <String, String>{};
 
   /// 完整消息列表（只读视图）。
   List<ConversationMessage> get messages =>
       List<ConversationMessage>.unmodifiable(_messages);
 
-  /// 是否正在流式回复（此时输入框禁用）。
-  bool get busy => _busy;
-  bool _busy = false;
+  /// 是否正在对话流式回复或批问（此时输入框/批问禁用）。
+  bool get busy => _busy || _batchBusyMessageId != null;
+
+  /// 正在批问的消息 id；没有批问返回 null。
+  String? get batchBusyMessageId => _batchBusyMessageId;
+
+  /// 某条消息上次批问失败的提示；无失败返回 null。
+  String? batchErrorFor(String messageId) => _batchError[messageId];
+
+  /// 某条消息上次批问的回填摘要（含缺条/多余条数）；无返回 null。
+  String? batchInfoFor(String messageId) => _batchInfo[messageId];
 
   /// 历史是否已从存储恢复完成。
   bool get loaded => _loaded;
@@ -65,14 +101,38 @@ class ConversationController extends ChangeNotifier {
       _messages
         ..clear()
         ..addAll(history);
-      for (final m in history) {
+      for (var i = 0; i < _messages.length; i++) {
+        final m = _messages[i];
         if (m.seq >= _nextSeq) _nextSeq = m.seq + 1;
+        if (m.annotations.isNotEmpty && m.blocks.isNotEmpty) {
+          final anchored = AnnotationAnchor.anchorAll(m.annotations, m.blocks);
+          if (!_sameAnchors(m.annotations, anchored)) {
+            final updated = m.copyWith(annotations: anchored);
+            _messages[i] = updated;
+            unawaited(_safeSave(updated));
+          }
+        }
       }
     } catch (_) {
       // 存储读坏了当没有历史：对话照常可用。
     }
     _loaded = true;
     _notify();
+  }
+
+  static bool _sameAnchors(List<Annotation> a, List<Annotation> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i].blockId != b[i].blockId ||
+          a[i].start != b[i].start ||
+          a[i].end != b[i].end ||
+          a[i].prefix != b[i].prefix ||
+          a[i].suffix != b[i].suffix ||
+          a[i].state != b[i].state) {
+        return false;
+      }
+    }
+    return true;
   }
 
   /// 记一条系统提示（例如 AI 不可用原因），并落盘（Kit ChatLog 同口径）。
@@ -92,7 +152,7 @@ class ConversationController extends ChangeNotifier {
   /// 发送一条用户消息并流式接收回复；返回时整轮已完成（成功或已落错误消息）。
   Future<void> send(String input) async {
     final text = input.trim();
-    if (text.isEmpty || _busy || _disposed) return;
+    if (text.isEmpty || busy || _disposed) return;
     await load();
     if (_disposed) return;
 
@@ -174,13 +234,189 @@ class ConversationController extends ChangeNotifier {
         _messages.add(error);
         unawaited(_safeSave(error));
       } else {
-        assistant = assistant.copyWith(text: cleaned, complete: true);
+        assistant = assistant.copyWith(
+          text: cleaned,
+          complete: true,
+          blocks: BlockParser.parse(cleaned, messageId: assistant.id),
+        );
         _replace(assistant);
         unawaited(_safeSave(assistant));
       }
     }
     _busy = false;
     _notify();
+  }
+
+  /// 已锚定的标注按显示序号排序（块顺序 → 起点 → 终点 → id）。
+  List<Annotation> orderedActive(ConversationMessage message) {
+    final blockIndex = <String, int>{
+      for (var i = 0; i < message.blocks.length; i++) message.blocks[i].id: i,
+    };
+    final active = message.annotations.where((a) => a.isActive).toList();
+    active.sort((a, b) {
+      final ai = blockIndex[a.blockId] ?? 1 << 20;
+      final bi = blockIndex[b.blockId] ?? 1 << 20;
+      if (ai != bi) return ai.compareTo(bi);
+      final byStart = a.start.compareTo(b.start);
+      if (byStart != 0) return byStart;
+      final byEnd = a.end.compareTo(b.end);
+      return byEnd != 0 ? byEnd : a.id.compareTo(b.id);
+    });
+    return active;
+  }
+
+  /// 失配（orphan）的标注，收进「未定位标注」。
+  List<Annotation> orphanAnnotations(ConversationMessage message) =>
+      message.annotations.where((a) => !a.isActive).toList();
+
+  /// 在一段已完成的助手回答的某块上创建标注（选区必须落在单块内）。
+  /// 返回新标注；消息/块/选区无效返回 null。
+  Annotation? addAnnotation({
+    required String messageId,
+    required String blockId,
+    required int start,
+    required int end,
+    String? question,
+  }) {
+    final index = _messages.indexWhere((m) => m.id == messageId);
+    if (index < 0) return null;
+    final message = _messages[index];
+    if (message.role != MessageRole.assistant || !message.complete) {
+      return null;
+    }
+    final block = message.blocks.where((b) => b.id == blockId).firstOrNull;
+    if (block == null) return null;
+    if (start < 0 || end > block.plainText.length || end <= start) return null;
+
+    final annotation = Annotation.create(
+      id: _nextId(),
+      messageId: messageId,
+      blockId: blockId,
+      blockText: block.plainText,
+      start: start,
+      end: end,
+      question: question,
+    );
+    final updated = message.copyWith(
+      annotations: List<Annotation>.unmodifiable([
+        ...message.annotations,
+        annotation,
+      ]),
+    );
+    _messages[index] = updated;
+    unawaited(_safeSave(updated));
+    _notify();
+    return annotation;
+  }
+
+  /// 对同一条回答内全部「active 且有非空问题」的标注一键批问：
+  /// 一次请求、按序号作答；答案回填对应标注并随消息落盘。
+  /// 失败/解析失败保留标注与问题、明确提示、不自动重试。
+  Future<BatchAskOutcome> askBatch(String messageId) async {
+    if (busy || _disposed) {
+      return const BatchAskOutcome(ok: false, error: '当前正忙，请稍后再试');
+    }
+    final index = _messages.indexWhere((m) => m.id == messageId);
+    if (index < 0) {
+      return const BatchAskOutcome(ok: false, error: '找不到这条消息');
+    }
+    final message = _messages[index];
+    if (!message.annotatable) {
+      return const BatchAskOutcome(ok: false, error: '这条消息暂不可标注');
+    }
+    final ordered = BatchQuestion.candidates(orderedActive(message));
+    if (ordered.isEmpty) {
+      return const BatchAskOutcome(ok: false, error: '没有可批问的标注');
+    }
+
+    _batchBusyMessageId = messageId;
+    _batchError.remove(messageId);
+    _batchInfo.remove(messageId);
+    _notify();
+
+    final prompt = BatchQuestion.buildPrompt(
+      answerText: message.text,
+      annotations: ordered,
+    );
+    var accumulated = '';
+    var resultText = '';
+    String? errorMessage;
+    try {
+      await for (final event in _session.send(prompt)) {
+        if (_disposed) break;
+        switch (event) {
+          case AgentEventText(:final text):
+            accumulated += text;
+          case AgentEventResult(:final text):
+            resultText = text;
+          case AgentEventError(:final message):
+            errorMessage = message;
+          case AgentEventToolUse() ||
+                AgentEventToolDone() ||
+                AgentEventToolFailed():
+            break;
+        }
+        if (errorMessage != null) break;
+      }
+    } catch (e) {
+      errorMessage = e.toString();
+    }
+
+    if (_disposed) {
+      _batchBusyMessageId = null;
+      return const BatchAskOutcome(ok: false, error: '已取消');
+    }
+
+    if (errorMessage != null) {
+      final failure = '批问失败：$errorMessage（标注和问题已保留，可稍后重试）';
+      _batchError[messageId] = failure;
+      _batchBusyMessageId = null;
+      _notify();
+      return BatchAskOutcome(ok: false, error: failure);
+    }
+
+    final response = accumulated.trim().isEmpty ? resultText : accumulated;
+    final parsed = BatchQuestion.parse(response, ordered);
+    if (parsed.answersByAnnotationId.isEmpty) {
+      const failure = '无法解析批问结果（标注和问题已保留，可稍后重试）';
+      _batchError[messageId] = failure;
+      _batchBusyMessageId = null;
+      _notify();
+      return const BatchAskOutcome(ok: false, error: failure);
+    }
+
+    // 回填：答案记录 + 标注 answerId，一起写回消息并落盘。
+    final answers = List<AnnotationAnswer>.from(message.answers);
+    final updatedAnnotations = List<Annotation>.from(message.annotations);
+    for (final annotation in ordered) {
+      final answer = parsed.answersByAnnotationId[annotation.id];
+      if (answer == null) continue;
+      final answerId = _nextId();
+      answers.add(AnnotationAnswer(id: answerId, text: answer));
+      final at = updatedAnnotations.indexWhere((a) => a.id == annotation.id);
+      if (at >= 0) updatedAnnotations[at] = updatedAnnotations[at].withAnswer(answerId);
+    }
+    final updated = message.copyWith(
+      annotations: List<Annotation>.unmodifiable(updatedAnnotations),
+      answers: List<AnnotationAnswer>.unmodifiable(answers),
+    );
+    _messages[index] = updated;
+    unawaited(_safeSave(updated));
+
+    final missing = parsed.missingIds.length;
+    final extra = parsed.ignoredExtra;
+    final info = StringBuffer('已回填 ${parsed.answersByAnnotationId.length} 条');
+    if (missing > 0) info.write('，缺少 $missing 条（已保留未回填）');
+    if (extra > 0) info.write('，忽略多余 $extra 条');
+    _batchInfo[messageId] = info.toString();
+    _batchBusyMessageId = null;
+    _notify();
+    return BatchAskOutcome(
+      ok: true,
+      answered: parsed.answersByAnnotationId.length,
+      missing: missing,
+      ignoredExtra: extra,
+    );
   }
 
   void _replace(ConversationMessage message) {
