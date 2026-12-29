@@ -98,31 +98,39 @@ List<String> highlightedTexts(WidgetTester tester) {
   return out;
 }
 
-
-/// 长按回答文本靠前的位置（词内）触发选区与上下文菜单。
+/// 长按回答文本靠前的位置（词内）触发选区；停顿后自动弹提问框。
 Future<void> _longPressAnswerText(WidgetTester tester) async {
   final topLeft = tester.getTopLeft(find.byType(SelectableText));
   await tester.longPressAt(topLeft + const Offset(30, 14));
+  // 选区停稳定时器（450ms）触发后自动弹提问框，再等浮层动画完成。
+  await tester.pump(const Duration(milliseconds: 500));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _pumpSeeded(
+  WidgetTester tester, {
+  required MemoryEntityStore store,
+  AgentRuntime? runtime,
+}) async {
+  await tester.pumpWidget(
+    DayGetApp(
+      initialRoute: 'chat',
+      storage: DayGetStorage(
+        chatMessages: store,
+        aiConsent: await consented(),
+      ),
+      agentRuntime: runtime ?? FakeAgentRuntime(),
+    ),
+  );
   await tester.pumpAndSettle();
 }
 
 void main() {
-  testWidgets('整段连续文本渲染：单 SelectableText、高亮与①②③徽章、详情、orphan', (
+  testWidgets('整段连续文本渲染：单 SelectableText、高亮与①②③徽章、就近展开、orphan', (
     tester,
   ) async {
     final store = await seedStore();
-    final runtime = FakeAgentRuntime();
-    await tester.pumpWidget(
-      DayGetApp(
-        initialRoute: 'chat',
-        storage: DayGetStorage(
-          chatMessages: store,
-          aiConsent: await consented(),
-        ),
-        agentRuntime: runtime,
-      ),
-    );
-    await tester.pumpAndSettle();
+    await _pumpSeeded(tester, store: store);
 
     // 回答是整段连续文本：一个 SelectableText，不按块拆分。
     expect(find.byType(SelectableText), findsOneWidget);
@@ -167,56 +175,53 @@ void main() {
       findsOneWidget,
     );
 
-    // 点徽章看问题/答案。
+    // 点徽章：问题/答案就近展开在回答文本下方（不弹窗、不跳底部）。
     await tester.tap(find.byKey(const ValueKey('annotation-badge-a1')));
     await tester.pumpAndSettle();
-    expect(find.text('标注详情'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('annotation-expansion-a1')),
+      findsOneWidget,
+    );
     expect(find.text('「光合作用」'), findsWidgets);
     expect(find.text('什么是光合作用？'), findsWidgets);
     expect(find.text('光合作用是…'), findsWidgets);
-    await tester.tap(find.text('关闭'));
-    await tester.pumpAndSettle();
-    expect(find.text('标注详情'), findsNothing);
+    final expansionTop = tester
+        .getTopLeft(find.byKey(const ValueKey('annotation-expansion-a1')))
+        .dy;
+    final textBottom = tester.getBottomLeft(find.byType(SelectableText)).dy;
+    expect(expansionTop, greaterThanOrEqualTo(textBottom - 1));
+    expect(find.text('标注详情'), findsNothing, reason: '不再弹旧详情弹窗');
 
     // 纯高亮点开提示不参与批问。
     await tester.tap(find.byKey(const ValueKey('annotation-badge-a3')));
     await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('annotation-expansion-a3')),
+      findsOneWidget,
+    );
     expect(find.text('纯高亮（没有问题，不参与批问）'), findsOneWidget);
-    await tester.tap(find.text('关闭'));
-    await tester.pumpAndSettle();
 
-    // 未定位标注收进专区，展示 quote/问题，点开提示原文已变化。
+    // 未定位标注收进专区，详情就地展示。
     expect(find.text('未定位标注（1）'), findsOneWidget);
     expect(find.text('「已经删掉的句子」'), findsOneWidget);
     expect(find.text('问题：还有吗？'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('orphan-annotation-a4')));
-    await tester.pumpAndSettle();
-    expect(find.text('原文已变化，无法定位到原文'), findsOneWidget);
-    await tester.tap(find.text('关闭'));
-    await tester.pumpAndSettle();
+    expect(find.text('原文已变化，无法定位'), findsWidgets);
   });
 
-  testWidgets('已有高亮可点开看问题/答案、可删除，删除后徽章重新编号', (tester) async {
+  testWidgets('已有高亮可展开看问题/答案、可删除，删除后徽章重新编号', (tester) async {
     final store = await seedStore();
-    await tester.pumpWidget(
-      DayGetApp(
-        initialRoute: 'chat',
-        storage: DayGetStorage(
-          chatMessages: store,
-          aiConsent: await consented(),
-        ),
-        agentRuntime: FakeAgentRuntime(),
-      ),
-    );
-    await tester.pumpAndSettle();
+    await _pumpSeeded(tester, store: store);
 
-    // 点徽章打开 a2 → 删除。
+    // 点徽章展开 a2 → 删除。
     await tester.tap(find.byKey(const ValueKey('annotation-badge-a2')));
     await tester.pumpAndSettle();
     expect(find.text('光能是什么？'), findsWidgets);
     await tester.tap(find.byKey(const ValueKey('delete-annotation-a2')));
     await tester.pumpAndSettle();
-    expect(find.text('标注详情'), findsNothing);
+    expect(
+      find.byKey(const ValueKey('annotation-expansion-a2')),
+      findsNothing,
+    );
     expect(find.byKey(const ValueKey('annotation-badge-a2')), findsNothing);
     expect(highlightedTexts(tester), isNot(contains('光能')));
     // a3 重新编号为 ②。
@@ -229,7 +234,7 @@ void main() {
     );
   });
 
-  testWidgets('重叠标注：两条高亮都渲染、徽章都出现、可分别打开', (tester) async {
+  testWidgets('重叠标注：两条高亮都渲染、徽章都出现、可分别展开', (tester) async {
     final store = MemoryEntityStore(const JsonCodec());
     const text = '光合作用是植物利用光能的过程。';
     final document = AnswerDocument.parse(text, messageId: 'm2');
@@ -259,17 +264,7 @@ void main() {
         annotations: [a1, a2],
       ),
     );
-    await tester.pumpWidget(
-      DayGetApp(
-        initialRoute: 'chat',
-        storage: DayGetStorage(
-          chatMessages: store,
-          aiConsent: await consented(),
-        ),
-        agentRuntime: FakeAgentRuntime(),
-      ),
-    );
-    await tester.pumpAndSettle();
+    await _pumpSeeded(tester, store: store);
     expect(find.byType(SelectableText), findsOneWidget);
     expect(find.byKey(const ValueKey('annotation-badge-o1')), findsOneWidget);
     expect(find.byKey(const ValueKey('annotation-badge-o2')), findsOneWidget);
@@ -282,11 +277,23 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('annotation-badge-o2')));
     await tester.pumpAndSettle();
     expect(find.text('问题二'), findsWidgets);
-    await tester.tap(find.text('关闭'));
+    expect(
+      find.byKey(const ValueKey('annotation-expansion-o2')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey('annotation-badge-o1')));
     await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('annotation-expansion-o1')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('annotation-expansion-o2')),
+      findsNothing,
+    );
   });
 
-  testWidgets('批问：一键只发有问题的 active 标注，答案按序号回填并呈现', (tester) async {
+  testWidgets('批问：一键只发有问题的 active 标注，答案回填并就近展开', (tester) async {
     final store = await seedStore();
     final runtime = FakeAgentRuntime(
       replies: [
@@ -297,17 +304,7 @@ void main() {
         ),
       ],
     );
-    await tester.pumpWidget(
-      DayGetApp(
-        initialRoute: 'chat',
-        storage: DayGetStorage(
-          chatMessages: store,
-          aiConsent: await consented(),
-        ),
-        agentRuntime: runtime,
-      ),
-    );
-    await tester.pumpAndSettle();
+    await _pumpSeeded(tester, store: store, runtime: runtime);
 
     expect(find.text('批问 2 条'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('batch-ask-m1')));
@@ -323,18 +320,27 @@ void main() {
     expect(prompt, isNot(contains('a4')), reason: 'orphan 不进批问');
     expect(find.text('已回填 2 条'), findsOneWidget);
 
-    // 答案按 annotationId 回填到对应标注，点徽章可见新答案。
+    // 点高亮对应徽章：答案就近展开在划线（回答文本）下方。
     await tester.tap(find.byKey(const ValueKey('annotation-badge-a2')));
     await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('annotation-expansion-a2')),
+      findsOneWidget,
+    );
     expect(find.text('新答案二'), findsWidgets);
-    await tester.tap(find.text('关闭'));
-    await tester.pumpAndSettle();
+    final expansionTop = tester
+        .getTopLeft(find.byKey(const ValueKey('annotation-expansion-a2')))
+        .dy;
+    final textBottom = tester.getBottomLeft(find.byType(SelectableText)).dy;
+    expect(expansionTop, greaterThanOrEqualTo(textBottom - 1));
 
     await tester.tap(find.byKey(const ValueKey('annotation-badge-a1')));
     await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('annotation-expansion-a1')),
+      findsOneWidget,
+    );
     expect(find.text('新答案一'), findsWidgets);
-    await tester.tap(find.text('关闭'));
-    await tester.pumpAndSettle();
 
     // 纯高亮没有被回填（无勾选标记）。
     expect(
@@ -368,62 +374,14 @@ void main() {
         ],
       ),
     );
-    await tester.pumpWidget(
-      DayGetApp(
-        initialRoute: 'chat',
-        storage: DayGetStorage(
-          chatMessages: store,
-          aiConsent: await consented(),
-        ),
-        agentRuntime: FakeAgentRuntime(),
-      ),
-    );
-    await tester.pumpAndSettle();
+    await _pumpSeeded(tester, store: store);
     expect(find.byKey(const ValueKey('annotation-badge-p1')), findsOneWidget);
     expect(find.byKey(const ValueKey('batch-ask-m2')), findsNothing);
   });
 
-  testWidgets('长按选中文本 → 菜单出现「标注提问」「高亮」；点高亮直接建纯高亮', (
+  testWidgets('划完选词 → 自动弹提问框（带引用句、原文不遮、待确认高亮）→ 标注', (
     tester,
   ) async {
-    final store = MemoryEntityStore(const JsonCodec());
-    const text = '光合作用是植物利用光能合成有机物的过程。';
-    final document = AnswerDocument.parse(text, messageId: 'm3');
-    await ConversationRepository(store).save(
-      ConversationMessage(
-        id: 'm3',
-        seq: 1,
-        role: MessageRole.assistant,
-        text: text,
-        document: document,
-      ),
-    );
-    await tester.pumpWidget(
-      DayGetApp(
-        initialRoute: 'chat',
-        storage: DayGetStorage(
-          chatMessages: store,
-          aiConsent: await consented(),
-        ),
-        agentRuntime: FakeAgentRuntime(),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    await _longPressAnswerText(tester);
-    await tester.pumpAndSettle();
-    expect(find.text('标注提问'), findsOneWidget);
-    expect(find.text('高亮'), findsOneWidget);
-
-    await tester.tap(find.text('高亮'));
-    await tester.pumpAndSettle();
-    expect(find.text('标注提问'), findsNothing, reason: '菜单收起');
-    expect(highlightedTexts(tester), isNotEmpty);
-    expect(find.text('高亮'), findsOneWidget, reason: '新增纯高亮徽章');
-    expect(find.byKey(const ValueKey('batch-ask-m3')), findsNothing);
-  });
-
-  testWidgets('长按选中 → 标注提问弹窗输入问题并创建标注', (tester) async {
     final store = MemoryEntityStore(const JsonCodec());
     const text = '光合作用是植物利用光能合成有机物的过程。';
     final document = AnswerDocument.parse(text, messageId: 'm4');
@@ -436,31 +394,105 @@ void main() {
         document: document,
       ),
     );
-    await tester.pumpWidget(
-      DayGetApp(
-        initialRoute: 'chat',
-        storage: DayGetStorage(
-          chatMessages: store,
-          aiConsent: await consented(),
-        ),
-        agentRuntime: FakeAgentRuntime(),
-      ),
-    );
-    await tester.pumpAndSettle();
+    await _pumpSeeded(tester, store: store);
 
     await _longPressAnswerText(tester);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('标注提问'));
-    await tester.pumpAndSettle();
-    expect(find.text('标注'), findsOneWidget);
+
+    // 不再多一层菜单点击：停顿后提问框直接弹出。
+    expect(find.byKey(const ValueKey('annotation-composer')), findsOneWidget);
+    expect(find.text('标注提问'), findsWidgets);
+    expect(find.byKey(const ValueKey('composer-quote')), findsOneWidget);
+    expect(find.text('重新划选'), findsOneWidget);
+    expect(find.text('仅高亮'), findsOneWidget);
+    // 原文仍在屏幕上，待确认引用范围保持高亮可见。
+    expect(find.byType(SelectableText), findsOneWidget);
+    expect(highlightedTexts(tester), isNotEmpty);
+    // 引用句默认带上划的那句。
+    final quoteText = tester.widget<Text>(
+      find.descendant(
+        of: find.byKey(const ValueKey('composer-quote')),
+        matching: find.byType(Text),
+      ),
+    );
+    expect(quoteText.data, startsWith('「'));
+    expect(quoteText.data, endsWith('」'));
+    expect(
+      text.contains(quoteText.data!.substring(1, quoteText.data!.length - 1)),
+      isTrue,
+    );
+
     await tester.enterText(find.byType(TextField).last, '这句话什么意思？');
-    await tester.tap(find.text('标注'));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('composer-ask')));
     await tester.pumpAndSettle();
-    expect(find.text('这句话什么意思？'), findsOneWidget);
+
+    expect(find.byKey(const ValueKey('annotation-composer')), findsNothing);
+    expect(find.text('这句话什么意思？'), findsWidgets);
     expect(find.text('批问 1 条'), findsOneWidget);
   });
 
-  testWidgets('点空白取消选区：菜单收起、选区折叠', (tester) async {
+  testWidgets('提问框点「仅高亮」直接建纯高亮（不挡主路径的备用入口）', (tester) async {
+    final store = MemoryEntityStore(const JsonCodec());
+    const text = '光合作用是植物利用光能合成有机物的过程。';
+    final document = AnswerDocument.parse(text, messageId: 'm6');
+    await ConversationRepository(store).save(
+      ConversationMessage(
+        id: 'm6',
+        seq: 1,
+        role: MessageRole.assistant,
+        text: text,
+        document: document,
+      ),
+    );
+    await _pumpSeeded(tester, store: store);
+
+    await _longPressAnswerText(tester);
+    expect(find.byKey(const ValueKey('annotation-composer')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('composer-highlight')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('annotation-composer')), findsNothing);
+    expect(highlightedTexts(tester), isNotEmpty);
+    expect(find.text('高亮'), findsOneWidget, reason: '新增纯高亮徽章');
+    expect(find.byKey(const ValueKey('batch-ask-m6')), findsNothing);
+  });
+
+  testWidgets('提问框点「重新划选」：关闭浮层并提示重新划选，选区清空', (tester) async {
+    final store = MemoryEntityStore(const JsonCodec());
+    const text = '光合作用是植物利用光能合成有机物的过程。';
+    final document = AnswerDocument.parse(text, messageId: 'm7');
+    await ConversationRepository(store).save(
+      ConversationMessage(
+        id: 'm7',
+        seq: 1,
+        role: MessageRole.assistant,
+        text: text,
+        document: document,
+      ),
+    );
+    await _pumpSeeded(tester, store: store);
+
+    await _longPressAnswerText(tester);
+    await tester.tap(find.byKey(const ValueKey('composer-reselect')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('annotation-composer')), findsNothing);
+    expect(find.text('请在原文上重新划选要引用的句子'), findsOneWidget);
+    final editable = tester.state<EditableTextState>(
+      find.descendant(
+        of: find.byType(SelectableText),
+        matching: find.byType(EditableText),
+      ),
+    );
+    final selection = editable.textEditingValue.selection;
+    expect(
+      !selection.isValid || selection.isCollapsed,
+      isTrue,
+      reason: '选区已清空，可重新拖选',
+    );
+  });
+
+  testWidgets('提问框点「取消」：关闭浮层、选区折叠、不新增标注', (tester) async {
     final store = MemoryEntityStore(const JsonCodec());
     const text = '光合作用是植物利用光能合成有机物的过程。';
     final document = AnswerDocument.parse(text, messageId: 'm5');
@@ -473,27 +505,13 @@ void main() {
         document: document,
       ),
     );
-    await tester.pumpWidget(
-      DayGetApp(
-        initialRoute: 'chat',
-        storage: DayGetStorage(
-          chatMessages: store,
-          aiConsent: await consented(),
-        ),
-        agentRuntime: FakeAgentRuntime(),
-      ),
-    );
-    await tester.pumpAndSettle();
+    await _pumpSeeded(tester, store: store);
 
     await _longPressAnswerText(tester);
+    expect(find.byKey(const ValueKey('annotation-composer')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('composer-cancel')));
     await tester.pumpAndSettle();
-    expect(find.text('高亮'), findsOneWidget);
-
-    // 点回答气泡内文本外空白（左上内边距处）。
-    final bubble = tester.getRect(find.byType(SelectableText));
-    await tester.tapAt(bubble.topLeft + const Offset(0, -4));
-    await tester.pumpAndSettle();
-    expect(find.text('高亮'), findsNothing, reason: '菜单收起');
+    expect(find.byKey(const ValueKey('annotation-composer')), findsNothing);
     final editable = tester.state<EditableTextState>(
       find.descendant(
         of: find.byType(SelectableText),
@@ -506,21 +524,12 @@ void main() {
       isTrue,
       reason: '选区被取消',
     );
+    expect(find.text('高亮'), findsNothing);
   });
 
-  testWidgets('点高亮文本打开标注详情（问题/答案）', (tester) async {
+  testWidgets('点高亮文本就近展开/收起标注详情（问题/答案）', (tester) async {
     final store = await seedStore();
-    await tester.pumpWidget(
-      DayGetApp(
-        initialRoute: 'chat',
-        storage: DayGetStorage(
-          chatMessages: store,
-          aiConsent: await consented(),
-        ),
-        agentRuntime: FakeAgentRuntime(),
-      ),
-    );
-    await tester.pumpAndSettle();
+    await _pumpSeeded(tester, store: store);
 
     final editable = tester.state<EditableTextState>(
       find.descendant(
@@ -536,10 +545,53 @@ void main() {
     final topLeft = tester.getTopLeft(find.byType(SelectableText));
     await tester.tapAt(topLeft + caret);
     await tester.pumpAndSettle();
-    expect(find.text('标注详情'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('annotation-expansion-a2')),
+      findsOneWidget,
+    );
     expect(find.text('光能是什么？'), findsWidgets);
-    await tester.tap(find.text('关闭'));
+
+    // 再点一次收起。
+    await tester.tapAt(topLeft + caret);
     await tester.pumpAndSettle();
-    expect(find.text('标注详情'), findsNothing);
+    expect(
+      find.byKey(const ValueKey('annotation-expansion-a2')),
+      findsNothing,
+    );
+  });
+
+  testWidgets('标注清单：只看标注复习（引用+问题+回答），点条目跳回原文并展开', (tester) async {
+    final store = await seedStore();
+    await _pumpSeeded(tester, store: store);
+
+    await tester.tap(find.byTooltip('标注清单'));
+    await tester.pumpAndSettle();
+    expect(find.text('标注清单'), findsOneWidget);
+    expect(find.byKey(const ValueKey('annotation-list-item-a1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('annotation-list-item-a2')), findsOneWidget);
+    expect(find.byKey(const ValueKey('annotation-list-item-a3')), findsOneWidget);
+    expect(find.byKey(const ValueKey('annotation-list-item-a4')), findsOneWidget);
+    expect(find.text('问题：什么是光合作用？'), findsOneWidget);
+    expect(find.text('回答：光合作用是…'), findsOneWidget);
+    expect(find.text('问题：光能是什么？'), findsOneWidget);
+    expect(find.text('还没有回答'), findsWidgets);
+    expect(find.text('纯高亮（没有问题）'), findsOneWidget);
+    expect(find.text('原文已变化，无法定位'), findsOneWidget);
+
+    // 未定位（orphan）不能跳转：点了仍留在清单页。
+    await tester.tap(find.byKey(const ValueKey('annotation-list-item-a4')));
+    await tester.pumpAndSettle();
+    expect(find.text('标注清单'), findsOneWidget);
+
+    // 点 a2 → 回到对话原文位置并展开该标注。
+    await tester.tap(find.byKey(const ValueKey('annotation-list-item-a2')));
+    await tester.pumpAndSettle();
+    expect(find.text('标注清单'), findsNothing);
+    expect(find.byType(SelectableText), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('annotation-expansion-a2')),
+      findsOneWidget,
+    );
+    expect(find.text('光能是什么？'), findsWidgets);
   });
 }

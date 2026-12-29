@@ -629,6 +629,77 @@ void main() {
     reloaded.dispose();
   });
 
+  test('多轮上下文：send 把此前完成的问答作为 history 交给 kit-agent', () async {
+    final store = newStore();
+    final runtime = FakeAgentRuntime(
+      replies: [
+        const FakeReply.text('第一轮回答'),
+        const FakeReply.text('第二轮回答'),
+      ],
+    );
+    final controller = controllerOn(EntityStorePowered(store), runtime: runtime);
+    await controller.send('第一轮问题');
+    expect(runtime.sentHistories[0], isEmpty, reason: '首轮没有历史');
+
+    await controller.send('第二轮问题');
+    expect(runtime.inputs, ['第一轮问题', '第二轮问题']);
+    expect(runtime.sentHistories[1], const [
+      AgentTurn.user('第一轮问题'),
+      AgentTurn.assistant('第一轮回答'),
+    ]);
+
+    // 系统提示 / 导入文档 / 错误消息不进模型历史。
+    controller.addSystemMessage('系统提示不算历史');
+    final doc = DocumentImporter.importBytes(
+      name: 'notes.txt',
+      bytes: utf8.encode('导入资料正文'),
+    );
+    controller.addDocument(doc.document!);
+    await controller.send('第三轮问题');
+    expect(runtime.sentHistories[2], const [
+      AgentTurn.user('第一轮问题'),
+      AgentTurn.assistant('第一轮回答'),
+      AgentTurn.user('第二轮问题'),
+      AgentTurn.assistant('第二轮回答'),
+    ]);
+    controller.dispose();
+  });
+
+  test('批问也带多轮历史，答案回填后仍可继续追问', () async {
+    final store = newStore();
+    final runtime = FakeAgentRuntime(
+      replies: [
+        const FakeReply.text('光合作用发生在叶绿体。'),
+        const FakeReply.text('[{"annotationId":"id-2","answer":"叶绿体完成光反应"}]'),
+        const FakeReply.text('追问回答'),
+      ],
+    );
+    final controller = controllerOn(EntityStorePowered(store), runtime: runtime);
+    await controller.send('讲讲光合作用');
+    final reply = controller.messages.last;
+    final annotation = controller.addAnnotation(
+      messageId: reply.id,
+      start: 0,
+      end: 4,
+      question: '在哪里发生？',
+    )!;
+    expect(annotation.id, 'id-2');
+
+    final outcome = await controller.askBatch(reply.id);
+    expect(outcome.ok, isTrue);
+    expect(runtime.sentHistories[1], const [
+      AgentTurn.user('讲讲光合作用'),
+      AgentTurn.assistant('光合作用发生在叶绿体。'),
+    ]);
+
+    await controller.send('继续讲讲');
+    expect(runtime.sentHistories[2], const [
+      AgentTurn.user('讲讲光合作用'),
+      AgentTurn.assistant('光合作用发生在叶绿体。'),
+    ]);
+    controller.dispose();
+  });
+
   test('系统提示可追加并落盘', () async {
     final store = newStore();
     final controller = controllerOn(
@@ -663,7 +734,8 @@ class _GatedSession implements AgentSession {
   final StreamController<AgentEvent> events;
 
   @override
-  Stream<AgentEvent> send(String input) => events.stream;
+  Stream<AgentEvent> send(String input, {List<AgentTurn>? history}) =>
+      events.stream;
 
   @override
   void dispose() {}

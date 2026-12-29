@@ -1,321 +1,147 @@
 import 'dart:async';
-import 'dart:math' as math;
 
-import 'package:flutter/gestures.dart' show TapGestureRecognizer;
 import 'package:kit/kit_ui.dart'
     show
         AppNotice,
-        InputDialog,
         KitTheme,
         NoticeSeverity,
         SmallSecondaryButton,
+        TextActionButton,
+        showAppNotice,
         themedInsets,
         themedSpace;
 import 'package:material_ui/material_ui.dart';
 
 import '../chat/annotation.dart';
-import '../chat/answer_document.dart';
 import '../chat/batch_question.dart';
-import '../chat/content_block.dart';
 import '../chat/conversation_controller.dart';
 import '../chat/conversation_message.dart';
-import 'annotation_dialog.dart';
+import 'annotation_composer.dart';
+import 'annotatable_text.dart';
 
 /// 已完成的助手回答：整段连续文本（段落/列表/Markdown 排版保留），
 /// 不再预拆块、不给每块单独标注入口。
 ///
 /// 交互：
-/// - 长按/拖选任意文本范围 → 系统选区菜单追加「标注提问」「高亮」；
-/// - 选区高亮显示，对应 ①②③ 徽章列在回答下方（点徽章或高亮文本看问题/答案、可删除）；
-/// - 点空白取消选区；底部提供批问与未定位标注区。
+/// - 长按/拖选任意文本范围，停顿后**直接弹出提问框**（默认带上划的那句，
+///   底部半屏不遮原文，引用范围可在浮层里点「重新划选」纠正）；
+/// - 系统选区菜单保留「标注提问」「高亮」备用入口（纯高亮不挡主路径）；
+/// - 提问框打开期间待确认范围高亮保持可见；提交后高亮显示，
+///   对应 ①②③ 徽章列在回答下方；
+/// - 批问回答就近展开在划线（回答文本）下方：点高亮文本或徽章展开详情卡片，
+///   不跳对话底部；底部提供批问与未定位标注区。
 class AnnotatedAnswer extends StatefulWidget {
   const AnnotatedAnswer({
     super.key,
     required this.message,
     required this.controller,
+    this.focusAnnotationId,
   });
 
   final ConversationMessage message;
   final ConversationController controller;
+
+  /// 从标注清单跳回原文时要展开的标注 id。
+  final String? focusAnnotationId;
 
   @override
   State<AnnotatedAnswer> createState() => _AnnotatedAnswerState();
 }
 
 class _AnnotatedAnswerState extends State<AnnotatedAnswer> {
-  final FocusNode _focusNode = FocusNode();
-  final Map<String, TapGestureRecognizer> _recognizers = {};
-  int _selectionEpoch = 0;
-  bool _hadFocus = false;
+  final GlobalKey<AnnotatableTextState> _textKey =
+      GlobalKey<AnnotatableTextState>();
+  String? _expandedId;
+  AnnotationRange? _pendingRange;
+  bool _composerOpen = false;
 
   @override
   void initState() {
     super.initState();
-    _focusNode.addListener(_handleFocusChange);
+    _expandedId = widget.focusAnnotationId;
   }
 
   @override
-  void dispose() {
-    _focusNode.removeListener(_handleFocusChange);
-    _focusNode.dispose();
-    for (final recognizer in _recognizers.values) {
-      recognizer.dispose();
+  void didUpdateWidget(AnnotatedAnswer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.focusAnnotationId != null &&
+        widget.focusAnnotationId != oldWidget.focusAnnotationId) {
+      setState(() => _expandedId = widget.focusAnnotationId);
     }
-    _recognizers.clear();
-    super.dispose();
   }
 
-  /// 焦点离开文本时重建 SelectableText，折叠残留选区与高亮。
-  void _handleFocusChange() {
-    final hasFocus = _focusNode.hasFocus;
-    if (_hadFocus && !hasFocus && mounted) {
-      setState(() => _selectionEpoch++);
-    }
-    _hadFocus = hasFocus;
+  void _toggleExpanded(Annotation annotation) {
+    setState(() {
+      _expandedId = _expandedId == annotation.id ? null : annotation.id;
+    });
   }
 
-  /// 点气泡空白：取消选区（重建 SelectableText 清空内部选区并收起菜单）。
-  void _clearSelection() {
-    if (!_focusNode.hasFocus) return;
-    _focusNode.unfocus();
-    if (mounted) setState(() => _selectionEpoch++);
-  }
-
-  void _resetSelection() {
-    _focusNode.unfocus();
-    if (mounted) setState(() => _selectionEpoch++);
-  }
-
-  Future<void> _promptQuestion(int start, int end) async {
-    final question = await InputDialog.show(
-      context,
-      title: '标注提问',
-      hint: '输入你的问题（留空则仅高亮）',
-      singleLine: false,
-      confirmText: '标注',
-    );
-    if (!mounted || question == null) return;
-    widget.controller.addAnnotation(
+  void _addHighlight(AnnotationRange range) {
+    final added = widget.controller.addAnnotation(
       messageId: widget.message.id,
-      start: start,
-      end: end,
-      question: question,
+      start: range.start,
+      end: range.end,
     );
-    _resetSelection();
+    if (added != null && mounted) {
+      setState(() => _expandedId = added.id);
+    }
+    _textKey.currentState?.clearSelection();
   }
 
-  void _addHighlight(int start, int end) {
-    widget.controller.addAnnotation(
-      messageId: widget.message.id,
-      start: start,
-      end: end,
-    );
-    _resetSelection();
-  }
-
-  Future<void> _openDetail(
-    Annotation annotation,
-    int? number,
-    AnnotationAnswer? answer,
-  ) {
-    return showAnnotationDetail(
-      context,
-      annotation: annotation,
-      number: number,
-      answer: answer,
-      onDelete: () {
-        widget.controller.removeAnnotation(
-          messageId: widget.message.id,
-          annotationId: annotation.id,
-        );
-      },
-    );
-  }
-
-  TapGestureRecognizer _recognizerFor(
-    Annotation annotation,
-    VoidCallback onTap,
-  ) {
-    final existing = _recognizers[annotation.id];
-    if (existing != null) {
-      existing.onTap = onTap;
-      return existing;
-    }
-    final recognizer = TapGestureRecognizer()..onTap = onTap;
-    _recognizers[annotation.id] = recognizer;
-    return recognizer;
-  }
-
-  Widget _contextMenu(EditableTextState state) {
-    final items = List<ContextMenuButtonItem>.from(
-      state.contextMenuButtonItems,
-    );
-    final selection = state.textEditingValue.selection;
-    final length = widget.message.document.plainText.length;
-    if (selection.isValid && !selection.isCollapsed) {
-      final start = math.min(selection.start, selection.end).clamp(0, length);
-      final end = math.max(selection.start, selection.end).clamp(0, length);
-      if (end > start) {
-        items.add(
-          ContextMenuButtonItem(
-            label: '标注提问',
-            onPressed: () {
-              state.hideToolbar();
-              unawaited(_promptQuestion(start, end));
-            },
-          ),
-        );
-        items.add(
-          ContextMenuButtonItem(
-            label: '高亮',
-            onPressed: () {
-              state.hideToolbar();
-              _addHighlight(start, end);
-            },
-          ),
-        );
-      }
-    }
-    return AdaptiveTextSelectionToolbar.buttonItems(
-      anchors: state.contextMenuAnchors,
-      buttonItems: items,
-    );
-  }
-
-  TextStyle _baseStyle(BuildContext context, BlockType? type) {
-    final tokens = KitTheme.of(context);
-    final body = tokens.textTheme.bodyLarge?.copyWith(
-      color: tokens.colorScheme.onSurface,
-    );
-    switch (type) {
-      case BlockType.heading:
-        return (tokens.textTheme.titleMedium ?? body)?.copyWith(
-              fontWeight: FontWeight.w700,
-              color: tokens.colorScheme.onSurface,
-            ) ??
-            const TextStyle();
-      case BlockType.code:
-      case BlockType.table:
-        return (tokens.textTheme.bodyMedium ?? body)?.copyWith(
-              fontFamily: 'monospace',
-              height: 1.4,
-              color: tokens.colorScheme.onSurface,
-            ) ??
-            const TextStyle();
-      case BlockType.listItem:
-      case BlockType.paragraph:
-      case null:
-        return body ?? const TextStyle();
-    }
-  }
-
-  /// 把整段文本按「块边界 ∪ 行内样式 ∪ 高亮区间」切段，生成带样式的 TextSpan。
-  /// 拼接后的纯文本与 `document.plainText` 完全一致，偏移即选区偏移。
-  List<InlineSpan> _buildSpans(
-    BuildContext context,
-    AnswerDocument document,
-    List<Annotation> active,
-    Map<String, int> numberById,
-  ) {
-    final tokens = KitTheme.of(context);
-    final text = document.plainText;
-    final length = text.length;
-    if (length == 0) return const <InlineSpan>[];
-    final boundaries = <int>{0, length};
-    for (final block in document.blocks) {
-      if (block.start >= 0 && block.end <= length) {
-        boundaries
-          ..add(block.start)
-          ..add(block.end);
-      }
-    }
-    for (final style in document.inlineStyles) {
-      if (style.start >= 0 && style.end <= length) {
-        boundaries
-          ..add(style.start)
-          ..add(style.end);
-      }
-    }
-    for (final annotation in active) {
-      if (annotation.start >= 0 &&
-          annotation.end <= length &&
-          annotation.end > annotation.start) {
-        boundaries
-          ..add(annotation.start)
-          ..add(annotation.end);
-      }
-    }
-    final sorted = boundaries.toList()..sort();
-    final highlight = tokens.colorScheme.primary.withValues(
-      alpha: tokens.isDark ? 0.30 : 0.14,
-    );
-    final codeBackground = tokens.colorScheme.surface.withValues(alpha: 0.7);
-    final spans = <InlineSpan>[];
-    for (var i = 0; i < sorted.length - 1; i++) {
-      final start = sorted[i];
-      final end = sorted[i + 1];
-      if (end <= start) continue;
-      final block = document.blocks
-          .where((b) => b.start <= start && b.end >= end)
-          .firstOrNull;
-      final styles = document.inlineStyles
-          .where((s) => s.start <= start && s.end >= end)
-          .map((s) => s.style)
-          .toSet();
-      final covering = active
-          .where((a) => a.start <= start && a.end >= end)
-          .toList(growable: false);
-      var style = _baseStyle(context, block?.type);
-      Color? background = (block?.type == BlockType.code ||
-              block?.type == BlockType.table)
-          ? codeBackground
-          : null;
-      if (styles.contains(InlineStyle.bold)) {
-        style = style.copyWith(fontWeight: FontWeight.w700);
-      }
-      if (styles.contains(InlineStyle.italic)) {
-        style = style.copyWith(fontStyle: FontStyle.italic);
-      }
-      if (styles.contains(InlineStyle.code)) {
-        style = style.copyWith(fontFamily: 'monospace');
-        background = codeBackground;
-      }
-      if (styles.contains(InlineStyle.strikethrough)) {
-        style = style.copyWith(decoration: TextDecoration.lineThrough);
-      }
-      if (styles.contains(InlineStyle.link)) {
-        style = style.copyWith(
-          color: tokens.colorScheme.primary,
-          decoration: TextDecoration.underline,
-        );
-      }
-      TapGestureRecognizer? recognizer;
-      if (covering.isNotEmpty) {
-        background = highlight;
-        final first = covering.first;
-        recognizer = _recognizerFor(
-          first,
-          () => unawaited(
-            _openDetail(
-              first,
-              numberById[first.id],
-              widget.message.answerFor(first),
-            ),
-          ),
-        );
-      }
-      if (background != null) {
-        style = style.copyWith(backgroundColor: background);
-      }
-      spans.add(
-        TextSpan(
-          text: text.substring(start, end),
-          style: style,
-          recognizer: recognizer,
-        ),
+  /// 弹出提问框（选区停稳自动调用 / 菜单「标注提问」也会走这里）。
+  Future<void> _openComposer(AnnotationRange range) async {
+    if (_composerOpen || !mounted) return;
+    final text = widget.message.document.plainText;
+    if (!range.isValid || range.start < 0 || range.end > text.length) return;
+    _composerOpen = true;
+    setState(() => _pendingRange = range);
+    // 尽量把划线所在的回答滚到上方，提问框从底部呼出时不遮原文。
+    final textContext = _textKey.currentContext;
+    if (textContext != null) {
+      await Scrollable.ensureVisible(
+        textContext,
+        alignment: 0.04,
+        duration: const Duration(milliseconds: 180),
       );
     }
-    return spans;
+    if (!mounted) {
+      _composerOpen = false;
+      return;
+    }
+    final quote = text.substring(range.start, range.end);
+    final result = await showAnnotationComposer(context, quote: quote);
+    if (!mounted) {
+      _composerOpen = false;
+      return;
+    }
+    _composerOpen = false;
+    setState(() => _pendingRange = null);
+    _textKey.currentState?.clearSelection();
+    if (result == null) return;
+    switch (result.action) {
+      case AnnotationComposerAction.cancel:
+        return;
+      case AnnotationComposerAction.reselect:
+        showAppNotice(
+          context,
+          message: '请在原文上重新划选要引用的句子',
+        );
+        return;
+      case AnnotationComposerAction.highlightOnly:
+        _addHighlight(range);
+        return;
+      case AnnotationComposerAction.ask:
+        final added = widget.controller.addAnnotation(
+          messageId: widget.message.id,
+          start: range.start,
+          end: range.end,
+          question: result.question,
+        );
+        if (added != null && mounted) {
+          setState(() => _expandedId = added.id);
+        }
+        return;
+    }
   }
 
   @override
@@ -333,22 +159,15 @@ class _AnnotatedAnswerState extends State<AnnotatedAnswer> {
     final batchBusy = controller.batchBusyMessageId == message.id;
     final batchError = controller.batchErrorFor(message.id);
     final batchInfo = controller.batchInfoFor(message.id);
-
-    final selectable = SelectableText.rich(
-      TextSpan(
-        style: _baseStyle(context, BlockType.paragraph),
-        children: _buildSpans(context, document, ordered, numberById),
-      ),
-      key: ValueKey('answer-text-${message.id}-$_selectionEpoch'),
-      focusNode: _focusNode,
-      contextMenuBuilder: (ctx, state) => _contextMenu(state),
-    );
+    final expanded = _expandedId == null
+        ? null
+        : ordered.where((a) => a.id == _expandedId).firstOrNull;
 
     return Align(
       alignment: Alignment.centerLeft,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: _clearSelection,
+        onTap: () => _textKey.currentState?.clearSelection(),
         child: Container(
           width: double.infinity,
           padding: themedInsets(
@@ -367,7 +186,37 @@ class _AnnotatedAnswerState extends State<AnnotatedAnswer> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              selectable,
+              AnnotatableText(
+                key: _textKey,
+                document: document,
+                annotations: ordered,
+                annotationNumbers: numberById,
+                pendingRange: _pendingRange,
+                enabled: !controller.busy,
+                onSelectionSettled: (range) => unawaited(_openComposer(range)),
+                onAskRequested: (range) => unawaited(_openComposer(range)),
+                onHighlightRequested: _addHighlight,
+                onAnnotationTap: _toggleExpanded,
+              ),
+              // 批问回答就近展开在划线（回答文本）下方，不跳对话底部。
+              if (expanded != null) ...[
+                SizedBox(height: themedSpace(context, 10)),
+                _AnnotationExpansionCard(
+                  key: ValueKey('annotation-expansion-${expanded.id}'),
+                  annotation: expanded,
+                  number: numberById[expanded.id],
+                  answer: message.answerFor(expanded),
+                  onDelete: () {
+                    controller.removeAnnotation(
+                      messageId: message.id,
+                      annotationId: expanded.id,
+                    );
+                    setState(() {
+                      if (_expandedId == expanded.id) _expandedId = null;
+                    });
+                  },
+                ),
+              ],
               if (ordered.isNotEmpty) ...[
                 SizedBox(height: themedSpace(context, 10)),
                 Wrap(
@@ -380,13 +229,8 @@ class _AnnotatedAnswerState extends State<AnnotatedAnswer> {
                         annotation: annotation,
                         number: numberById[annotation.id] ?? 1,
                         answer: message.answerFor(annotation),
-                        onTap: () => unawaited(
-                          _openDetail(
-                            annotation,
-                            numberById[annotation.id],
-                            message.answerFor(annotation),
-                          ),
-                        ),
+                        expanded: annotation.id == _expandedId,
+                        onTap: () => _toggleExpanded(annotation),
                       ),
                   ],
                 ),
@@ -425,13 +269,6 @@ class _AnnotatedAnswerState extends State<AnnotatedAnswer> {
                 _OrphanSection(
                   message: message,
                   orphans: orphans,
-                  onOpen: (annotation) => unawaited(
-                    _openDetail(
-                      annotation,
-                      null,
-                      message.answerFor(annotation),
-                    ),
-                  ),
                 ),
               ],
             ],
@@ -442,29 +279,144 @@ class _AnnotatedAnswerState extends State<AnnotatedAnswer> {
   }
 }
 
-/// 序号徽章胶囊：① + 问题摘要（或「高亮」）+ 回填答案预览，点开看问题/答案/删除。
+/// 就近展开的标注详情卡：引用句 + 问题 + 回答 + 删除。
+/// 点高亮文本或徽章即展开在回答文本正下方。
+class _AnnotationExpansionCard extends StatelessWidget {
+  const _AnnotationExpansionCard({
+    super.key,
+    required this.annotation,
+    required this.number,
+    required this.answer,
+    required this.onDelete,
+  });
+
+  final Annotation annotation;
+  final int? number;
+  final AnnotationAnswer? answer;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = KitTheme.of(context);
+    final scheme = tokens.colorScheme;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+      decoration: BoxDecoration(
+        color: scheme.surface.withValues(alpha: tokens.isDark ? 0.55 : 0.85),
+        borderRadius: tokens.shapes.small,
+        border: Border.all(color: scheme.outlineVariant),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              if (number != null) ...[
+                Text(
+                  circledNumber(number!),
+                  style: tokens.textTheme.bodyMedium?.copyWith(
+                    color: scheme.primary,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                SizedBox(width: themedSpace(context, 6)),
+              ],
+              Expanded(
+                child: Text(
+                  '「${annotation.quote}」',
+                  style: tokens.textTheme.bodyMedium,
+                ),
+              ),
+              TextActionButton(
+                key: ValueKey('delete-annotation-${annotation.id}'),
+                text: '删除',
+                onPressed: onDelete,
+              ),
+            ],
+          ),
+          if (annotation.hasQuestion) ...[
+            const SizedBox(height: 4),
+            _LabeledLine(label: '问题', text: annotation.question!),
+          ] else ...[
+            const SizedBox(height: 4),
+            Text(
+              '纯高亮（没有问题，不参与批问）',
+              style: tokens.textTheme.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+          if (answer != null) ...[
+            SizedBox(height: themedSpace(context, 8)),
+            _LabeledLine(label: '回答', text: answer!.text),
+          ] else if (annotation.hasQuestion) ...[
+            SizedBox(height: themedSpace(context, 6)),
+            Text(
+              '还没有回答，点「批问」可一起问',
+              style: tokens.textTheme.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _LabeledLine extends StatelessWidget {
+  const _LabeledLine({required this.label, required this.text});
+
+  final String label;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = KitTheme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: tokens.textTheme.labelSmall?.copyWith(
+            color: tokens.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(text, style: tokens.textTheme.bodyMedium),
+      ],
+    );
+  }
+}
+
+/// 序号徽章胶囊：① + 问题摘要（或「高亮」）+ 回填答案预览，点开在原文下展开详情。
 class _AnnotationBadge extends StatelessWidget {
   const _AnnotationBadge({
     super.key,
     required this.annotation,
     required this.number,
     required this.onTap,
+    required this.expanded,
     this.answer,
   });
 
   final Annotation annotation;
   final int number;
   final VoidCallback onTap;
+  final bool expanded;
   final AnnotationAnswer? answer;
 
   @override
   Widget build(BuildContext context) {
     final tokens = KitTheme.of(context);
     final scheme = tokens.colorScheme;
+    final alpha = expanded
+        ? (tokens.isDark ? 0.30 : 0.14)
+        : (tokens.isDark ? 0.18 : 0.08);
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 44, maxWidth: 240),
       child: Material(
-        color: scheme.primary.withValues(alpha: tokens.isDark ? 0.18 : 0.08),
+        color: scheme.primary.withValues(alpha: alpha),
         borderRadius: BorderRadius.circular(22),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -506,7 +458,7 @@ class _AnnotationBadge extends StatelessWidget {
                     ],
                   ],
                 ),
-                // 批问答案直接呈在原文旁的标注徽章里（不必点开也能看）。
+                // 批问答案直接在原文旁的标注徽章里预览（点开看全文）。
                 if (answer != null) ...[
                   const SizedBox(height: 2),
                   Text(
@@ -527,17 +479,15 @@ class _AnnotationBadge extends StatelessWidget {
   }
 }
 
-/// 失配标注区：不静默丢、不错锚。
+/// 失配标注区：不静默丢、不错锚（详情直接就地展示）。
 class _OrphanSection extends StatelessWidget {
   const _OrphanSection({
     required this.message,
     required this.orphans,
-    required this.onOpen,
   });
 
   final ConversationMessage message;
   final List<Annotation> orphans;
-  final ValueChanged<Annotation> onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -569,36 +519,33 @@ class _OrphanSection extends StatelessWidget {
             ],
           ),
           for (final annotation in orphans)
-            InkWell(
+            Padding(
               key: ValueKey('orphan-annotation-${annotation.id}'),
-              onTap: () => onOpen(annotation),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '「${annotation.quote}」',
+                    style: tokens.textTheme.bodyMedium,
+                  ),
+                  if (annotation.question != null)
                     Text(
-                      '「${annotation.quote}」',
-                      style: tokens.textTheme.bodyMedium,
+                      '问题：${annotation.question}',
+                      style: tokens.textTheme.bodySmall,
                     ),
-                    if (annotation.question != null)
-                      Text(
-                        '问题：${annotation.question}',
-                        style: tokens.textTheme.bodySmall,
-                      ),
-                    if (message.answerFor(annotation) != null)
-                      Text(
-                        '回答：${message.answerFor(annotation)!.text}',
-                        style: tokens.textTheme.bodySmall,
-                      ),
+                  if (message.answerFor(annotation) != null)
                     Text(
-                      '原文已变化，无法定位',
-                      style: tokens.textTheme.bodySmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
+                      '回答：${message.answerFor(annotation)!.text}',
+                      style: tokens.textTheme.bodySmall,
                     ),
-                  ],
-                ),
+                  Text(
+                    '原文已变化，无法定位',
+                    style: tokens.textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
               ),
             ),
         ],

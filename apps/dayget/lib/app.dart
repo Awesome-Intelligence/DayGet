@@ -1,14 +1,18 @@
 import 'dart:async';
 
 import 'package:kit/kit.dart'
-    show AppLanguage, AppSettings, AppearanceMode, ThemeStyle;
+    show AppLanguage, AppSettings, ThemeStyle;
 import 'package:kit/kit_ui.dart'
     show KitAppShell, ThemeOptions;
 import 'package:kit_agent/kit_agent.dart'
-    show AgentMode, AgentRuntime, createAgentRuntime;
+    show
+        AgentMode,
+        AgentRuntime,
+        AiAvailabilityController,
+        AiConsentController,
+        createAgentRuntime;
 import 'package:material_ui/material_ui.dart';
 
-import 'chat/ai_gate.dart';
 import 'chat/conversation_controller.dart';
 import 'chat/dayget_storage.dart';
 import 'chat/document_picker.dart';
@@ -34,24 +38,21 @@ const String _apiKeyFromEnvironment = String.fromEnvironment(
   defaultValue: '',
 );
 
-/// 入口声明的主题选项：DayGet 只用底座 iOS 26 主题（`ThemeStyle.ios26`），
-/// 其余底座风格全部关闭；其他开关（深色模式、品牌页脚等）保持底座默认。
-///
-/// 品牌黑白灰通过底座 `ThemeOptions.accentColor` 合法表达（浅色近黑 / 深色近白），
-/// 不自定义 tokens —— 主题门禁（`scripts/checks/layer_guard.py` 规则 4）强制。
-const ThemeOptions dayGetThemeOptions = ThemeOptions(
-  themeStyles: {ThemeStyle.ios26},
-);
-
 /// 黑白灰品牌强调色（对应原 Mono 主题的 primary）：浅色用近黑、深色用近白。
 const Color dayGetAccentLight = Color(0xFF111111);
 const Color dayGetAccentDark = Color(0xFFF5F5F5);
 
-/// 按当前生效深浅返回 ThemeOptions（强调色随深浅切换）。
-ThemeOptions dayGetThemeOptionsFor({required bool dark}) =>
-    dayGetThemeOptions.copyWith(
-      accentColor: dark ? dayGetAccentDark : dayGetAccentLight,
-    );
+/// 入口声明的主题选项：DayGet 只用底座 iOS 26 主题（`ThemeStyle.ios26`），
+/// 其余底座风格全部关闭；其他开关（深色模式、品牌页脚等）保持底座默认。
+///
+/// 品牌黑白灰通过底座 `ThemeOptions.accentColor` / `accentColorDark` 双色声明
+/// 合法表达（浅色近黑 / 深色近白，由底座按生效深浅自动选择，下游不再监听亮度），
+/// 不自定义 tokens —— 主题门禁（`scripts/checks/layer_guard.py` 规则 4）强制。
+const ThemeOptions dayGetThemeOptions = ThemeOptions(
+  themeStyles: {ThemeStyle.ios26},
+  accentColor: dayGetAccentLight,
+  accentColorDark: dayGetAccentDark,
+);
 
 /// DayGet 根组件：持有 AppSettings、存储、AI 同意门与对话控制器，
 /// 交给 [DayGetAppShell] 定主题/文案/语言。
@@ -89,12 +90,14 @@ class _DayGetAppState extends State<DayGetApp> {
     widget.initialSettings,
   );
   late final DayGetStorage _storage = widget.storage ?? DayGetStorage.memory();
-  late final DayGetAiConsentController _consent =
-      DayGetAiConsentController(_storage.aiConsent);
+  late final AiConsentController _consent = AiConsentController(
+    read: _storage.aiConsent.read,
+    write: _storage.aiConsent.write,
+  );
   late final AgentRuntime _runtime =
       widget.agentRuntime ??
       createAgentRuntime(AgentMode.local, apiKey: _apiKeyFromEnvironment);
-  late final DayGetAiAvailability _availability = DayGetAiAvailability(
+  late final AiAvailabilityController _availability = AiAvailabilityController(
     consent: _consent,
     configured: widget.agentRuntime != null ||
         _apiKeyFromEnvironment.isNotEmpty,
@@ -137,9 +140,9 @@ class _DayGetAppState extends State<DayGetApp> {
 /// 应用外壳 —— 主题/文案/语言/深浅/无障碍全部交给底座 [KitAppShell]：
 /// 只用 `ThemeOptions` 选底座 iOS 26 风格与强调色，不自己拼 tokens 或 ThemeData。
 ///
-/// 监听系统深浅变化，以便按浅/深切换 `accentColor`（ThemeOptions 只接受
-/// 单一强调色，系统深浅或外观设置变化时重建外壳即可切换）。
-class DayGetAppShell extends StatefulWidget {
+/// 强调色深浅双色由 `ThemeOptions.accentColor` / `accentColorDark` 声明，
+/// 底座按生效深浅自动选取；下游不再监听系统亮度或外观设置来手工换色。
+class DayGetAppShell extends StatelessWidget {
   const DayGetAppShell({
     super.key,
     required this.title,
@@ -159,59 +162,26 @@ class DayGetAppShell extends StatefulWidget {
 
   /// 对话页依赖（可空：仅外壳测试时可省略）。
   final ConversationController? chat;
-  final DayGetAiConsentController? consent;
-  final DayGetAiAvailability? availability;
+  final AiConsentController? consent;
+  final AiAvailabilityController? availability;
   final DocumentPicker? documentPicker;
-
-  @override
-  State<DayGetAppShell> createState() => _DayGetAppShellState();
-}
-
-class _DayGetAppShellState extends State<DayGetAppShell>
-    with WidgetsBindingObserver {
-  Brightness _platformBrightness =
-      WidgetsBinding.instance.platformDispatcher.platformBrightness;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    super.dispose();
-  }
-
-  @override
-  void didChangePlatformBrightness() {
-    setState(() {
-      _platformBrightness =
-          WidgetsBinding.instance.platformDispatcher.platformBrightness;
-    });
-  }
 
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<AppSettings>(
-      valueListenable: widget.settings,
+      valueListenable: settings,
       builder: (context, current, _) {
-        final isDark = _resolveDark(
-          current.appearanceMode,
-          _platformBrightness == Brightness.dark,
-        );
         return KitAppShell(
-          title: widget.title,
+          title: title,
           settings: current,
-          themeOptions: dayGetThemeOptionsFor(dark: isDark),
+          themeOptions: dayGetThemeOptions,
           home: _DayGetNavigator(
-            settings: widget.settings,
-            initialRoute: widget.initialRoute,
-            chat: widget.chat,
-            consent: widget.consent,
-            availability: widget.availability,
-            documentPicker: widget.documentPicker,
+            settings: settings,
+            initialRoute: initialRoute,
+            chat: chat,
+            consent: consent,
+            availability: availability,
+            documentPicker: documentPicker,
           ),
         );
       },
@@ -233,8 +203,8 @@ class _DayGetNavigator extends StatelessWidget {
   final ValueNotifier<AppSettings> settings;
   final String initialRoute;
   final ConversationController? chat;
-  final DayGetAiConsentController? consent;
-  final DayGetAiAvailability? availability;
+  final AiConsentController? consent;
+  final AiAvailabilityController? availability;
   final DocumentPicker? documentPicker;
 
   @override
@@ -266,10 +236,3 @@ class _DayGetNavigator extends StatelessWidget {
     );
   }
 }
-
-/// 与底座同样的深浅判定（避免依赖扩展在 show 列表下的可见性）。
-bool _resolveDark(AppearanceMode mode, bool systemDark) => switch (mode) {
-  AppearanceMode.system => systemDark,
-  AppearanceMode.light => false,
-  AppearanceMode.dark => true,
-};

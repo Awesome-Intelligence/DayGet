@@ -62,16 +62,9 @@ void main() {
     expect(dayGetThemeOptions.fontScaling, isTrue);
     expect(dayGetThemeOptions.animations, isTrue);
     expect(dayGetThemeOptions.sfSymbols, isTrue);
-    expect(dayGetThemeOptions.accentColor, isNull);
-  });
-
-  test('黑白灰品牌感通过 ThemeOptions.accentColor 按深浅表达', () {
-    final light = dayGetThemeOptionsFor(dark: false);
-    expect(light.themeStyles, {ThemeStyle.ios26});
-    expect(light.accentColor, dayGetAccentLight);
-    final dark = dayGetThemeOptionsFor(dark: true);
-    expect(dark.themeStyles, {ThemeStyle.ios26});
-    expect(dark.accentColor, dayGetAccentDark);
+    // 黑白灰品牌强调色用底座的浅/深双色声明，底座按生效深浅自动选取。
+    expect(dayGetThemeOptions.accentColor, dayGetAccentLight);
+    expect(dayGetThemeOptions.accentColorDark, dayGetAccentDark);
   });
 
   testWidgets('设置页读取到的 ThemeOptions 只允许 iOS 风格，不出现其他主题选项', (tester) async {

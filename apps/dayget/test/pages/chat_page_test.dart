@@ -1,5 +1,7 @@
 import 'package:dayget/app.dart';
 import 'package:dayget/chat/dayget_storage.dart';
+import 'package:dayget/pages/chat_page.dart'
+    show exampleAnswerShort, exampleQuestion;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kit/kit.dart'
     show JsonCodec, MemoryEntityStore, MemoryStorageBackend;
@@ -117,6 +119,108 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('记住的问题'), findsOneWidget);
     expect(find.text('记住的回复'), findsOneWidget);
+  });
+
+  testWidgets('第一屏空状态：学习副标题 + 可动手示例（高亮句/批问/简短回答/提示）', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const DayGetApp(initialRoute: 'chat'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('开始和 AI 对话吧'), findsOneWidget);
+    expect(find.text('划线提问，把 AI 回答学懂'), findsOneWidget);
+    expect(find.byKey(const ValueKey('example-answer')), findsOneWidget);
+    expect(find.text('示例回答'), findsOneWidget);
+    expect(find.text('试试划一下这句话'), findsOneWidget);
+    expect(find.text(exampleQuestion), findsOneWidget);
+    expect(find.text(exampleAnswerShort), findsOneWidget);
+    // 示例句已划线高亮。
+    expect(find.byType(SelectableText), findsOneWidget);
+    // 文件导入入口保留在顶栏，但第一屏文案不再主推导入。
+    expect(find.byTooltip('导入文件'), findsOneWidget);
+    expect(find.textContaining('导入 txt'), findsNothing);
+  });
+
+  testWidgets('示例上划一句 → 弹出提问框（带引用句）→ 提问发给 AI', (tester) async {
+    final consentBackend = MemoryStorageBackend();
+    await seedConsented(consentBackend);
+    final runtime = FakeAgentRuntime(
+      replies: [const FakeReply.text('叶绿体是光合作用的场所。')],
+    );
+    await tester.pumpWidget(
+      DayGetApp(
+        initialRoute: 'chat',
+        storage: DayGetStorage(
+          chatMessages: MemoryEntityStore(const JsonCodec()),
+          aiConsent: consentBackend,
+        ),
+        agentRuntime: runtime,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 在示例回答文字上长按选中一句话。
+    final text = tester.getTopLeft(
+      find.descendant(
+        of: find.byKey(const ValueKey('example-answer')),
+        matching: find.byType(SelectableText),
+      ),
+    );
+    await tester.longPressAt(text + const Offset(30, 14));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+
+    // 直接弹提问框（不再多点一层菜单），引用句可见，原文仍在。
+    expect(find.byKey(const ValueKey('annotation-composer')), findsOneWidget);
+    expect(find.byKey(const ValueKey('composer-quote')), findsOneWidget);
+    expect(find.text('重新划选'), findsOneWidget);
+    expect(find.text('标注'), findsOneWidget);
+    expect(find.text('仅高亮'), findsNothing, reason: '示例区不落库纯高亮');
+    expect(find.byType(SelectableText), findsOneWidget, reason: '原文仍可见');
+
+    await tester.enterText(find.byType(TextField).last, '这句话为什么重要？');
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('composer-ask')));
+    await tester.pumpAndSettle();
+
+    expect(runtime.inputs.length, 1);
+    final prompt = runtime.inputs.single;
+    expect(prompt, contains('关于「'));
+    expect(prompt, contains('这句话为什么重要？'));
+    expect(find.text('叶绿体是光合作用的场所。'), findsOneWidget);
+    expect(find.byKey(const ValueKey('example-answer')), findsNothing);
+  });
+
+  testWidgets('多轮对话：第二轮请求带上此前完成的问答历史', (tester) async {
+    final consentBackend = MemoryStorageBackend();
+    await seedConsented(consentBackend);
+    final runtime = FakeAgentRuntime(
+      replies: [
+        const FakeReply.text('第一轮回答'),
+        const FakeReply.text('第二轮回答'),
+      ],
+    );
+    await tester.pumpWidget(
+      DayGetApp(
+        initialRoute: 'chat',
+        storage: DayGetStorage(
+          chatMessages: MemoryEntityStore(const JsonCodec()),
+          aiConsent: consentBackend,
+        ),
+        agentRuntime: runtime,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await sendText(tester, '第一轮问题');
+    await sendText(tester, '第二轮问题');
+
+    expect(runtime.inputs, ['第一轮问题', '第二轮问题']);
+    expect(runtime.sentHistories[0], isEmpty);
+    expect(runtime.sentHistories[1], const [
+      AgentTurn.user('第一轮问题'),
+      AgentTurn.assistant('第一轮回答'),
+    ]);
   });
 
   testWidgets('运行时出错：显示错误提示，不显示半截助手回复', (tester) async {

@@ -1,5 +1,13 @@
 import 'package:kit/kit_ui.dart'
-    show AppNotice, KitTheme, NoticeSeverity, themedInsets;
+    show
+        AppNotice,
+        Header,
+        KitTheme,
+        NoticeSeverity,
+        SmallSecondaryButton,
+        themedIcon,
+        themedInsets,
+        themedSpace;
 import 'package:material_ui/material_ui.dart';
 
 import '../chat/conversation_controller.dart';
@@ -9,18 +17,22 @@ import 'annotated_answer.dart';
 /// 一条对话消息的气泡。
 ///
 /// 用户靠右（强调色实心气泡）、助手靠左（浅灰气泡）、系统与错误整行铺开。
-/// 助手消息完成后的块渲染 / 标注在 checkpoint 2 接入（流式阶段只显示正文，不标注）。
+/// 助手消息完成后的连续文本 / 标注 / 批问由 [AnnotatedAnswer] 承载。
 class ChatBubble extends StatelessWidget {
   const ChatBubble({
     super.key,
     required this.message,
     this.controller,
+    this.focusAnnotationId,
   });
 
   final ConversationMessage message;
 
   /// 完整助手回答需要它做标注/批问（流式阶段与用户消息可空）。
   final ConversationController? controller;
+
+  /// 从标注清单跳回时要展开的标注 id。
+  final String? focusAnnotationId;
 
   @override
   Widget build(BuildContext context) {
@@ -39,7 +51,11 @@ class ChatBubble extends StatelessWidget {
         );
       case MessageRole.assistant:
         if (message.annotatable && controller != null) {
-          return AnnotatedAnswer(message: message, controller: controller!);
+          return AnnotatedAnswer(
+            message: message,
+            controller: controller!,
+            focusAnnotationId: focusAnnotationId,
+          );
         }
         if (!message.complete) {
           return _Bubble(
@@ -87,54 +103,10 @@ class DocumentMessageCard extends StatelessWidget {
 
   final ConversationMessage message;
 
-  Future<void> _open(BuildContext context) {
-    final tokens = KitTheme.of(context);
-    return showDialog<void>(
-      context: context,
-      builder: (dialogContext) => Dialog(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 520),
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  message.attachmentName ?? '导入文档',
-                  style: tokens.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                if (message.attachmentNote != null) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    message.attachmentNote!,
-                    style: tokens.textTheme.bodySmall?.copyWith(
-                      color: tokens.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 12),
-                Flexible(
-                  child: SingleChildScrollView(
-                    child: Text(message.text, style: tokens.textTheme.bodyMedium),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton(
-                    onPressed: () => Navigator.of(dialogContext).pop(),
-                    child: const Text('关闭'),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
+  void _open(BuildContext context) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => _DocumentViewPage(message: message),
       ),
     );
   }
@@ -203,6 +175,63 @@ class DocumentMessageCard extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// 导入文档全文页（替代旧弹窗：整页可滚动看全文，返回/关闭回对话）。
+class _DocumentViewPage extends StatelessWidget {
+  const _DocumentViewPage({required this.message});
+
+  final ConversationMessage message;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = KitTheme.of(context);
+    return Scaffold(
+      body: Column(
+        children: [
+          Header(
+            title: message.attachmentName ?? '导入文档',
+            leading1: IconButton(
+              onPressed: () => Navigator.of(context).maybePop(),
+              icon: Icon(themedIcon(context, Icons.arrow_back)),
+              tooltip: '返回',
+            ),
+          ),
+          Expanded(
+            child: SingleChildScrollView(
+              padding: themedInsets(
+                context,
+                const EdgeInsets.fromLTRB(16, 8, 16, 16),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (message.attachmentNote != null) ...[
+                    Text(
+                      message.attachmentNote!,
+                      style: tokens.textTheme.bodySmall?.copyWith(
+                        color: tokens.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    SizedBox(height: themedSpace(context, 10)),
+                  ],
+                  Text(message.text, style: tokens.textTheme.bodyMedium),
+                  SizedBox(height: themedSpace(context, 16)),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: SmallSecondaryButton(
+                      text: '关闭',
+                      onPressed: () => Navigator.of(context).maybePop(),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -177,8 +177,28 @@ class ConversationController extends ChangeNotifier {
     return null;
   }
 
-  /// kit-agent 的端上运行时每轮 send 都是新会话（不带历史），导入的文档
-  /// 资料以最新一份为上下文拼进本轮请求；界面上的用户消息仍只显示问题本身。
+  /// 把已完成的历史消息转成模型可见的多轮上下文（旧 → 新）：
+  /// 只收用户与已完成助手正文，System/Error/导入文档消息不是模型说过的话；
+  /// 交给 kit-agent `normalizeAgentHistory` 清洗（首条须用户、同角色合并）。
+  List<AgentTurn> _modelHistory() {
+    final turns = <AgentTurn>[];
+    for (final message in _messages) {
+      if (message.role == MessageRole.user) {
+        if (message.text.trim().isNotEmpty) {
+          turns.add(AgentTurn.user(message.text));
+        }
+      } else if (message.role == MessageRole.assistant &&
+          message.complete &&
+          message.text.trim().isNotEmpty) {
+        turns.add(AgentTurn.assistant(message.text));
+      }
+    }
+    return normalizeAgentHistory(turns);
+  }
+
+  /// 导入的文档资料以最新一份为上下文拼进本轮请求（同时把此前完成的
+  /// 多轮对话作为 `history` 传给 kit-agent，追问能接上上文）；
+  /// 界面上的用户消息仍只保存问题本身。
   String _withDocumentContext(String input) {
     final doc = latestDocument();
     if (doc == null) return input;
@@ -196,6 +216,8 @@ class ConversationController extends ChangeNotifier {
     if (_disposed) return;
 
     _busy = true;
+    // 发送前取历史：本轮输入还不算历史（旧 → 新，交给 kit-agent 的 history）。
+    final history = _modelHistory();
     final user = ConversationMessage(
       id: _nextId(),
       seq: _nextSeq++,
@@ -219,7 +241,10 @@ class ConversationController extends ChangeNotifier {
     String? errorMessage;
     var resultText = '';
     try {
-      await for (final event in _session.send(_withDocumentContext(text))) {
+      await for (final event in _session.send(
+        _withDocumentContext(text),
+        history: history,
+      )) {
         if (_disposed) break;
         switch (event) {
           case AgentEventText(:final text):
@@ -402,11 +427,13 @@ class ConversationController extends ChangeNotifier {
       answerText: message.document.plainText,
       annotations: ordered,
     );
+    // 批问是同一会话里的追问，带上此前的多轮上下文；失败不静默重试。
+    final history = _modelHistory();
     var accumulated = '';
     var resultText = '';
     String? errorMessage;
     try {
-      await for (final event in _session.send(prompt)) {
+      await for (final event in _session.send(prompt, history: history)) {
         if (_disposed) break;
         switch (event) {
           case AgentEventText(:final text):
