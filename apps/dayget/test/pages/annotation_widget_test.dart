@@ -148,7 +148,7 @@ void main() {
     expect(find.text('标注详情'), findsOneWidget);
     expect(find.text('「光合作用」'), findsWidgets);
     expect(find.text('什么是光合作用？'), findsWidgets);
-    expect(find.text('光合作用是…'), findsOneWidget);
+    expect(find.text('光合作用是…'), findsWidgets);
     await tester.tap(find.text('关闭'));
     await tester.pumpAndSettle();
     expect(find.text('标注详情'), findsNothing);
@@ -211,13 +211,13 @@ void main() {
     // 答案按 annotationId 回填到对应标注，点徽章可见新答案。
     await tester.tap(find.byKey(const ValueKey('annotation-badge-a2')));
     await tester.pumpAndSettle();
-    expect(find.text('新答案二'), findsOneWidget);
+    expect(find.text('新答案二'), findsWidgets);
     await tester.tap(find.text('关闭'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const ValueKey('annotation-badge-a1')));
     await tester.pumpAndSettle();
-    expect(find.text('新答案一'), findsOneWidget);
+    expect(find.text('新答案一'), findsWidgets);
     await tester.tap(find.text('关闭'));
     await tester.pumpAndSettle();
 

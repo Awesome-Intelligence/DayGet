@@ -366,7 +366,7 @@ class _AnnotationBadge extends StatelessWidget {
     final tokens = KitTheme.of(context);
     final scheme = tokens.colorScheme;
     return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 44, maxWidth: 220),
+      constraints: const BoxConstraints(minHeight: 44, maxWidth: 240),
       child: Material(
         color: scheme.primary.withValues(alpha: tokens.isDark ? 0.18 : 0.08),
         borderRadius: BorderRadius.circular(22),
@@ -380,33 +380,51 @@ class _AnnotationBadge extends StatelessWidget {
           ),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            child: Row(
+            child: Column(
               mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  circledNumber(number),
-                  style: tokens.textTheme.bodyMedium?.copyWith(
-                    color: scheme.primary,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Flexible(
-                  child: Text(
-                    annotation.hasQuestion ? annotation.question! : '高亮',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: tokens.textTheme.labelMedium?.copyWith(
-                      color: scheme.onSurface,
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      circledNumber(number),
+                      style: tokens.textTheme.bodyMedium?.copyWith(
+                        color: scheme.primary,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
-                  ),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        annotation.hasQuestion ? annotation.question! : '高亮',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: tokens.textTheme.labelMedium?.copyWith(
+                          color: scheme.onSurface,
+                        ),
+                      ),
+                    ),
+                    if (answer != null) ...[
+                      const SizedBox(width: 4),
+                      Icon(
+                        Icons.check_circle,
+                        size: 14,
+                        color: scheme.primary,
+                      ),
+                    ],
+                  ],
                 ),
+                // 批问答案直接呈在原文旁的标注徽章里（不必点开也能看）。
                 if (answer != null) ...[
-                  const SizedBox(width: 4),
-                  Icon(
-                    Icons.check_circle,
-                    size: 14,
-                    color: scheme.primary,
+                  const SizedBox(height: 2),
+                  Text(
+                    answer!.text,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: tokens.textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
                   ),
                 ],
               ],
