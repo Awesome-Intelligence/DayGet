@@ -45,8 +45,9 @@ class MainActivity : FlutterActivity() {
                         "readKey" -> result.success(readSecure(KEY_ALIAS))
                         "writeKey" -> {
                             val args = call.arguments as? Map<*, *>
-                            val value = args?.get("value") as? String ?: ""
-                            if (value.isEmpty) {
+                            val raw = args?.get("value")
+                            val value: String = if (raw is String) raw else ""
+                            if (value.isEmpty()) {
                                 result.error("empty_key", null, null)
                             } else {
                                 writeSecure(KEY_ALIAS, value)
