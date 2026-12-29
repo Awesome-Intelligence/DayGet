@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:kit/kit.dart'
     show AppLanguage, AppSettings, MemoryStorageBackend, StorageBackend, ThemeStyle;
@@ -130,8 +131,18 @@ class _DayGetAppState extends State<DayGetApp> {
   late final DayGetStorage _storage = widget.storage ?? DayGetStorage.memory();
   late final StorageBackend _aiConfigStore =
       _storage.aiConfig ?? MemoryStorageBackend();
+  /// 桌面端（macOS / Windows / Linux）没有原生 `dayget/secure_store` 通道：
+  /// 降级为仅本次会话内存保存（不落盘、不明文写文件），设置页明示该限制。
+  /// 安全存储抽象属于底座缺口，已登记底座诉求。
+  bool get _desktopKeyStoreFallback =>
+      widget.aiKeyStore == null &&
+      (Platform.isMacOS || Platform.isWindows || Platform.isLinux);
+  late final bool _desktopKeyNotice = _desktopKeyStoreFallback;
   late final AiKeyStore _aiKeyStore =
-      widget.aiKeyStore ?? const MethodChannelAiKeyStore();
+      widget.aiKeyStore ??
+      (_desktopKeyStoreFallback
+          ? MemoryAiKeyStore()
+          : const MethodChannelAiKeyStore());
   late final AiConnectionTester _connectionTester =
       widget.connectionTester ?? const HttpAiConnectionTester();
   late final AiConfigController _aiConfig = AiConfigController(
@@ -242,6 +253,7 @@ class _DayGetAppState extends State<DayGetApp> {
       availability: _availability,
       aiConfig: _aiConfig,
       documentPicker: widget.documentPicker,
+      desktopKeyStorageNotice: _desktopKeyNotice,
     );
   }
 }
@@ -265,6 +277,7 @@ class DayGetAppShell extends StatelessWidget {
     this.availability,
     this.aiConfig,
     this.documentPicker,
+    this.desktopKeyStorageNotice = false,
   });
 
   final String title;
@@ -284,6 +297,9 @@ class DayGetAppShell extends StatelessWidget {
   final AiConfigController? aiConfig;
   final DocumentPicker? documentPicker;
 
+  /// 桌面端安全存储未接入（key 仅内存暂存）时在设置页展示提示。
+  final bool desktopKeyStorageNotice;
+
   @override
   Widget build(BuildContext context) {
     return _DayGetShell(
@@ -297,6 +313,7 @@ class DayGetAppShell extends StatelessWidget {
       availability: availability,
       aiConfig: aiConfig,
       documentPicker: documentPicker,
+      desktopKeyStorageNotice: desktopKeyStorageNotice,
     );
   }
 }
@@ -317,6 +334,7 @@ class _DayGetShell extends StatefulWidget {
     this.availability,
     this.documentPicker,
     this.aiConfig,
+    required this.desktopKeyStorageNotice,
   });
 
   final ValueNotifier<AppSettings> settings;
@@ -329,6 +347,7 @@ class _DayGetShell extends StatefulWidget {
   final AiAvailabilityController? availability;
   final AiConfigController? aiConfig;
   final DocumentPicker? documentPicker;
+  final bool desktopKeyStorageNotice;
 
   @override
   State<_DayGetShell> createState() => _DayGetShellState();
@@ -483,6 +502,7 @@ class _DayGetShellState extends State<_DayGetShell> {
                     aiConfig: widget.aiConfig,
                     consent: widget.consent,
                     availability: widget.availability,
+                    desktopKeyStorageNotice: widget.desktopKeyStorageNotice,
                   ),
                 ],
               ),

@@ -145,6 +145,7 @@ abstract class DayGetStrings extends AppStrings {
   String get aiKeyEmptyNotSaved;
   String get aiKeySaved;
   String get aiKeySaveFailed;
+  String get aiDesktopStorageNotice;
   String get aiClearKey;
   String get aiClearKeyTitle;
   String get aiClearKeyMessage;
@@ -397,6 +398,9 @@ class _ZhDayGetStrings extends DayGetStrings {
   @override
   String get aiKeySaveFailed => 'API Key 保存失败，请重试';
   @override
+  String get aiDesktopStorageNotice =>
+      '桌面端安全存储（Keychain / Keystore）尚未接入：API Key 仅暂存在本次会话内存，不写入磁盘。';
+  @override
   String get aiClearKey => '清除 API Key';
   @override
   String get aiClearKeyTitle => '清除 API Key？';
@@ -642,6 +646,9 @@ class _ZhHantDayGetStrings extends _ZhDayGetStrings {
   String get aiKeySaved => 'API Key 已儲存';
   @override
   String get aiKeySaveFailed => 'API Key 儲存失敗，請重試';
+  @override
+  String get aiDesktopStorageNotice =>
+      '桌面端安全儲存（Keychain / Keystore）尚未接入：API Key 僅暫存在本次工作階段記憶體，不寫入磁碟。';
   @override
   String get aiClearKey => '清除 API Key';
   @override

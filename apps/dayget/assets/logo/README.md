@@ -52,3 +52,12 @@ sips --padToHeightWidth 108 108 --padColor FFFFFF /tmp/fg.png --out ic_launcher_
 # 1024 营销图/留档图直接拷贝源图
 cp "$SRC" Icon-App-1024x1024@1x.png
 ```
+
+### 桌面端图标（macOS / Windows，2026-12-29 新增）
+
+| 平台 | 文件 | 像素 |
+|---|---|---|
+| macOS `macos/Runner/Assets.xcassets/AppIcon.appiconset/` | app_icon_16/32/64/128/256/512/1024.png | 16 / 32 / 64 / 128 / 256 / 512 / 1024（1024 直接拷贝源图） |
+| Windows `windows/runner/resources/app_icon.ico` | 多帧 PNG 封装 ICO（Vista+ PNG payload） | 16 / 24 / 32 / 48 / 64 / 256 |
+
+均由同一 1024 粗线源图用 `sips` 等比缩放生成（白底保留，无 alpha）。

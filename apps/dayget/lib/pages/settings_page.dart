@@ -40,6 +40,7 @@ class SettingsPage extends StatefulWidget {
     this.aiConfig,
     this.consent,
     this.availability,
+    this.desktopKeyStorageNotice = false,
   });
 
   final ValueNotifier<AppSettings> settings;
@@ -53,6 +54,9 @@ class SettingsPage extends StatefulWidget {
 
   /// 底座 AI 可用性控制器。
   final AiAvailabilityController? availability;
+
+  /// 桌面端（macOS / Windows / Linux）安全存储未接入：明示 key 仅本次会话内存暂存。
+  final bool desktopKeyStorageNotice;
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -460,6 +464,16 @@ class _SettingsPageState extends State<SettingsPage> {
                               ),
                             ],
                           ),
+                          if (widget.desktopKeyStorageNotice)
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                              child: Text(
+                                s.aiDesktopStorageNotice,
+                                style: tokens.textTheme.bodySmall?.copyWith(
+                                  color: tokens.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
                         ],
                         SettingsSectionHeader(title: strings.appearance),
                         SettingsCard(

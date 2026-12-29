@@ -249,6 +249,9 @@ class _EnDayGetStrings extends DayGetStrings {
   String get aiKeySaveFailed =>
       'Could not save the API key. Please try again.';
   @override
+  String get aiDesktopStorageNotice =>
+      'Secure storage (Keychain / Keystore) is not wired up on desktop yet: the API key is kept in memory for this session only and never written to disk.';
+  @override
   String get aiClearKey => 'Clear API key';
   @override
   String get aiClearKeyTitle => 'Clear API key?';
@@ -532,6 +535,9 @@ class _JaDayGetStrings extends DayGetStrings {
   @override
   String get aiKeySaveFailed =>
       'API キーの保存に失敗しました。もう一度お試しください';
+  @override
+  String get aiDesktopStorageNotice =>
+      'デスクトップ版ではセキュアストレージ（Keychain / Keystore）が未接続です：API キーは今回のセッションのメモリ内にのみ保持され、ディスクには書き込みません。';
   @override
   String get aiClearKey => 'API キーを削除';
   @override
