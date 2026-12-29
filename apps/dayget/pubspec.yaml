@@ -14,6 +14,13 @@ dependencies:
   # 底座 UI / 主题 / 文案 / 设置组件。
   kit:
     path: ../../kit
+  # 底座 agent 运行时契约（AgentRuntime / AgentEvent / AIConsentGate / AiAvailability）。
+  # 工作区内本地包，已随 workspace 解析。
+  kit_agent:
+    path: ../../kit-agent
+  # app 私有目录（对话历史 / AI 同意记录落盘用）。workspace 内 apps/demo 已声明
+  # `path_provider: ^2.1.5` 并已解析进根 pubspec.lock（2.1.6），此处复用同一依赖。
+  path_provider: ^2.1.5
   # Material 控件的新家（Flutter 3.47 起从 flutter SDK 拆出，官方包）。
   # kit 的 ThemeData / Widget 类型都来自它，app 侧必须同源，否则两套 Theme 类型不互通。
   material_ui: ^1.11.0

@@ -1,8 +1,15 @@
 import 'package:kit/kit_ui.dart'
-    show Header, KitStringsScope, KitTheme, themedIcon, themedInsets, themedSpace;
+    show
+        Header,
+        KitStringsScope,
+        KitTheme,
+        PrimaryButton,
+        themedIcon,
+        themedInsets,
+        themedSpace;
 import 'package:material_ui/material_ui.dart';
 
-/// 空壳首页：DayGet 标题 + 一句占位；右上角图标进设置页。
+/// 首页：DayGet 标题 + 对话入口；右上角图标进设置页。
 class HomePage extends StatelessWidget {
   const HomePage({super.key});
 
@@ -43,6 +50,12 @@ class HomePage extends StatelessWidget {
                       style: tokens.textTheme.bodyLarge?.copyWith(
                         color: tokens.colorScheme.onSurfaceVariant,
                       ),
+                    ),
+                    SizedBox(height: themedSpace(context, 24)),
+                    PrimaryButton(
+                      text: '开始对话',
+                      onPressed: () =>
+                          Navigator.of(context).pushNamed('/chat'),
                     ),
                   ],
                 ),

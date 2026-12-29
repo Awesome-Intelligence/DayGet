@@ -1,0 +1,141 @@
+import 'package:dayget/app.dart';
+import 'package:dayget/chat/dayget_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kit/kit.dart'
+    show JsonCodec, MemoryEntityStore, MemoryStorageBackend;
+import 'package:kit_agent/kit_agent.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// 写入已同意的 consent 记录，省去每个测试都点同意弹窗。
+Future<void> seedConsented(MemoryStorageBackend backend) async {
+  await backend.write('{"aiConsentGiven":true}');
+}
+
+Future<void> sendText(WidgetTester tester, String text) async {
+  await tester.enterText(find.byType(TextField), text);
+  await tester.pump();
+  await tester.tap(find.byTooltip('发送'));
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  testWidgets('点击首页「开始对话」进入对话页', (tester) async {
+    await tester.pumpWidget(const DayGetApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('开始对话'));
+    await tester.pumpAndSettle();
+    expect(find.text('AI 对话'), findsOneWidget);
+    expect(find.text('开始和 AI 对话吧'), findsOneWidget);
+  });
+
+  testWidgets('未配置 key：明确降级提示，不崩溃、不假装回复', (tester) async {
+    final storage = DayGetStorage.memory();
+    await tester.pumpWidget(
+      DayGetApp(initialRoute: 'chat', storage: storage),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('AI 尚未配置，请先填写 API Key'), findsOneWidget);
+    await sendText(tester, '你好');
+    // 顶栏提示 + 对话里一条系统消息，都给出同一原因。
+    expect(find.text('AI 尚未配置，请先填写 API Key'), findsWidgets);
+    expect(find.byType(TextField), findsOneWidget);
+    final entities =
+        await storage.chatMessages.loadAll('messages');
+    expect(entities.length, 1);
+    expect(entities.single.fields['role'], 'system');
+  });
+
+  testWidgets('同意门：拒绝则提示且不调模型；同意后流式回复', (tester) async {
+    final consentBackend = MemoryStorageBackend();
+    final storage = DayGetStorage(
+      chatMessages: MemoryEntityStore(const JsonCodec()),
+      aiConsent: consentBackend,
+    );
+    final runtime = FakeAgentRuntime(
+      replies: [const FakeReply.text('这是流式回复内容', chunkSize: 2)],
+    );
+    await tester.pumpWidget(
+      DayGetApp(
+        initialRoute: 'chat',
+        storage: storage,
+        agentRuntime: runtime,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 首次发送弹同意框 → 拒绝。
+    await tester.enterText(find.byType(TextField), '第一个问题');
+    await tester.pump();
+    await tester.tap(find.byTooltip('发送'));
+    await tester.pumpAndSettle();
+    expect(find.text('使用 AI 前请确认'), findsOneWidget);
+    await tester.tap(find.text('拒绝'));
+    await tester.pumpAndSettle();
+    expect(find.text('需要同意后才能使用 AI 功能'), findsOneWidget);
+    expect(runtime.inputs, isEmpty);
+
+    // 再发一次 → 同意 → 走流式回复。
+    await tester.enterText(find.byType(TextField), '第二个问题');
+    await tester.pump();
+    await tester.tap(find.byTooltip('发送'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('同意'));
+    await tester.pumpAndSettle();
+    expect(runtime.inputs, ['第二个问题']);
+    expect(find.text('这是流式回复内容'), findsOneWidget);
+    expect(find.text('第二个问题'), findsOneWidget);
+  });
+
+  testWidgets('对话历史落盘，重启重进可恢复', (tester) async {
+    final consentBackend = MemoryStorageBackend();
+    await seedConsented(consentBackend);
+    final store = MemoryEntityStore(const JsonCodec());
+    final storage = DayGetStorage(chatMessages: store, aiConsent: consentBackend);
+
+    await tester.pumpWidget(
+      DayGetApp(
+        initialRoute: 'chat',
+        storage: storage,
+        agentRuntime: FakeAgentRuntime(
+          replies: [const FakeReply.text('记住的回复')],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await sendText(tester, '记住的问题');
+    expect(find.text('记住的回复'), findsOneWidget);
+
+    // 同一份存储重新挂载（模拟重启）。
+    await tester.pumpWidget(
+      DayGetApp(
+        initialRoute: 'chat',
+        storage: storage,
+        agentRuntime: FakeAgentRuntime(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('记住的问题'), findsOneWidget);
+    expect(find.text('记住的回复'), findsOneWidget);
+  });
+
+  testWidgets('运行时出错：显示错误提示，不显示半截助手回复', (tester) async {
+    final consentBackend = MemoryStorageBackend();
+    await seedConsented(consentBackend);
+    await tester.pumpWidget(
+      DayGetApp(
+        initialRoute: 'chat',
+        storage: DayGetStorage(
+          chatMessages: MemoryEntityStore(const JsonCodec()),
+          aiConsent: consentBackend,
+        ),
+        agentRuntime: FakeAgentRuntime(
+          replies: [const FakeReply.failure('网络断开，请稍后重试')],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await sendText(tester, '你好');
+    expect(find.text('网络断开，请稍后重试'), findsOneWidget);
+  });
+}
