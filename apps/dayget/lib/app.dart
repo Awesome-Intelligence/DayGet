@@ -23,9 +23,9 @@ const String appInitialRoute = String.fromEnvironment(
   defaultValue: 'home',
 );
 
-/// DayDayUp 根组件：持有 AppSettings，交给 [DayDayUpAppShell] 定主题/文案/语言。
-class DayDayUpApp extends StatefulWidget {
-  const DayDayUpApp({
+/// DayGet 根组件：持有 AppSettings，交给 [DayGetAppShell] 定主题/文案/语言。
+class DayGetApp extends StatefulWidget {
+  const DayGetApp({
     super.key,
     this.initialRoute = appInitialRoute,
     this.initialSettings = const AppSettings(language: AppLanguage.chinese),
@@ -38,10 +38,10 @@ class DayDayUpApp extends StatefulWidget {
   final AppSettings initialSettings;
 
   @override
-  State<DayDayUpApp> createState() => _DayDayUpAppState();
+  State<DayGetApp> createState() => _DayGetAppState();
 }
 
-class _DayDayUpAppState extends State<DayDayUpApp> {
+class _DayGetAppState extends State<DayGetApp> {
   late final ValueNotifier<AppSettings> _settings = ValueNotifier(
     widget.initialSettings,
   );
@@ -54,8 +54,8 @@ class _DayDayUpAppState extends State<DayDayUpApp> {
 
   @override
   Widget build(BuildContext context) {
-    return DayDayUpAppShell(
-      title: 'DayDayUp',
+    return DayGetAppShell(
+      title: 'DayGet',
       settings: _settings,
       initialRoute: widget.initialRoute,
     );
@@ -64,8 +64,8 @@ class _DayDayUpAppState extends State<DayDayUpApp> {
 
 /// 应用外壳 —— 照 apps/demo 的 Ios26AppShell 砍到最小：
 /// MaterialApp + kit 的 tokens/KitTheme/KitStringsScope，不挂任何背景质感层。
-class DayDayUpAppShell extends StatelessWidget {
-  const DayDayUpAppShell({
+class DayGetAppShell extends StatelessWidget {
+  const DayGetAppShell({
     super.key,
     required this.title,
     required this.settings,
@@ -83,7 +83,7 @@ class DayDayUpAppShell extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final mq = MediaQuery.maybeOf(context);
     final highContrast = mq?.highContrast ?? false;
-    final tokens = dayDayUpMonoTokens(isDark, highContrast: highContrast);
+    final tokens = dayGetMonoTokens(isDark, highContrast: highContrast);
     final current = settings.value;
     final effectiveLanguage = current.language == AppLanguage.system
         ? AppLanguage.fromLocale(Localizations.localeOf(context))
@@ -113,8 +113,8 @@ class DayDayUpAppShell extends StatelessWidget {
       builder: (context, current, _) => MaterialApp(
         title: title,
         debugShowCheckedModeBanner: false,
-        theme: kitThemeData(dayDayUpMonoTokens(false)),
-        darkTheme: kitThemeData(dayDayUpMonoTokens(true)),
+        theme: kitThemeData(dayGetMonoTokens(false)),
+        darkTheme: kitThemeData(dayGetMonoTokens(true)),
         themeMode: _themeModeOf(current.appearanceMode),
         locale: _localeOf(current.language),
         supportedLocales: appSupportedLocales,

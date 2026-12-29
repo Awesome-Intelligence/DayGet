@@ -9,12 +9,12 @@ import 'package:kit/kit_ui.dart'
         themeTokens;
 import 'package:material_ui/material_ui.dart' show Brightness, ColorScheme, Color;
 
-/// DayDayUp 的黑白灰 Mono 主题。
+/// DayGet 的黑白灰 Mono 主题。
 ///
 /// 底座 kit 的 Mono 预设已随 ADR-0003 移除（`ThemeStyle` 只剩 swiss / eInk / ios26），
 /// 所以这里按 kit 文档推荐的方式：在 app 层用 `themeTokens(...)` 配一套品牌 tokens，
 /// 不新造主题系统、不改 kit。全灰阶、无彩色强调色、全直角。
-ThemeTokens dayDayUpMonoTokens(bool isDark, {bool highContrast = false}) =>
+ThemeTokens dayGetMonoTokens(bool isDark, {bool highContrast = false}) =>
     themeTokens(
       colorScheme: isDark ? _monoDarkScheme : _monoLightScheme,
       isDark: isDark,

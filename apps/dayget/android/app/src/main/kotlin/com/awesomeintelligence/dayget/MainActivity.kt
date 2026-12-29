@@ -1,4 +1,4 @@
-package com.awesomeintelligence.daydayup
+package com.awesomeintelligence.dayget
 
 import io.flutter.embedding.android.FlutterActivity
 

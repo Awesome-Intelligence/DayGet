@@ -1,4 +1,4 @@
-# DayDayUp 技术选型调研
+# DayGet 技术选型调研
 
 > 调研时间：2026-11-24
 > 原则：在自有 Flutter 底座上做加法，优先集成现成框架/库/开源项目，少造轮子；核心交互（标注）若无现成库，给出自研路径。
@@ -8,18 +8,18 @@
 
 已通读仓库 `Awesome-Intelligence/DayDayUP` 的 README、ARCHITECTURE.md 与根 pubspec.yaml，底座已经具备的东西不少，选型必须在此基础上做加法：
 
-| 已有能力 | 底座实现 | 对 DayDayUp 的意义 |
+| 已有能力 | 底座实现 | 对 DayGet 的意义 |
 |---|---|---|
-| 跨端 UI 框架 | Flutter（Dart SDK ^3.14），pub workspace 多包：`kit` / `kit-agent` / `kit-membership` / `apps/*` | DayDayUp 写在 `apps/daydayup/`，`resolution: workspace`，**只新增、不改底座**（底座有 base-guard 门禁） |
+| 跨端 UI 框架 | Flutter（Dart SDK ^3.14），pub workspace 多包：`kit` / `kit-agent` / `kit-membership` / `apps/*` | DayGet 写在 `apps/dayget/`，`resolution: workspace`，**只新增、不改底座**（底座有 base-guard 门禁） |
 | Agent 运行时 | `kit-agent`：`dart_agent_core` 本机运行，`AgentEvent.Text` 流式增量事件；或 `GatewayAgentRuntime` 走自带 TypeScript 网关（`backend/`，SSE 协议两端已对齐） | 对话的流式管线现成，UI 只消费事件流 |
 | 聊天 UI 基础件 | `kit/lib/src/ui/agent/`：`ChatMessage` / `ChatMessageList`（气泡 + 工具过程折叠）/ `ToolApprovalCard` | 气泡列表不用从零写，也不用引第三方聊天框架（见 §1） |
-| 主题系统 | token 驱动，5 套预设含 **Mono**（黑白灰） | 与已定的黑白灰极简设计语言天然吻合，加一套 DayDayUp tokens 即可 |
+| 主题系统 | token 驱动，5 套预设含 **Mono**（黑白灰） | 与已定的黑白灰极简设计语言天然吻合，加一套 DayGet tokens 即可 |
 | 会员/额度 | `kit-membership`：档位表 + `consume()` 额度引擎 + 验签，纯 Dart 零依赖 | 订阅变现不用选型，播客生成/批问次数直接挂额度 |
 | 数据层 | `kit` 的 `EntityStore`（JSON / Markdown codec，文件落盘） | 标注、卡片、文稿等业务数据直接落这层 |
 | 推送 | ntfy（app 活着时）+ FCM（app 被杀时）双通道已打通 | 播客生成、文档解析这类异步任务完成通知现成 |
 | 模型接入现状 | Anthropic API 直连或自建转发代理；key 走环境变量/`--dart-define`，不进仓库 | 网关层选型见 §8 |
 
-**结论**：DayDayUp 真正需要新增选型的只有六块——Markdown/标注渲染、音频播放、播客生成管线、文档解析、向量检索、FSRS 调度。其余复用底座。
+**结论**：DayGet 真正需要新增选型的只有六块——Markdown/标注渲染、音频播放、播客生成管线、文档解析、向量检索、FSRS 调度。其余复用底座。
 
 ## 1. 总览表
 
@@ -27,7 +27,7 @@
 |---|---|---|---|
 | AI 对话 UI | 复用底座 `kit` 的 ChatMessageList + 在 app 内扩展气泡；不引第三方聊天框架 | 底座自有 | 直接复用 |
 | Markdown 渲染 | **自研块级渲染**（`package:markdown` 解析 AST → 块模型 → TextSpan 树），与标注共用同一份块模型；`gpt_markdown` 仅作流式阶段的过渡备选 | markdown 为 BSD；gpt_markdown 为 BSD-3-Clause | 端侧 Dart 包 + 自研组件 |
-| 划线标注（核心） | **自研**：W3C/Hypothesis 三选择器锚定（块ID + 块内偏移 + TextQuote 引文），SelectionArea/SelectableText 取选区 | 算法思路来自 Hypothesis client（BSD-2-Clause，可参考实现） | 端侧自研，落 `apps/daydayup` |
+| 划线标注（核心） | **自研**：W3C/Hypothesis 三选择器锚定（块ID + 块内偏移 + TextQuote 引文），SelectionArea/SelectableText 取选区 | 算法思路来自 Hypothesis client（BSD-2-Clause，可参考实现） | 端侧自研，落 `apps/dayget` |
 | 音频播放 | `just_audio` + `audio_service` + `audio_session` | MIT 系（pub.dev 包页） | 端侧 Flutter 插件 |
 | 播客脚本+合成管线 | 服务端 Python 管线，编排参考 **Podcastfy**（可直接用其 client 或借鉴其分段/拼接结构） | Apache-2.0 | 服务端独立任务服务 |
 | TTS（双音色+时间戳） | **MiniMax speech-2.8-hd**（词级时间戳自带字符偏移）；备选阿里云百炼 CosyVoice 云服务、火山豆包 TTS；降本远期选项为自部署 CosyVoice 2 | 云服务按量计费；CosyVoice 2 开源版 Apache-2.0 | 服务端调用云 API |
@@ -43,10 +43,10 @@
 | 候选 | 状态（出处：pub.dev / Flutter Gems，2026-11） | 评价 |
 |---|---|---|
 | 底座 `kit` ChatMessageList | 底座自带，气泡 + 过程折叠 + 流式追加的话术已处理（ARCHITECTURE.md 明确警告 Result.text 不能重复追加） | 与 agent 事件流、Mono 主题、契约体系严丝合缝 |
-| flutter_chat_ui（Flyer Chat） | v2 大版本重构后活跃维护中，约 1.6K likes（Flutter Gems）；近期 changelog 在跟进 Flutter 的 material_ui 迁移 | 功能强，但它是通用 IM 模型（多用户、已读、附件），DayDayUp 是单用户 AI 学习对话，且标注要深度定制气泡内部，引入后大量能力用不上、气泡定制反而受其模型约束 |
+| flutter_chat_ui（Flyer Chat） | v2 大版本重构后活跃维护中，约 1.6K likes（Flutter Gems）；近期 changelog 在跟进 Flutter 的 material_ui 迁移 | 功能强，但它是通用 IM 模型（多用户、已读、附件），DayGet 是单用户 AI 学习对话，且标注要深度定制气泡内部，引入后大量能力用不上、气泡定制反而受其模型约束 |
 | dash_chat_2 | v0.6.1，约 310 likes，Flutter Gems 标注维护状态 Average | 维护节奏一般，且内置 Markdown 走旧 flutter_markdown，不推荐 |
 
-**推荐：不引入第三方聊天框架。** 用底座 ChatMessageList 做列表与输入区，DayDayUp 只在 app 内写自己的 AI 气泡组件（承载 §4 的标注渲染）。理由：底座 fork 规矩是「只新增不改底座」，而气泡内部正是标注交互的主战场，必须完全可控；聊天框架省下的只是列表壳子，底座已经给了。
+**推荐：不引入第三方聊天框架。** 用底座 ChatMessageList 做列表与输入区，DayGet 只在 app 内写自己的 AI 气泡组件（承载 §4 的标注渲染）。理由：底座 fork 规矩是「只新增不改底座」，而气泡内部正是标注交互的主战场，必须完全可控；聊天框架省下的只是列表壳子，底座已经给了。
 
 ## 3. Markdown 渲染
 
@@ -57,7 +57,7 @@
 | `markdown_widget` | 活跃，自带 TOC、代码高亮（出处同上对比文） | 同上，渲染层黑盒 |
 | **自研（基于 `package:markdown`）** | `markdown` 是 Dart 官方维护的解析器，输出 AST | 完全掌控：AST → 块模型（每块有稳定 blockId、纯文本、行内样式区间）→ 渲染与锚定共用同一份模型 |
 
-**推荐：渲染管线自研，这是全项目最值得自研的一块。** 标注是 DayDayUp 的核心资产，锚定数据（§4）必须建立在自己掌控的「块 + 偏移」模型上，任何黑盒渲染库都会让锚定变成逆向工程。具体做法：
+**推荐：渲染管线自研，这是全项目最值得自研的一块。** 标注是 DayGet 的核心资产，锚定数据（§4）必须建立在自己掌控的「块 + 偏移」模型上，任何黑盒渲染库都会让锚定变成逆向工程。具体做法：
 
 - 解析：`package:markdown` 解析 AI 回答为 AST，抽取块级结构（段落/标题/列表项/引用/代码块/表格行）。
 - 块模型：`AnswerBlock { blockId, type, plainText, inlineRuns[] }`，其中 inlineRuns 记录粗体/斜体/行内代码/链接在 plainText 上的区间——**渲染和标注都只认 plainText 坐标系**，Markdown 源码偏移永不进入标注数据。
@@ -66,7 +66,7 @@
 
 ## 4. 划线标注（核心交互）自研方案
 
-没有现成 Flutter 库能做「在 AI 回答上多处划线 + 每处挂问题 + 攒批提交 + 答案锚定回原文」。Web 生态的成熟参照是 Hypothesis：其 client（BSD-2-Clause）用**三选择器冗余**保存锚点、按级联策略回定位，是被生产验证过的方案（出处：web.hypothes.is《Fuzzy Anchoring》、hypothesis/client 仓库）。DayDayUp 的场景比开放网页简单得多——**AI 回答一旦生成即不可变、且原文在本地存档**，所以锚定可以做到近乎 100% 命中，模糊匹配只是保险丝。
+没有现成 Flutter 库能做「在 AI 回答上多处划线 + 每处挂问题 + 攒批提交 + 答案锚定回原文」。Web 生态的成熟参照是 Hypothesis：其 client（BSD-2-Clause）用**三选择器冗余**保存锚点、按级联策略回定位，是被生产验证过的方案（出处：web.hypothes.is《Fuzzy Anchoring》、hypothesis/client 仓库）。DayGet 的场景比开放网页简单得多——**AI 回答一旦生成即不可变、且原文在本地存档**，所以锚定可以做到近乎 100% 命中，模糊匹配只是保险丝。
 
 ### 4.1 数据结构
 
@@ -86,7 +86,7 @@ Annotation {
 }
 ```
 
-三选择器思路直接借 W3C Web Annotation Data Model 的 `TextPositionSelector` + `TextQuoteSelector`（出处：W3C Recommendation, 2017-02-23）。prefix/suffix 取 32 字符是 Hypothesis 的既有实践。注意 Hypothesis 在 2026 年有一个已知问题记录：当原文被编辑、且 32 字符上下文恰好与别处雷同时，模糊匹配可能静默锚到错误位置（出处：hypothesis/client issue #7571）——DayDayUp 原文不可变，此风险基本不存在，但回定位策略仍应「宁可 orphan，不可错锚」。
+三选择器思路直接借 W3C Web Annotation Data Model 的 `TextPositionSelector` + `TextQuoteSelector`（出处：W3C Recommendation, 2017-02-23）。prefix/suffix 取 32 字符是 Hypothesis 的既有实践。注意 Hypothesis 在 2026 年有一个已知问题记录：当原文被编辑、且 32 字符上下文恰好与别处雷同时，模糊匹配可能静默锚到错误位置（出处：hypothesis/client issue #7571）——DayGet 原文不可变，此风险基本不存在，但回定位策略仍应「宁可 orphan，不可错锚」。
 
 ### 4.2 回定位级联（渲染时执行）
 
@@ -154,7 +154,7 @@ Annotation {
 
 | 候选 | 状态 | 许可证要点 |
 |---|---|---|
-| **MinerU**（opendatalab） | 约 80K+ stars（出处：file2markdown 对比文约 80.5K、aislop 核查约 82.7K，2026-10）；原生支持 PDF/DOCX/PPTX/XLSX/图片，公式→LaTeX、表格→HTML，中文与学术文档是其主场 | **基于 Apache-2.0 的自定义许可证**：超过 1 亿 MAU 或月收入 2000 万美元需另购商业授权，在线服务有署名要求（出处：PyPI 页与对比文）。DayDayUp 现阶段远未触线，但署名要求要在产品里落地（如设置页标注），且要在规模化前复核 |
+| **MinerU**（opendatalab） | 约 80K+ stars（出处：file2markdown 对比文约 80.5K、aislop 核查约 82.7K，2026-10）；原生支持 PDF/DOCX/PPTX/XLSX/图片，公式→LaTeX、表格→HTML，中文与学术文档是其主场 | **基于 Apache-2.0 的自定义许可证**：超过 1 亿 MAU 或月收入 2000 万美元需另购商业授权，在线服务有署名要求（出处：PyPI 页与对比文）。DayGet 现阶段远未触线，但署名要求要在产品里落地（如设置页标注），且要在规模化前复核 |
 | Docling（IBM 发起，现 LF AI & Data 基金会） | 约 67.7K stars，MIT；CPU 可跑、部署轻（出处同上） | 许可证最干净；中文 OCR 需另配引擎、复杂中文版式精度弱于 MinerU，做许可证敏感时的备选 |
 | LlamaParse 等云解析 | 付费云服务 | 数据出境 + 按页计费，不作默认路径，仅列备选 |
 

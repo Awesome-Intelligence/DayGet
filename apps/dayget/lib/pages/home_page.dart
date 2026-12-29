@@ -2,7 +2,7 @@ import 'package:kit/kit_ui.dart'
     show Header, KitStringsScope, KitTheme, themedIcon, themedInsets, themedSpace;
 import 'package:material_ui/material_ui.dart';
 
-/// 空壳首页：DayDayUp 标题 + 一句占位；右上角图标进设置页。
+/// 空壳首页：DayGet 标题 + 一句占位；右上角图标进设置页。
 class HomePage extends StatelessWidget {
   const HomePage({super.key});
 
@@ -14,7 +14,7 @@ class HomePage extends StatelessWidget {
       body: Column(
         children: [
           Header(
-            title: 'DayDayUp',
+            title: 'DayGet',
             action1: IconButton(
               onPressed: () => Navigator.of(context).pushNamed('/settings'),
               icon: Icon(themedIcon(context, Icons.settings_outlined)),
@@ -32,7 +32,7 @@ class HomePage extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      'DayDayUp',
+                      'DayGet',
                       textAlign: TextAlign.center,
                       style: tokens.textTheme.displaySmall,
                     ),
