@@ -11,6 +11,7 @@ import 'package:kit/kit_ui.dart'
         KitStringsScope,
         KitTheme,
         NoticeSeverity,
+        TextActionButton,
         showAppNotice,
         themedIcon,
         themedInsets,
@@ -115,6 +116,16 @@ class ChatPageState extends State<ChatPage> {
     _consentDialogOpen = false;
     if (!mounted) return;
     widget.consent.resolve(agreed);
+  }
+
+  /// 从对话页一键跳到设置页 AI 分组（外壳内切分区；独立渲染走命名路由）。
+  void _openAiSettings() {
+    final shell = DayGetShellScope.maybeOf(context);
+    if (shell != null) {
+      shell.onSelect(DayGetSection.settings);
+      return;
+    }
+    Navigator.of(context).pushNamed('/settings');
   }
 
   void _showUnavailable(AiAvailabilityReason reason) {
@@ -253,9 +264,7 @@ class ChatPageState extends State<ChatPage> {
         builder: (context, _) {
           final messages = widget.controller.messages;
           final availability = widget.availability.current;
-          final showBanner =
-              !availability.isAvailable &&
-              availability.reason != AiAvailabilityReason.consentRequired;
+          final showBanner = !availability.isAvailable;
           final busy = widget.controller.busy;
           return Column(
             children: [
@@ -281,13 +290,28 @@ class ChatPageState extends State<ChatPage> {
                     context,
                     const EdgeInsets.fromLTRB(16, 4, 16, 8),
                   ),
-                  child: AppNotice(
-                    message: strings.aiUnavailableMessage(availability.reason),
-                    severity:
-                        availability.reason ==
-                            AiAvailabilityReason.notConfigured
-                        ? NoticeSeverity.warning
-                        : NoticeSeverity.info,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      AppNotice(
+                        message: strings.aiUnavailableMessage(
+                          availability.reason,
+                        ),
+                        severity:
+                            availability.reason ==
+                                AiAvailabilityReason.notConfigured
+                            ? NoticeSeverity.warning
+                            : NoticeSeverity.info,
+                      ),
+                      Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: TextActionButton(
+                          key: const ValueKey('chat-open-ai-settings'),
+                          text: s.aiGoToSettings,
+                          onPressed: _openAiSettings,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               Expanded(

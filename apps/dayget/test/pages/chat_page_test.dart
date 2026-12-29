@@ -73,7 +73,8 @@ void main() {
     expect(find.text('使用 AI 前请确认'), findsOneWidget);
     await tester.tap(find.text('拒绝'));
     await tester.pumpAndSettle();
-    expect(find.text('需要同意后才能使用 AI 功能'), findsOneWidget);
+    // 对话页引导条 + 本次拒绝对话里落的系统消息，两处同一原因。
+    expect(find.text('需要同意后才能使用 AI 功能'), findsWidgets);
     expect(runtime.inputs, isEmpty);
 
     // 再发一次 → 同意 → 走流式回复。

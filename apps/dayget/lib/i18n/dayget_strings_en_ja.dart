@@ -195,6 +195,108 @@ class _EnDayGetStrings extends DayGetStrings {
       'Could not read file contents: not valid UTF-8 text';
   @override
   String get importEmpty => 'File is empty; not imported';
+
+  // 设置页 AI 分组
+  @override
+  String get aiSectionTitle => 'AI';
+  @override
+  String get aiStatusTitle => 'AI status';
+  @override
+  String get aiStatusAvailable => 'Ready';
+  @override
+  String get aiStatusNotConfigured => 'Not configured';
+  @override
+  String get aiStatusNotConsented => 'Consent needed';
+  @override
+  String get aiStatusUnavailable => 'Unavailable';
+  @override
+  String get aiStatusAvailableDetail =>
+      'AI is configured and consented; you can chat now';
+  @override
+  String get aiStatusNotConfiguredDetail =>
+      'Add an API key and choose a model';
+  @override
+  String get aiStatusNotConsentedDetail =>
+      'Configured, but consent has not been given yet';
+  @override
+  String get aiStatusUnavailableDetail =>
+      'AI is currently unavailable; see the chat page for details';
+  @override
+  String get aiProviderTitle => 'Provider';
+  @override
+  String get aiModelTitle => 'Model';
+  @override
+  String get aiModelUnselected => 'Not selected';
+  @override
+  String get aiModelCustom => 'Custom…';
+  @override
+  String get aiModelHint => 'Enter a model ID, e.g. gpt-5';
+  @override
+  String get aiModelInputTitle => 'Enter model ID';
+  @override
+  String get aiApiKeyTitle => 'API key';
+  @override
+  String get aiApiKeyNotSet => 'Not set';
+  @override
+  String get aiApiKeyInputTitle => 'Enter API key';
+  @override
+  String get aiApiKeyHint => 'Paste your API key';
+  @override
+  String get aiKeyEmptyNotSaved => 'No API key entered; not saved';
+  @override
+  String get aiKeySaved => 'API key saved';
+  @override
+  String get aiKeySaveFailed =>
+      'Could not save the API key. Please try again.';
+  @override
+  String get aiClearKey => 'Clear API key';
+  @override
+  String get aiClearKeyTitle => 'Clear API key?';
+  @override
+  String get aiClearKeyMessage =>
+      'After clearing, AI returns to Not configured. You will need to enter an API key again to chat.';
+  @override
+  String get aiKeyCleared => 'API key cleared';
+  @override
+  String get aiConnectionTestTitle => 'Connection test';
+  @override
+  String get aiTesting => 'Testing…';
+  @override
+  String get aiTestSuccess => 'Connected';
+  @override
+  String get aiTestAuthFailed => 'Authentication failed';
+  @override
+  String get aiTestNetwork => 'Network error';
+  @override
+  String get aiTestTimeout => 'Timed out';
+  @override
+  String get aiTestServerError => 'Server error';
+  @override
+  String aiTestServerErrorCode(int code) => 'Server error ($code)';
+  @override
+  String get aiTestInvalidConfig => 'Incomplete configuration';
+  @override
+  String get aiConnectionSuccessMessage =>
+      'Connection test succeeded; the AI service is reachable';
+  @override
+  String aiConnectionFailedMessage(String reason) =>
+      'Connection test failed: $reason';
+  @override
+  String get aiNeedKeyFirst => 'Save an API key before testing the connection';
+  @override
+  String get aiNeedModelFirst => 'Choose a model before testing the connection';
+  @override
+  String get aiConsentRowTitle => 'AI data consent';
+  @override
+  String get aiConsentGiven => 'Agreed';
+  @override
+  String get aiConsentNotGiven => 'Not agreed';
+  @override
+  String get aiConsentDialogTitle => 'AI data use notice';
+  @override
+  String get aiConsentRevoke => 'Withdraw consent';
+  @override
+  String get aiGoToSettings => 'Open Settings';
 }
 
 class _JaDayGetStrings extends DayGetStrings {
@@ -376,4 +478,109 @@ class _JaDayGetStrings extends DayGetStrings {
   String get importNotUtf8 => 'ファイル内容を読み取れません：有効な UTF-8 テキストではありません';
   @override
   String get importEmpty => 'ファイル内容が空です。インポートしませんでした';
+
+  // 设置页 AI 分组
+  @override
+  String get aiSectionTitle => 'AI';
+  @override
+  String get aiStatusTitle => 'AI の状態';
+  @override
+  String get aiStatusAvailable => '設定済み・利用可能';
+  @override
+  String get aiStatusNotConfigured => '未設定';
+  @override
+  String get aiStatusNotConsented => '未同意';
+  @override
+  String get aiStatusUnavailable => '利用不可';
+  @override
+  String get aiStatusAvailableDetail =>
+      'AI は設定済みで同意済みです。会話で利用できます';
+  @override
+  String get aiStatusNotConfiguredDetail =>
+      'API キーを入力し、モデルを選択してください';
+  @override
+  String get aiStatusNotConsentedDetail =>
+      '設定済みですが、まだ同意されていません';
+  @override
+  String get aiStatusUnavailableDetail =>
+      'AI は現在利用できません。会話ページで詳細を確認してください';
+  @override
+  String get aiProviderTitle => 'プロバイダー';
+  @override
+  String get aiModelTitle => 'モデル';
+  @override
+  String get aiModelUnselected => '未選択';
+  @override
+  String get aiModelCustom => 'カスタム…';
+  @override
+  String get aiModelHint => 'モデル ID を入力（例：gpt-5）';
+  @override
+  String get aiModelInputTitle => 'モデル ID を入力';
+  @override
+  String get aiApiKeyTitle => 'API キー';
+  @override
+  String get aiApiKeyNotSet => '未設定';
+  @override
+  String get aiApiKeyInputTitle => 'API キーを入力';
+  @override
+  String get aiApiKeyHint => 'API キーを貼り付け';
+  @override
+  String get aiKeyEmptyNotSaved =>
+      'API キーが入力されていないため保存しませんでした';
+  @override
+  String get aiKeySaved => 'API キーを保存しました';
+  @override
+  String get aiKeySaveFailed =>
+      'API キーの保存に失敗しました。もう一度お試しください';
+  @override
+  String get aiClearKey => 'API キーを削除';
+  @override
+  String get aiClearKeyTitle => 'API キーを削除しますか？';
+  @override
+  String get aiClearKeyMessage =>
+      '削除すると AI は未設定に戻り、会話するには API キーを再入力する必要があります。';
+  @override
+  String get aiKeyCleared => 'API キーを削除しました';
+  @override
+  String get aiConnectionTestTitle => '接続テスト';
+  @override
+  String get aiTesting => 'テスト中…';
+  @override
+  String get aiTestSuccess => '接続成功';
+  @override
+  String get aiTestAuthFailed => '認証失敗';
+  @override
+  String get aiTestNetwork => 'ネットワークエラー';
+  @override
+  String get aiTestTimeout => 'タイムアウト';
+  @override
+  String get aiTestServerError => 'サーバーエラー';
+  @override
+  String aiTestServerErrorCode(int code) => 'サーバーエラー（$code）';
+  @override
+  String get aiTestInvalidConfig => '設定が不完全です';
+  @override
+  String get aiConnectionSuccessMessage =>
+      '接続テストに成功しました。AI サービスに接続できます';
+  @override
+  String aiConnectionFailedMessage(String reason) =>
+      '接続テストに失敗しました：$reason';
+  @override
+  String get aiNeedKeyFirst =>
+      '接続をテストする前に API キーを保存してください';
+  @override
+  String get aiNeedModelFirst =>
+      '接続をテストする前にモデルを選択してください';
+  @override
+  String get aiConsentRowTitle => 'AI データ利用の同意';
+  @override
+  String get aiConsentGiven => '同意済み';
+  @override
+  String get aiConsentNotGiven => '未同意';
+  @override
+  String get aiConsentDialogTitle => 'AI データ利用について';
+  @override
+  String get aiConsentRevoke => '同意を撤回';
+  @override
+  String get aiGoToSettings => '設定を開く';
 }

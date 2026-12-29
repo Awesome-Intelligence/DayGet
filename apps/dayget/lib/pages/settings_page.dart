@@ -3,32 +3,102 @@ import 'package:kit/kit_ui.dart'
     show
         AppSettingsRow,
         BrandFooter,
+        ConfirmDialog,
         Header,
+        InputDialog,
         KitStringsScope,
         KitStringsExtra,
+        KitTheme,
+        NoticeSeverity,
         SelectDialog,
         SettingsCard,
         SettingsSectionHeader,
+        showAppNotice,
         themedInsets;
+import 'package:kit_agent/kit_agent.dart'
+    show AiAvailability, AiAvailabilityController, AiAvailabilityReason, AiConsentController, ModelProvider;
 import 'package:material_ui/material_ui.dart';
 
+import '../ai/ai_config.dart';
+import '../ai/ai_config_controller.dart';
+import '../ai/ai_connection_tester.dart';
 import '../app.dart' show appVersion;
+import '../i18n/dayget_strings.dart';
 import '../widgets/shell_controls.dart';
 
-/// 空壳设置页：深浅模式 / 界面语言（底座 AppSettings）+ 品牌页脚 BrandFooter。
+/// 设置页：AI 分组（状态 / 服务商 / 模型 / API Key / 连接测试 / 同意入口）+
+/// 深浅模式 / 界面语言（底座 AppSettings）+ 品牌页脚 BrandFooter。
 ///
 /// 复用 kit 的设置组件与文案；不挂「主题风格」选择器 —— DayGet 只用底座
 /// iOS 26 主题（`dayGetThemeOptions` 只开放 `ThemeStyle.ios26`），黑白灰品牌感
 /// 通过 `ThemeOptions.accentColor` 表达，不自定义主题 tokens。
-class SettingsPage extends StatelessWidget {
+class SettingsPage extends StatefulWidget {
   const SettingsPage({
     super.key,
     required this.settings,
     required this.onSettingsChanged,
+    this.aiConfig,
+    this.consent,
+    this.availability,
   });
 
   final ValueNotifier<AppSettings> settings;
   final ValueChanged<AppSettings> onSettingsChanged;
+
+  /// AI 配置控制器（可空：仅外壳测试时可省略，省略时不渲染 AI 分组）。
+  final AiConfigController? aiConfig;
+
+  /// 底座 AI 同意门控制器。
+  final AiConsentController? consent;
+
+  /// 底座 AI 可用性控制器。
+  final AiAvailabilityController? availability;
+
+  @override
+  State<SettingsPage> createState() => _SettingsPageState();
+}
+
+class _SettingsPageState extends State<SettingsPage> {
+  AiConnectionResult? _testResult;
+
+  @override
+  void initState() {
+    super.initState();
+    _attachListeners();
+  }
+
+  @override
+  void didUpdateWidget(SettingsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.aiConfig != widget.aiConfig ||
+        oldWidget.consent != widget.consent ||
+        oldWidget.availability != widget.availability) {
+      _detachListeners(oldWidget);
+      _attachListeners();
+    }
+  }
+
+  @override
+  void dispose() {
+    _detachListeners(widget);
+    super.dispose();
+  }
+
+  void _attachListeners() {
+    widget.aiConfig?.addListener(_onAiStateChanged);
+    widget.consent?.addListener(_onAiStateChanged);
+    widget.availability?.addListener(_onAiStateChanged);
+  }
+
+  void _detachListeners(SettingsPage target) {
+    target.aiConfig?.removeListener(_onAiStateChanged);
+    target.consent?.removeListener(_onAiStateChanged);
+    target.availability?.removeListener(_onAiStateChanged);
+  }
+
+  void _onAiStateChanged() {
+    if (mounted) setState(() {});
+  }
 
   Future<void> _pickAppearance(
     BuildContext context,
@@ -45,7 +115,7 @@ class SettingsPage extends StatelessWidget {
       selectedIndex: AppearanceMode.values.indexOf(current.appearanceMode),
     );
     if (picked == null) return;
-    onSettingsChanged(
+    widget.onSettingsChanged(
       current.copyWith(appearanceMode: AppearanceMode.values[picked]),
     );
   }
@@ -61,7 +131,227 @@ class SettingsPage extends StatelessWidget {
       selectedIndex: AppLanguage.values.indexOf(current.language),
     );
     if (picked == null) return;
-    onSettingsChanged(current.copyWith(language: AppLanguage.values[picked]));
+    widget.onSettingsChanged(
+      current.copyWith(language: AppLanguage.values[picked]),
+    );
+  }
+
+  Future<void> _pickProvider(BuildContext context) async {
+    final ai = widget.aiConfig;
+    if (ai == null) return;
+    final s = DayGetStrings.of(context);
+    final options = [
+      for (final provider in supportedAiProviders) aiProviderLabels[provider]!,
+    ];
+    final selected = supportedAiProviders.indexOf(ai.config.provider);
+    final picked = await SelectDialog.show(
+      context,
+      title: s.aiProviderTitle,
+      options: options,
+      selectedIndex: selected < 0 ? 0 : selected,
+    );
+    if (picked == null || picked < 0 || picked >= supportedAiProviders.length) {
+      return;
+    }
+    await ai.setProvider(supportedAiProviders[picked]);
+  }
+
+  Future<void> _pickModel(BuildContext context) async {
+    final ai = widget.aiConfig;
+    if (ai == null) return;
+    final s = DayGetStrings.of(context);
+    if (ai.config.provider == ModelProvider.anthropic) {
+      final options = [...anthropicModelOptions, s.aiModelCustom];
+      var selected = anthropicModelOptions.indexOf(ai.config.model);
+      if (selected < 0) selected = anthropicModelOptions.length;
+      final picked = await SelectDialog.show(
+        context,
+        title: s.aiModelTitle,
+        options: options,
+        selectedIndex: selected,
+      );
+      if (!context.mounted || picked == null) return;
+      if (picked >= anthropicModelOptions.length) {
+        await _inputModel(context, initial: ai.config.model);
+      } else {
+        await ai.setModel(anthropicModelOptions[picked]);
+      }
+      return;
+    }
+    await _inputModel(context, initial: ai.config.model);
+  }
+
+  Future<void> _inputModel(BuildContext context, {required String initial}) async {
+    final ai = widget.aiConfig;
+    if (ai == null) return;
+    final s = DayGetStrings.of(context);
+    final strings = KitStringsScope.of(context);
+    final text = await InputDialog.show(
+      context,
+      title: s.aiModelInputTitle,
+      hint: s.aiModelHint,
+      initialValue: initial,
+      confirmText: strings.save,
+      dismissText: strings.cancel,
+    );
+    if (text == null || !context.mounted) return;
+    await ai.setModel(text);
+  }
+
+  Future<void> _editKey(BuildContext context) async {
+    final ai = widget.aiConfig;
+    if (ai == null) return;
+    final s = DayGetStrings.of(context);
+    final strings = KitStringsScope.of(context);
+    final text = await InputDialog.show(
+      context,
+      title: s.aiApiKeyInputTitle,
+      hint: s.aiApiKeyHint,
+      isPassword: true,
+      confirmText: strings.save,
+      dismissText: strings.cancel,
+    );
+    if (!context.mounted || text == null) return;
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) {
+      showAppNotice(
+        context,
+        message: s.aiKeyEmptyNotSaved,
+        severity: NoticeSeverity.warning,
+      );
+      return;
+    }
+    final ok = await ai.saveKey(trimmed);
+    if (!context.mounted) return;
+    showAppNotice(
+      context,
+      message: ok ? s.aiKeySaved : s.aiKeySaveFailed,
+      severity: ok ? NoticeSeverity.success : NoticeSeverity.error,
+    );
+  }
+
+  Future<void> _confirmClearKey(BuildContext context) async {
+    final ai = widget.aiConfig;
+    if (ai == null) return;
+    final s = DayGetStrings.of(context);
+    final strings = KitStringsScope.of(context);
+    final ok = await ConfirmDialog.show(
+      context,
+      title: s.aiClearKeyTitle,
+      message: s.aiClearKeyMessage,
+      confirmText: s.aiClearKey,
+      dismissText: strings.cancel,
+      destructive: true,
+    );
+    if (!context.mounted || !ok) return;
+    await ai.clearKey();
+    if (!context.mounted) return;
+    setState(() => _testResult = null);
+    showAppNotice(
+      context,
+      message: s.aiKeyCleared,
+      severity: NoticeSeverity.info,
+    );
+  }
+
+  Future<void> _toggleConsent(BuildContext context) async {
+    final consent = widget.consent;
+    if (consent == null) return;
+    final s = DayGetStrings.of(context);
+    final strings = KitStringsScope.of(context);
+    final consented = consent.hasConsented;
+    final ok = await ConfirmDialog.show(
+      context,
+      title: s.aiConsentDialogTitle,
+      message: s.consentMessage,
+      confirmText: consented ? s.aiConsentRevoke : s.consentAgree,
+      dismissText: strings.cancel,
+      destructive: consented,
+    );
+    if (!context.mounted || !ok) return;
+    if (consented) {
+      consent.revoke();
+    } else {
+      consent.resolve(true);
+    }
+  }
+
+  String _outcomeLabel(DayGetStrings s, AiConnectionResult result) =>
+      switch (result.outcome) {
+        AiConnectionOutcome.success => s.aiTestSuccess,
+        AiConnectionOutcome.authFailed => s.aiTestAuthFailed,
+        AiConnectionOutcome.network => s.aiTestNetwork,
+        AiConnectionOutcome.timeout => s.aiTestTimeout,
+        AiConnectionOutcome.serverError => result.statusCode == null
+            ? s.aiTestServerError
+            : s.aiTestServerErrorCode(result.statusCode!),
+        AiConnectionOutcome.invalidConfig => s.aiTestInvalidConfig,
+      };
+
+  Future<void> _runConnectionTest(BuildContext context) async {
+    final ai = widget.aiConfig;
+    if (ai == null || ai.testing) return;
+    final s = DayGetStrings.of(context);
+    if (!ai.hasKey) {
+      showAppNotice(
+        context,
+        message: s.aiNeedKeyFirst,
+        severity: NoticeSeverity.warning,
+      );
+      return;
+    }
+    if (ai.config.model.trim().isEmpty) {
+      showAppNotice(
+        context,
+        message: s.aiNeedModelFirst,
+        severity: NoticeSeverity.warning,
+      );
+      return;
+    }
+    setState(() => _testResult = null);
+    final result = await ai.testConnection();
+    if (!context.mounted) return;
+    setState(() => _testResult = result);
+    showAppNotice(
+      context,
+      message: result.ok
+          ? s.aiConnectionSuccessMessage
+          : s.aiConnectionFailedMessage(_outcomeLabel(s, result)),
+      severity: result.ok ? NoticeSeverity.success : NoticeSeverity.error,
+    );
+  }
+
+  String _statusLabel(DayGetStrings s, AiAvailability availability) =>
+      switch (availability.reason) {
+        AiAvailabilityReason.available => s.aiStatusAvailable,
+        AiAvailabilityReason.notConfigured => s.aiStatusNotConfigured,
+        AiAvailabilityReason.consentRequired => s.aiStatusNotConsented,
+        _ => s.aiStatusUnavailable,
+      };
+
+  String _statusDetail(
+    BuildContext context,
+    DayGetStrings s,
+    AiAvailability availability,
+  ) {
+    final strings = KitStringsScope.of(context);
+    return switch (availability.reason) {
+      AiAvailabilityReason.available => s.aiStatusAvailableDetail,
+      AiAvailabilityReason.notConfigured => s.aiStatusNotConfiguredDetail,
+      AiAvailabilityReason.consentRequired => s.aiStatusNotConsentedDetail,
+      _ => strings.aiUnavailableMessage(availability.reason),
+    };
+  }
+
+  void _showStatusDetail(BuildContext context, AiAvailability availability) {
+    final s = DayGetStrings.of(context);
+    showAppNotice(
+      context,
+      message: _statusDetail(context, s, availability),
+      severity: availability.isAvailable
+          ? NoticeSeverity.success
+          : NoticeSeverity.info,
+    );
   }
 
   @override
@@ -72,9 +362,14 @@ class SettingsPage extends StatelessWidget {
       onPopFallback: () => Navigator.of(context).maybePop(),
     );
     return ValueListenableBuilder<AppSettings>(
-      valueListenable: settings,
+      valueListenable: widget.settings,
       builder: (context, current, _) {
         final strings = KitStringsScope.of(context);
+        final tokens = KitTheme.of(context);
+        final s = DayGetStrings.of(context);
+        final ai = widget.aiConfig;
+        final consent = widget.consent;
+        final availability = widget.availability;
         return Scaffold(
           body: Column(
             children: [
@@ -84,48 +379,128 @@ class SettingsPage extends StatelessWidget {
                 leading2: sidebar == null ? null : back,
               ),
               Expanded(
-                child: ListView(
-                  padding: themedInsets(
-                    context,
-                    const EdgeInsets.only(bottom: 24),
-                  ),
-                  children: [
-                    SettingsSectionHeader(title: strings.appearance),
-                    SettingsCard(
-                      children: [
-                        AppSettingsRow(
-                          icon: Icons.dark_mode_outlined,
-                          title: strings.appearanceMode,
-                          subtitle: strings.appearanceModeName(
-                            current.appearanceMode,
-                          ),
-                          onClick: () => _pickAppearance(context, current),
-                        ),
-                      ],
-                    ),
-                    SettingsSectionHeader(title: strings.language),
-                    SettingsCard(
-                      children: [
-                        AppSettingsRow(
-                          icon: Icons.language_outlined,
-                          title: strings.languageSetting,
-                          subtitle: strings.languageName(current.language),
-                          onClick: () => _pickLanguage(context, current),
-                        ),
-                      ],
-                    ),
-                    SettingsSectionHeader(title: strings.about),
-                    BrandFooter(
-                      appName: 'DayGet',
-                      appLogo: Image.asset(
-                        'assets/logo/dayget-app-logo.png',
-                        width: 56,
-                        height: 56,
-                        semanticLabel: 'DayGet',
+                child: Builder(
+                  builder: (context) {
+                    final avail = availability?.current;
+                    return ListView(
+                      padding: themedInsets(
+                        context,
+                        const EdgeInsets.only(bottom: 24),
                       ),
-                      version: appVersion,
-                    ),
-                  ],
+                      children: [
+                        if (ai != null && consent != null && avail != null) ...[
+                          SettingsSectionHeader(title: s.aiSectionTitle),
+                          SettingsCard(
+                            children: [
+                              AppSettingsRow(
+                                key: const ValueKey('ai-status-row'),
+                                icon: Icons.auto_awesome_outlined,
+                                title: s.aiStatusTitle,
+                                value: _statusLabel(s, avail),
+                                showChevron: false,
+                                onClick: () =>
+                                    _showStatusDetail(context, avail),
+                              ),
+                              AppSettingsRow(
+                                key: const ValueKey('ai-provider-row'),
+                                icon: Icons.cloud_outlined,
+                                title: s.aiProviderTitle,
+                                value:
+                                    aiProviderLabels[ai.config.provider] ??
+                                    ai.config.provider.id,
+                                onClick: () => _pickProvider(context),
+                              ),
+                              AppSettingsRow(
+                                key: const ValueKey('ai-model-row'),
+                                icon: Icons.tune_outlined,
+                                title: s.aiModelTitle,
+                                value: ai.config.model.trim().isEmpty
+                                    ? s.aiModelUnselected
+                                    : ai.config.model,
+                                onClick: () => _pickModel(context),
+                              ),
+                              AppSettingsRow(
+                                key: const ValueKey('ai-api-key-row'),
+                                icon: Icons.vpn_key_outlined,
+                                title: s.aiApiKeyTitle,
+                                value: ai.hasKey
+                                    ? ai.maskedKey
+                                    : s.aiApiKeyNotSet,
+                                onClick: () => _editKey(context),
+                              ),
+                              if (ai.hasKey)
+                                AppSettingsRow(
+                                  key: const ValueKey('ai-clear-key-row'),
+                                  icon: Icons.delete_outline,
+                                  title: s.aiClearKey,
+                                  titleColor: tokens.colorScheme.error,
+                                  showChevron: false,
+                                  onClick: () => _confirmClearKey(context),
+                                ),
+                              AppSettingsRow(
+                                key: const ValueKey('ai-connection-test-row'),
+                                icon: Icons.wifi_tethering_outlined,
+                                title: s.aiConnectionTestTitle,
+                                value: ai.testing
+                                    ? s.aiTesting
+                                    : (_testResult == null
+                                          ? null
+                                          : _outcomeLabel(s, _testResult!)),
+                                showChevron: false,
+                                onClick: () => _runConnectionTest(context),
+                              ),
+                              AppSettingsRow(
+                                key: const ValueKey('ai-consent-row'),
+                                icon: Icons.privacy_tip_outlined,
+                                title: s.aiConsentRowTitle,
+                                value: consent.hasConsented
+                                    ? s.aiConsentGiven
+                                    : s.aiConsentNotGiven,
+                                onClick: () => _toggleConsent(context),
+                              ),
+                            ],
+                          ),
+                        ],
+                        SettingsSectionHeader(title: strings.appearance),
+                        SettingsCard(
+                          children: [
+                            AppSettingsRow(
+                              icon: Icons.dark_mode_outlined,
+                              title: strings.appearanceMode,
+                              subtitle: strings.appearanceModeName(
+                                current.appearanceMode,
+                              ),
+                              onClick: () => _pickAppearance(context, current),
+                            ),
+                          ],
+                        ),
+                        SettingsSectionHeader(title: strings.language),
+                        SettingsCard(
+                          children: [
+                            AppSettingsRow(
+                              icon: Icons.language_outlined,
+                              title: strings.languageSetting,
+                              subtitle: strings.languageName(
+                                current.language,
+                              ),
+                              onClick: () => _pickLanguage(context, current),
+                            ),
+                          ],
+                        ),
+                        SettingsSectionHeader(title: strings.about),
+                        BrandFooter(
+                          appName: 'DayGet',
+                          appLogo: Image.asset(
+                            'assets/logo/dayget-app-logo.png',
+                            width: 56,
+                            height: 56,
+                            semanticLabel: 'DayGet',
+                          ),
+                          version: appVersion,
+                        ),
+                      ],
+                    );
+                  },
                 ),
               ),
             ],

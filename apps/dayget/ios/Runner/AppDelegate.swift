@@ -1,4 +1,5 @@
 import Flutter
+import Security
 import UIKit
 import UniformTypeIdentifiers
 
@@ -31,6 +32,88 @@ import UniformTypeIdentifiers
       }
     }
     documentChannel = channel
+    // AI API Key 安全存储：iOS Keychain（ThisDeviceOnly，不进 iCloud 备份迁移）。
+    let secureChannel = FlutterMethodChannel(name: "dayget/secure_store", binaryMessenger: messenger)
+    secureChannel.setMethodCallHandler { [weak self] call, result in
+      guard let self = self else {
+        result(FlutterError(code: "unavailable", message: nil, details: nil))
+        return
+      }
+      switch call.method {
+      case "readKey":
+        result(self.keychainRead())
+      case "writeKey":
+        let args = call.arguments as? [String: Any]
+        let value = args?["value"] as? String ?? ""
+        if value.isEmpty {
+          result(FlutterError(code: "empty_key", message: nil, details: nil))
+        } else {
+          self.keychainWrite(value, result: result)
+        }
+      case "clearKey":
+        self.keychainClear(result: result)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
+  }
+
+  private let keychainService = Bundle.main.bundleIdentifier ?? "com.awesomeintelligence.dayget"
+  private let keychainAccount = "ai_api_key"
+
+  private func keychainBaseQuery() -> [String: Any] {
+    [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: keychainService,
+      kSecAttrAccount as String: keychainAccount,
+    ]
+  }
+
+  private func keychainRead() -> String? {
+    var query = keychainBaseQuery()
+    query[kSecReturnData as String] = true
+    query[kSecMatchLimit as String] = kSecMatchLimitOne
+    var item: CFTypeRef?
+    let status = SecItemCopyMatching(query as CFDictionary, &item)
+    if status == errSecItemNotFound { return nil }
+    guard status == errSecSuccess, let data = item as? Data else { return nil }
+    return String(data: data, encoding: .utf8)
+  }
+
+  private func keychainWrite(_ value: String, result: @escaping FlutterResult) {
+    guard let data = value.data(using: .utf8) else {
+      result(FlutterError(code: "encode_failed", message: nil, details: nil))
+      return
+    }
+    let query = keychainBaseQuery()
+    let updateAttrs: [String: Any] = [kSecValueData as String: data]
+    let updateStatus = SecItemUpdate(query as CFDictionary, updateAttrs as CFDictionary)
+    if updateStatus == errSecSuccess {
+      result(nil)
+      return
+    }
+    if updateStatus == errSecItemNotFound {
+      var addQuery = query
+      addQuery[kSecValueData as String] = data
+      addQuery[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+      let addStatus = SecItemAdd(addQuery as CFDictionary, nil)
+      if addStatus == errSecSuccess {
+        result(nil)
+      } else {
+        result(FlutterError(code: "keychain_write_failed", message: "OSStatus \(addStatus)", details: nil))
+      }
+      return
+    }
+    result(FlutterError(code: "keychain_write_failed", message: "OSStatus \(updateStatus)", details: nil))
+  }
+
+  private func keychainClear(result: @escaping FlutterResult) {
+    let status = SecItemDelete(keychainBaseQuery() as CFDictionary)
+    if status == errSecSuccess || status == errSecItemNotFound {
+      result(nil)
+    } else {
+      result(FlutterError(code: "keychain_clear_failed", message: "OSStatus \(status)", details: nil))
+    }
   }
 
   private func topViewController() -> UIViewController? {

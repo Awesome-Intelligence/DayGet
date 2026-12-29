@@ -1,11 +1,20 @@
 package com.awesomeintelligence.dayget
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.provider.OpenableColumns
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 
 class MainActivity : FlutterActivity() {
     private var pendingPickResult: MethodChannel.Result? = null
@@ -27,6 +36,85 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+        // AI API Key 安全存储：AndroidKeyStore 不可导出 AES 密钥 + AES/GCM 加密，
+        // 密文 + IV 存 app 私有 SharedPreferences（不落明文）。
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dayget/secure_store")
+            .setMethodCallHandler { call, result ->
+                try {
+                    when (call.method) {
+                        "readKey" -> result.success(readSecure(KEY_ALIAS))
+                        "writeKey" -> {
+                            val args = call.arguments as? Map<*, *>
+                            val value = args?.get("value") as? String ?: ""
+                            if (value.isEmpty) {
+                                result.error("empty_key", null, null)
+                            } else {
+                                writeSecure(KEY_ALIAS, value)
+                                result.success(null)
+                            }
+                        }
+                        "clearKey" -> {
+                            clearSecure(KEY_ALIAS)
+                            result.success(null)
+                        }
+                        else -> result.notImplemented()
+                    }
+                } catch (e: Exception) {
+                    result.error("secure_store_failed", e.message, null)
+                }
+            }
+    }
+
+    private fun secureKey(): SecretKey {
+        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val existing = keyStore.getEntry(KEYSTORE_ALIAS, null) as? KeyStore.SecretKeyEntry
+        if (existing != null) return existing.secretKey
+        val generator = KeyGenerator.getInstance(
+            KeyProperties.KEY_ALGORITHM_AES,
+            "AndroidKeyStore",
+        )
+        generator.init(
+            KeyGenParameterSpec.Builder(
+                KEYSTORE_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
+            )
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setRandomizedEncryptionRequired(true)
+                .build(),
+        )
+        return generator.generateKey()
+    }
+
+    private fun writeSecure(name: String, value: String) {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, secureKey())
+        val iv = cipher.iv
+        val ciphertext = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
+        val payload = Base64.encodeToString(iv + ciphertext, Base64.NO_WRAP)
+        getSharedPreferences(SECURE_PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString(name, payload)
+            .apply()
+    }
+
+    private fun readSecure(name: String): String? {
+        val payload = getSharedPreferences(SECURE_PREFS, Context.MODE_PRIVATE)
+            .getString(name, null) ?: return null
+        val raw = Base64.decode(payload, Base64.NO_WRAP)
+        if (raw.size <= GCM_IV_BYTES) return null
+        val iv = raw.copyOfRange(0, GCM_IV_BYTES)
+        val ciphertext = raw.copyOfRange(GCM_IV_BYTES, raw.size)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, secureKey(), GCMParameterSpec(128, iv))
+        return String(cipher.doFinal(ciphertext), Charsets.UTF_8)
+    }
+
+    private fun clearSecure(name: String) {
+        getSharedPreferences(SECURE_PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .remove(name)
+            .apply()
     }
 
     @Deprecated("Deprecated in Java")
@@ -70,5 +158,9 @@ class MainActivity : FlutterActivity() {
 
     companion object {
         private const val REQUEST_PICK_DOCUMENT = 2001
+        private const val SECURE_PREFS = "dayget_secure_store"
+        private const val KEYSTORE_ALIAS = "dayget_ai_key_wrap"
+        private const val KEY_ALIAS = "ai_api_key"
+        private const val GCM_IV_BYTES = 12
     }
 }

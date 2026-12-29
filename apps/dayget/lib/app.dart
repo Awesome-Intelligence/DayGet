@@ -1,6 +1,7 @@
 import 'dart:async';
 
-import 'package:kit/kit.dart' show AppLanguage, AppSettings, ThemeStyle;
+import 'package:kit/kit.dart'
+    show AppLanguage, AppSettings, MemoryStorageBackend, StorageBackend, ThemeStyle;
 import 'package:kit/kit_ui.dart'
     show
         KitAdaptiveShell,
@@ -20,7 +21,12 @@ import 'package:kit_agent/kit_agent.dart'
         createAgentRuntime;
 import 'package:material_ui/material_ui.dart';
 
+import 'ai/ai_config.dart';
+import 'ai/ai_config_controller.dart';
+import 'ai/ai_connection_tester.dart';
+import 'ai/ai_key_store.dart';
 import 'chat/conversation_controller.dart';
+import 'chat/dayget_skill.dart';
 import 'chat/dayget_storage.dart';
 import 'chat/document_picker.dart';
 import 'i18n/dayget_strings.dart';
@@ -41,8 +47,9 @@ const String appInitialRoute = String.fromEnvironment(
   defaultValue: 'home',
 );
 
-/// 云端模型 key 由构建期 `--dart-define=ANTHROPIC_API_KEY=...` 注入，
-/// 不写进仓库、不落盘、不打印。没有 key 时 AI 入口仍展示但按「未配置」降级。
+/// 云端模型 key 可由构建期 `--dart-define=ANTHROPIC_API_KEY=...` 注入（仅在设置页
+/// 未保存 key 时兜底）；用户填写的 key 存平台安全存储。不写进仓库、不打印；
+/// 没有 key 时 AI 入口仍展示但按「未配置」降级。
 const String _apiKeyFromEnvironment = String.fromEnvironment(
   'ANTHROPIC_API_KEY',
   defaultValue: '',
@@ -76,6 +83,9 @@ class DayGetApp extends StatefulWidget {
     this.storage,
     this.agentRuntime,
     this.documentPicker,
+    this.aiKeyStore,
+    this.connectionTester,
+    this.runtimeBuilder,
   });
 
   /// `'home'` / `'settings'` / `'chat'`（见 [appInitialRoute]）。
@@ -100,6 +110,15 @@ class DayGetApp extends StatefulWidget {
   /// 文件选择器；null 用平台通道实现（测试/截图可注入假实现）。
   final DocumentPicker? documentPicker;
 
+  /// API Key 安全存储；null 用平台原生通道（iOS Keychain / Android Keystore）。
+  final AiKeyStore? aiKeyStore;
+
+  /// 连接测试器；null 用真实 HTTP 最小请求实现（测试注入 fake）。
+  final AiConnectionTester? connectionTester;
+
+  /// 按 AI 配置造运行时的测试注入点；null 用底座 `createAgentRuntime`。
+  final AgentRuntime Function(AiConfig config, String apiKey)? runtimeBuilder;
+
   @override
   State<DayGetApp> createState() => _DayGetAppState();
 }
@@ -109,30 +128,88 @@ class _DayGetAppState extends State<DayGetApp> {
     widget.initialSettings,
   );
   late final DayGetStorage _storage = widget.storage ?? DayGetStorage.memory();
+  late final StorageBackend _aiConfigStore =
+      _storage.aiConfig ?? MemoryStorageBackend();
+  late final AiKeyStore _aiKeyStore =
+      widget.aiKeyStore ?? const MethodChannelAiKeyStore();
+  late final AiConnectionTester _connectionTester =
+      widget.connectionTester ?? const HttpAiConnectionTester();
+  late final AiConfigController _aiConfig = AiConfigController(
+    configBackend: _aiConfigStore,
+    keyStorage: _aiKeyStore,
+    connectionTester: _connectionTester,
+  );
   late final AiConsentController _consent = AiConsentController(
     read: _storage.aiConsent.read,
     write: _storage.aiConsent.write,
   );
-  late final AgentRuntime _runtime =
-      widget.agentRuntime ??
-      createAgentRuntime(AgentMode.local, apiKey: _apiKeyFromEnvironment);
-  late final AiAvailabilityController _availability = AiAvailabilityController(
-    consent: _consent,
-    configured:
-        widget.agentRuntime != null || _apiKeyFromEnvironment.isNotEmpty,
-  );
-  late final ConversationController _chat = ConversationController(
-    runtime: _runtime,
-    store: _storage.chatMessages,
-  );
+  late AgentRuntime _runtime;
+  late AiAvailabilityController _availability;
+  late final ConversationController _chat;
+  String? _appliedSignature;
+
+  /// 生效 key：设置页保存的优先，构建期 dart-define 兜底。
+  String get _effectiveKey => _aiConfig.hasKey
+      ? _aiConfig.apiKeyForRuntime
+      : _apiKeyFromEnvironment;
+
+  /// 是否已配置：注入了替身运行时，或「有 key 且模型非空」。
+  bool get _isConfigured =>
+      widget.agentRuntime != null ||
+      (_effectiveKey.isNotEmpty && _aiConfig.config.model.trim().isNotEmpty);
+
+  AgentRuntime _buildRuntime(AiConfig config, String apiKey) {
+    final builder = widget.runtimeBuilder;
+    if (builder != null) return builder(config, apiKey);
+    return createAgentRuntime(
+      AgentMode.local,
+      apiKey: apiKey,
+      provider: config.provider,
+    );
+  }
+
+  String _signature(AiConfig config, String key) =>
+      '${config.provider.id}|${config.model}|$key';
 
   @override
   void initState() {
     super.initState();
+    _runtime =
+        widget.agentRuntime ?? _buildRuntime(_aiConfig.config, _effectiveKey);
+    _appliedSignature = _signature(_aiConfig.config, _effectiveKey);
+    _chat = ConversationController(
+      runtime: _runtime,
+      store: _storage.chatMessages,
+      skill: dayGetChatSkillWithModel(_aiConfig.config.model),
+    );
+    _availability = AiAvailabilityController(
+      consent: _consent,
+      configured: _isConfigured,
+    );
     _settings.addListener(_syncChatStrings);
     _syncChatStrings();
+    _aiConfig.addListener(_onAiConfigChanged);
     unawaited(_chat.load());
     unawaited(_consent.load());
+    unawaited(_aiConfig.load());
+  }
+
+  /// 设置页改了服务商 / 模型 / API Key：更新可用性状态并重建对话 runtime
+  /// （不重启 app 生效；注入的替身运行时只换 skill 模型）。
+  void _onAiConfigChanged() {
+    _availability.update(configured: _isConfigured);
+    final config = _aiConfig.config;
+    final key = _effectiveKey;
+    final signature = _signature(config, key);
+    if (signature == _appliedSignature) return;
+    _appliedSignature = signature;
+    final skill = dayGetChatSkillWithModel(config.model);
+    if (widget.agentRuntime != null) {
+      _chat.rebind(runtime: widget.agentRuntime!, skill: skill);
+      return;
+    }
+    _runtime = _buildRuntime(config, key);
+    _chat.rebind(runtime: _runtime, skill: skill);
   }
 
   /// 控制器里的系统提示（错误 / 批问结果）跟随当前界面语言。
@@ -143,7 +220,9 @@ class _DayGetAppState extends State<DayGetApp> {
   @override
   void dispose() {
     _settings.removeListener(_syncChatStrings);
+    _aiConfig.removeListener(_onAiConfigChanged);
     _chat.dispose();
+    _aiConfig.dispose();
     _availability.dispose();
     _consent.dispose();
     _settings.dispose();
@@ -161,6 +240,7 @@ class _DayGetAppState extends State<DayGetApp> {
       chat: _chat,
       consent: _consent,
       availability: _availability,
+      aiConfig: _aiConfig,
       documentPicker: widget.documentPicker,
     );
   }
@@ -183,6 +263,7 @@ class DayGetAppShell extends StatelessWidget {
     this.chat,
     this.consent,
     this.availability,
+    this.aiConfig,
     this.documentPicker,
   });
 
@@ -198,6 +279,9 @@ class DayGetAppShell extends StatelessWidget {
   final ConversationController? chat;
   final AiConsentController? consent;
   final AiAvailabilityController? availability;
+
+  /// 设置页 AI 配置控制器（可空：仅外壳测试时可省略）。
+  final AiConfigController? aiConfig;
   final DocumentPicker? documentPicker;
 
   @override
@@ -211,6 +295,7 @@ class DayGetAppShell extends StatelessWidget {
       chat: chat,
       consent: consent,
       availability: availability,
+      aiConfig: aiConfig,
       documentPicker: documentPicker,
     );
   }
@@ -231,6 +316,7 @@ class _DayGetShell extends StatefulWidget {
     this.consent,
     this.availability,
     this.documentPicker,
+    this.aiConfig,
   });
 
   final ValueNotifier<AppSettings> settings;
@@ -241,6 +327,7 @@ class _DayGetShell extends StatefulWidget {
   final ConversationController? chat;
   final AiConsentController? consent;
   final AiAvailabilityController? availability;
+  final AiConfigController? aiConfig;
   final DocumentPicker? documentPicker;
 
   @override
@@ -393,6 +480,9 @@ class _DayGetShellState extends State<_DayGetShell> {
                   SettingsPage(
                     settings: widget.settings,
                     onSettingsChanged: (next) => widget.settings.value = next,
+                    aiConfig: widget.aiConfig,
+                    consent: widget.consent,
+                    availability: widget.availability,
                   ),
                 ],
               ),

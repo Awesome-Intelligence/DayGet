@@ -58,8 +58,9 @@ class ConversationController extends ChangeNotifier {
   }
 
   final ConversationRepository _repository;
-  final SkillDefinition _skill;
-  late final AgentSession _session;
+  SkillDefinition _skill;
+  late AgentSession _session;
+  final List<AgentSession> _retiredSessions = <AgentSession>[];
   late String Function() _nextId;
   DayGetStrings _strings;
 
@@ -75,6 +76,30 @@ class ConversationController extends ChangeNotifier {
   String? _batchBusyMessageId;
   final Map<String, String> _batchError = <String, String>{};
   final Map<String, String> _batchInfo = <String, String>{};
+
+  /// 配置变更后换用新的运行时 / skill 模型（不重启 app 生效）。
+  /// 保留已有消息；正在进行的本轮结束后再释放旧会话。
+  void rebind({required AgentRuntime runtime, SkillDefinition? skill}) {
+    if (_disposed) return;
+    final old = _session;
+    if (skill != null) _skill = skill;
+    _session = runtime.session(_skill);
+    if (busy) {
+      _retiredSessions.add(old);
+    } else {
+      old.dispose();
+    }
+    _notify();
+  }
+
+  void _releaseRetiredSessions() {
+    if (busy || _retiredSessions.isEmpty) return;
+    final retired = List<AgentSession>.from(_retiredSessions);
+    _retiredSessions.clear();
+    for (final session in retired) {
+      session.dispose();
+    }
+  }
 
   /// 完整消息列表（只读视图）。
   List<ConversationMessage> get messages =>
@@ -320,6 +345,7 @@ class ConversationController extends ChangeNotifier {
       }
     }
     _busy = false;
+    _releaseRetiredSessions();
     _notify();
   }
 
@@ -467,6 +493,7 @@ class ConversationController extends ChangeNotifier {
 
     if (_disposed) {
       _batchBusyMessageId = null;
+      _releaseRetiredSessions();
       return BatchAskOutcome(ok: false, error: _strings.cancelled);
     }
 
@@ -474,6 +501,7 @@ class ConversationController extends ChangeNotifier {
       final failure = _strings.batchFailed(errorMessage);
       _batchError[messageId] = failure;
       _batchBusyMessageId = null;
+      _releaseRetiredSessions();
       _notify();
       return BatchAskOutcome(ok: false, error: failure);
     }
@@ -484,6 +512,7 @@ class ConversationController extends ChangeNotifier {
       final failure = _strings.batchParseFailed;
       _batchError[messageId] = failure;
       _batchBusyMessageId = null;
+      _releaseRetiredSessions();
       _notify();
       return BatchAskOutcome(ok: false, error: failure);
     }
@@ -516,6 +545,7 @@ class ConversationController extends ChangeNotifier {
       extra,
     );
     _batchBusyMessageId = null;
+    _releaseRetiredSessions();
     _notify();
     return BatchAskOutcome(
       ok: true,
@@ -546,6 +576,10 @@ class ConversationController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _session.dispose();
+    for (final session in _retiredSessions) {
+      session.dispose();
+    }
+    _retiredSessions.clear();
     super.dispose();
   }
 }

@@ -120,6 +120,54 @@ abstract class DayGetStrings extends AppStrings {
   String get importTooLarge;
   String get importNotUtf8;
   String get importEmpty;
+
+  // 设置页 AI 分组
+  String get aiSectionTitle;
+  String get aiStatusTitle;
+  String get aiStatusAvailable;
+  String get aiStatusNotConfigured;
+  String get aiStatusNotConsented;
+  String get aiStatusUnavailable;
+  String get aiStatusAvailableDetail;
+  String get aiStatusNotConfiguredDetail;
+  String get aiStatusNotConsentedDetail;
+  String get aiStatusUnavailableDetail;
+  String get aiProviderTitle;
+  String get aiModelTitle;
+  String get aiModelUnselected;
+  String get aiModelCustom;
+  String get aiModelHint;
+  String get aiModelInputTitle;
+  String get aiApiKeyTitle;
+  String get aiApiKeyNotSet;
+  String get aiApiKeyInputTitle;
+  String get aiApiKeyHint;
+  String get aiKeyEmptyNotSaved;
+  String get aiKeySaved;
+  String get aiKeySaveFailed;
+  String get aiClearKey;
+  String get aiClearKeyTitle;
+  String get aiClearKeyMessage;
+  String get aiKeyCleared;
+  String get aiConnectionTestTitle;
+  String get aiTesting;
+  String get aiTestSuccess;
+  String get aiTestAuthFailed;
+  String get aiTestNetwork;
+  String get aiTestTimeout;
+  String get aiTestServerError;
+  String aiTestServerErrorCode(int code);
+  String get aiTestInvalidConfig;
+  String get aiConnectionSuccessMessage;
+  String aiConnectionFailedMessage(String reason);
+  String get aiNeedKeyFirst;
+  String get aiNeedModelFirst;
+  String get aiConsentRowTitle;
+  String get aiConsentGiven;
+  String get aiConsentNotGiven;
+  String get aiConsentDialogTitle;
+  String get aiConsentRevoke;
+  String get aiGoToSettings;
 }
 
 class _ZhDayGetStrings extends DayGetStrings {
@@ -300,6 +348,100 @@ class _ZhDayGetStrings extends DayGetStrings {
   String get importNotUtf8 => '无法读取文件内容：不是有效的 UTF-8 文本';
   @override
   String get importEmpty => '文件内容为空，未导入';
+
+  // 设置页 AI 分组
+  @override
+  String get aiSectionTitle => 'AI';
+  @override
+  String get aiStatusTitle => 'AI 状态';
+  @override
+  String get aiStatusAvailable => '已配置可用';
+  @override
+  String get aiStatusNotConfigured => '未配置';
+  @override
+  String get aiStatusNotConsented => '未同意';
+  @override
+  String get aiStatusUnavailable => '不可用';
+  @override
+  String get aiStatusAvailableDetail => 'AI 已配置并已同意，可在对话中使用';
+  @override
+  String get aiStatusNotConfiguredDetail => '请填写 API Key 并选择模型';
+  @override
+  String get aiStatusNotConsentedDetail => '已配置完成，但尚未同意 AI 数据使用说明';
+  @override
+  String get aiStatusUnavailableDetail => 'AI 当前不可用，可在对话页查看具体原因';
+  @override
+  String get aiProviderTitle => '服务商';
+  @override
+  String get aiModelTitle => '模型';
+  @override
+  String get aiModelUnselected => '未选择';
+  @override
+  String get aiModelCustom => '自定义…';
+  @override
+  String get aiModelHint => '输入模型 ID，例如 gpt-5';
+  @override
+  String get aiModelInputTitle => '填写模型 ID';
+  @override
+  String get aiApiKeyTitle => 'API Key';
+  @override
+  String get aiApiKeyNotSet => '未设置';
+  @override
+  String get aiApiKeyInputTitle => '填写 API Key';
+  @override
+  String get aiApiKeyHint => '粘贴你的 API Key';
+  @override
+  String get aiKeyEmptyNotSaved => '未填写 API Key，未保存';
+  @override
+  String get aiKeySaved => 'API Key 已保存';
+  @override
+  String get aiKeySaveFailed => 'API Key 保存失败，请重试';
+  @override
+  String get aiClearKey => '清除 API Key';
+  @override
+  String get aiClearKeyTitle => '清除 API Key？';
+  @override
+  String get aiClearKeyMessage => '清除后 AI 状态将回到未配置，需要重新填写 API Key 才能对话。';
+  @override
+  String get aiKeyCleared => '已清除 API Key';
+  @override
+  String get aiConnectionTestTitle => '连接测试';
+  @override
+  String get aiTesting => '测试中…';
+  @override
+  String get aiTestSuccess => '连接成功';
+  @override
+  String get aiTestAuthFailed => '鉴权失败';
+  @override
+  String get aiTestNetwork => '网络错误';
+  @override
+  String get aiTestTimeout => '请求超时';
+  @override
+  String get aiTestServerError => '服务端错误';
+  @override
+  String aiTestServerErrorCode(int code) => '服务端错误（$code）';
+  @override
+  String get aiTestInvalidConfig => '配置不完整';
+  @override
+  String get aiConnectionSuccessMessage => '连接测试成功，AI 服务可访问';
+  @override
+  String aiConnectionFailedMessage(String reason) => '连接测试失败：$reason';
+  @override
+  String get aiNeedKeyFirst => '请先保存 API Key 再测试连接';
+  @override
+  String get aiNeedModelFirst => '请先选择模型再测试连接';
+  @override
+  String get aiConsentRowTitle => 'AI 数据使用同意';
+  @override
+  String get aiConsentGiven => '已同意';
+  @override
+  String get aiConsentNotGiven => '未同意';
+  @override
+  String get aiConsentDialogTitle => 'AI 数据使用说明';
+  @override
+  String get aiConsentRevoke => '撤回同意';
+  @override
+  String get aiGoToSettings => '去设置';
 }
 
 /// 繁中：继承简中，只覆盖用词差异。
@@ -456,4 +598,94 @@ class _ZhHantDayGetStrings extends _ZhDayGetStrings {
   String get importNotUtf8 => '無法讀取檔案內容：不是有效的 UTF-8 文字';
   @override
   String get importEmpty => '檔案內容為空，未匯入';
+
+  // 设置页 AI 分组
+  @override
+  String get aiStatusTitle => 'AI 狀態';
+  @override
+  String get aiStatusAvailable => '已設定可用';
+  @override
+  String get aiStatusNotConfigured => '未設定';
+  @override
+  String get aiStatusUnavailable => '不可用';
+  @override
+  String get aiStatusAvailableDetail => 'AI 已設定並已同意，可在對話中使用';
+  @override
+  String get aiStatusNotConfiguredDetail => '請填寫 API Key 並選擇模型';
+  @override
+  String get aiStatusNotConsentedDetail => '已設定完成，但尚未同意 AI 資料使用說明';
+  @override
+  String get aiStatusUnavailableDetail => 'AI 目前不可用，可在對話頁查看具體原因';
+  @override
+  String get aiProviderTitle => '服務商';
+  @override
+  String get aiModelTitle => '模型';
+  @override
+  String get aiModelUnselected => '未選擇';
+  @override
+  String get aiModelCustom => '自訂…';
+  @override
+  String get aiModelHint => '輸入模型 ID，例如 gpt-5';
+  @override
+  String get aiModelInputTitle => '填寫模型 ID';
+  @override
+  String get aiApiKeyTitle => 'API Key';
+  @override
+  String get aiApiKeyNotSet => '未設定';
+  @override
+  String get aiApiKeyInputTitle => '填寫 API Key';
+  @override
+  String get aiApiKeyHint => '貼上你的 API Key';
+  @override
+  String get aiKeyEmptyNotSaved => '未填寫 API Key，未儲存';
+  @override
+  String get aiKeySaved => 'API Key 已儲存';
+  @override
+  String get aiKeySaveFailed => 'API Key 儲存失敗，請重試';
+  @override
+  String get aiClearKey => '清除 API Key';
+  @override
+  String get aiClearKeyTitle => '清除 API Key？';
+  @override
+  String get aiClearKeyMessage => '清除後 AI 狀態將回到未設定，需要重新填寫 API Key 才能對話。';
+  @override
+  String get aiKeyCleared => '已清除 API Key';
+  @override
+  String get aiConnectionTestTitle => '連線測試';
+  @override
+  String get aiTesting => '測試中…';
+  @override
+  String get aiTestSuccess => '連線成功';
+  @override
+  String get aiTestAuthFailed => '驗證失敗';
+  @override
+  String get aiTestNetwork => '網路錯誤';
+  @override
+  String get aiTestTimeout => '請求逾時';
+  @override
+  String get aiTestServerError => '伺服器錯誤';
+  @override
+  String aiTestServerErrorCode(int code) => '伺服器錯誤（$code）';
+  @override
+  String get aiTestInvalidConfig => '設定不完整';
+  @override
+  String get aiConnectionSuccessMessage => '連線測試成功，AI 服務可連線';
+  @override
+  String aiConnectionFailedMessage(String reason) => '連線測試失敗：$reason';
+  @override
+  String get aiNeedKeyFirst => '請先儲存 API Key 再測試連線';
+  @override
+  String get aiNeedModelFirst => '請先選擇模型再測試連線';
+  @override
+  String get aiConsentRowTitle => 'AI 資料使用同意';
+  @override
+  String get aiConsentGiven => '已同意';
+  @override
+  String get aiConsentNotGiven => '未同意';
+  @override
+  String get aiConsentDialogTitle => 'AI 資料使用說明';
+  @override
+  String get aiConsentRevoke => '撤回同意';
+  @override
+  String get aiGoToSettings => '前往設定';
 }

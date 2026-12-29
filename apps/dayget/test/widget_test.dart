@@ -4,7 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kit/kit.dart'
     show AppLanguage, AppSettings, AppearanceMode, ThemeStyle;
 import 'package:kit/kit_ui.dart';
-import 'package:material_ui/material_ui.dart' show AssetImage, Image;
+import 'package:material_ui/material_ui.dart'
+    show AssetImage, Image, Scrollable;
 
 void main() {
   // 页脚里现在有两个 Image：appLogo（DayGet 产品 logo）和公司 logo，按资产名取后者。
@@ -21,6 +22,20 @@ void main() {
         ),
       );
 
+  Future<void> scrollToBrandFooter(WidgetTester tester) async {
+    await tester.scrollUntilVisible(
+      find.byType(BrandFooter),
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byType(SettingsPage),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.pumpAndSettle();
+  }
+
   testWidgets('首页显示 DayGet 标题与占位句，右上角图标可进设置页', (tester) async {
     await tester.pumpWidget(const DayGetApp());
     await tester.pumpAndSettle();
@@ -33,6 +48,7 @@ void main() {
 
     expect(find.byType(SettingsPage), findsOneWidget);
     expect(find.text('设置'), findsWidgets);
+    await scrollToBrandFooter(tester);
     expect(find.byType(BrandFooter), findsOneWidget);
     expect(brandLogo(tester).image, isA<AssetImage>());
 
@@ -47,6 +63,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await scrollToBrandFooter(tester);
     expect(find.byType(BrandFooter), findsOneWidget);
     expect(find.text('关于'), findsOneWidget);
     expect(find.text('DayGet'), findsOneWidget);
