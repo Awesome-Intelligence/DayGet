@@ -1,5 +1,7 @@
 import 'package:dayget/app.dart';
+import 'package:dayget/pages/settings_page.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kit/kit.dart' show ThemeStyle;
 import 'package:kit/kit_ui.dart';
 import 'package:material_ui/material_ui.dart' show AssetImage, Image;
 
@@ -44,5 +46,32 @@ void main() {
     final provider = image.image as AssetImage;
     expect(provider.assetName, BrandFooter.brandLogoAsset);
     expect(provider.package, BrandFooter.brandLogoPackage);
+  });
+
+  test('入口 ThemeOptions 只开放 iOS 风格主题，其余风格全部关闭', () {
+    expect(dayGetThemeOptions.themeStyles, {ThemeStyle.ios26});
+    expect(dayGetThemeOptions.resolveStyle(ThemeStyle.swiss), ThemeStyle.ios26);
+    expect(dayGetThemeOptions.resolveStyle(ThemeStyle.eInk), ThemeStyle.ios26);
+    // 其余开关保持底座默认（深色模式、品牌页脚、玻璃等均不变）。
+    expect(dayGetThemeOptions.darkMode, isTrue);
+    expect(dayGetThemeOptions.brandFooter, isTrue);
+    expect(dayGetThemeOptions.glassEffects, isTrue);
+    expect(dayGetThemeOptions.glassBackdrop, isTrue);
+    expect(dayGetThemeOptions.paperTexture, isTrue);
+    expect(dayGetThemeOptions.roundedCorners, isTrue);
+    expect(dayGetThemeOptions.fontScaling, isTrue);
+    expect(dayGetThemeOptions.animations, isTrue);
+    expect(dayGetThemeOptions.sfSymbols, isTrue);
+    expect(dayGetThemeOptions.accentColor, isNull);
+  });
+
+  testWidgets('设置页读取到的 ThemeOptions 只允许 iOS 风格，不出现其他主题选项', (tester) async {
+    await tester.pumpWidget(const DayGetApp(initialRoute: 'settings'));
+    await tester.pumpAndSettle();
+
+    final context = tester.element(find.byType(SettingsPage));
+    expect(KitTheme.optionsOf(context).themeStyles, {ThemeStyle.ios26});
+    expect(find.text('Swiss'), findsNothing);
+    expect(find.text('E-Ink'), findsNothing);
   });
 }

@@ -1,10 +1,11 @@
 import 'package:kit/kit.dart'
-    show AppLanguage, AppSettings, AppearanceMode;
+    show AppLanguage, AppSettings, AppearanceMode, ThemeStyle;
 import 'package:kit/kit_ui.dart'
     show
         KitStrings,
         KitStringsScope,
         KitTheme,
+        ThemeOptions,
         appSupportedLocales,
         kitThemeData;
 import 'package:material_ui/material_ui.dart';
@@ -21,6 +22,12 @@ const String appVersion = '0.1.0';
 const String appInitialRoute = String.fromEnvironment(
   'INITIAL_ROUTE',
   defaultValue: 'home',
+);
+
+/// 入口声明的主题开关：DayGet 只开放 iOS 风格主题，其余主题风格
+/// （Swiss / E-Ink 等）全部关闭；其他开关（深色模式、品牌页脚等）保持底座默认。
+const ThemeOptions dayGetThemeOptions = ThemeOptions(
+  themeStyles: {ThemeStyle.ios26},
 );
 
 /// DayGet 根组件：持有 AppSettings，交给 [DayGetAppShell] 定主题/文案/语言。
@@ -93,6 +100,7 @@ class DayGetAppShell extends StatelessWidget {
       data: kitThemeData(tokens),
       child: KitTheme(
         tokens: tokens,
+        options: dayGetThemeOptions,
         reducedMotion:
             current.reducedMotion ||
             (mq?.disableAnimations ?? false) ||

@@ -17,7 +17,8 @@ import '../app.dart' show appVersion;
 
 /// 空壳设置页：深浅模式 / 界面语言（底座 AppSettings）+ 品牌页脚 BrandFooter。
 ///
-/// 复用 kit 的设置组件与文案；不挂「主题风格」选择器 —— DayGet 固定黑白灰 Mono。
+/// 复用 kit 的设置组件与文案；不挂「主题风格」选择器 —— DayGet 固定黑白灰 Mono，
+/// 入口 `ThemeOptions` 只开放 iOS 风格（见 `app.dart` 的 `dayGetThemeOptions`）。
 class SettingsPage extends StatelessWidget {
   const SettingsPage({
     super.key,
