@@ -1,7 +1,7 @@
 import 'package:dayget/app.dart';
 import 'package:dayget/pages/settings_page.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:kit/kit.dart' show ThemeStyle;
+import 'package:kit/kit.dart' show AppSettings, AppearanceMode, ThemeStyle;
 import 'package:kit/kit_ui.dart';
 import 'package:material_ui/material_ui.dart' show AssetImage, Image;
 
@@ -65,13 +65,41 @@ void main() {
     expect(dayGetThemeOptions.accentColor, isNull);
   });
 
+  test('黑白灰品牌感通过 ThemeOptions.accentColor 按深浅表达', () {
+    final light = dayGetThemeOptionsFor(dark: false);
+    expect(light.themeStyles, {ThemeStyle.ios26});
+    expect(light.accentColor, dayGetAccentLight);
+    final dark = dayGetThemeOptionsFor(dark: true);
+    expect(dark.themeStyles, {ThemeStyle.ios26});
+    expect(dark.accentColor, dayGetAccentDark);
+  });
+
   testWidgets('设置页读取到的 ThemeOptions 只允许 iOS 风格，不出现其他主题选项', (tester) async {
     await tester.pumpWidget(const DayGetApp(initialRoute: 'settings'));
     await tester.pumpAndSettle();
 
     final context = tester.element(find.byType(SettingsPage));
     expect(KitTheme.optionsOf(context).themeStyles, {ThemeStyle.ios26});
+    expect(KitTheme.of(context).themeStyle, ThemeStyle.ios26);
+    expect(KitTheme.of(context).colorScheme.primary, dayGetAccentLight);
     expect(find.text('Swiss'), findsNothing);
     expect(find.text('E-Ink'), findsNothing);
+  });
+
+  testWidgets('强制深色时使用底座 iOS 26 深色 tokens 与深色强调色', (tester) async {
+    await tester.pumpWidget(
+      const DayGetApp(
+        initialSettings: AppSettings(
+          appearanceMode: AppearanceMode.dark,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final context = tester.element(find.text('和 AI 一起学习'));
+    final tokens = KitTheme.of(context);
+    expect(tokens.themeStyle, ThemeStyle.ios26);
+    expect(tokens.isDark, isTrue);
+    expect(tokens.colorScheme.primary, dayGetAccentDark);
   });
 }
