@@ -37,7 +37,7 @@ import 'pages/settings_page.dart';
 import 'shell/dayget_shell_scope.dart';
 
 /// 当前版本号（空壳期写常量；接 package_info_plus 之前它就是 App 版本）。
-const String appVersion = '0.1.0';
+const String appVersion = '1.0.0';
 
 /// 截图/验收用的小钩子：默认落首页；
 /// `--dart-define=INITIAL_ROUTE=settings` 启动直达设置页，

@@ -1,6 +1,6 @@
 name: dayget
 description: DayGet（曾用名 DayDayUp）—— 和 AI 一起学习的 app。第一批只有应用空壳（底座 iOS 26 主题 + 强调色 + 品牌页脚 + 外壳）。
-version: 1.0.0+1
+version: 1.0.0+2
 publish_to: none
 
 environment:
