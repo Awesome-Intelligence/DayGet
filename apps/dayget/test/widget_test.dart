@@ -1,7 +1,8 @@
 import 'package:dayget/app.dart';
 import 'package:dayget/pages/settings_page.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:kit/kit.dart' show AppSettings, AppearanceMode, ThemeStyle;
+import 'package:kit/kit.dart'
+    show AppLanguage, AppSettings, AppearanceMode, ThemeStyle;
 import 'package:kit/kit_ui.dart';
 import 'package:material_ui/material_ui.dart' show AssetImage, Image;
 
@@ -30,7 +31,8 @@ void main() {
     await tester.tap(find.byTooltip('设置'));
     await tester.pumpAndSettle();
 
-    expect(find.text('设置'), findsOneWidget);
+    expect(find.byType(SettingsPage), findsOneWidget);
+    expect(find.text('设置'), findsWidgets);
     expect(find.byType(BrandFooter), findsOneWidget);
     expect(brandLogo(tester).image, isA<AssetImage>());
 
@@ -91,6 +93,7 @@ void main() {
       const DayGetApp(
         initialSettings: AppSettings(
           appearanceMode: AppearanceMode.dark,
+          language: AppLanguage.chinese,
         ),
       ),
     );

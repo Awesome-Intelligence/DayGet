@@ -10,6 +10,7 @@ import 'answer_document.dart';
 import 'batch_question.dart';
 import 'conversation_message.dart';
 import 'document_import.dart';
+import '../i18n/dayget_strings.dart';
 import 'conversation_repository.dart';
 import 'dayget_skill.dart';
 
@@ -48,8 +49,10 @@ class ConversationController extends ChangeNotifier {
     required EntityStore store,
     SkillDefinition? skill,
     String Function()? idGenerator,
-  })  : _repository = ConversationRepository(store),
-        _skill = skill ?? dayGetChatSkill {
+    DayGetStrings? strings,
+  }) : _repository = ConversationRepository(store),
+       _skill = skill ?? dayGetChatSkill,
+       _strings = strings ?? DayGetStrings.chinese {
     _session = runtime.session(_skill);
     _nextId = idGenerator ?? _defaultIdGenerator;
   }
@@ -58,6 +61,10 @@ class ConversationController extends ChangeNotifier {
   final SkillDefinition _skill;
   late final AgentSession _session;
   late String Function() _nextId;
+  DayGetStrings _strings;
+
+  /// 控制器产生的系统提示（错误 / 批问结果）所用文案；入口随界面语言更新。
+  set strings(DayGetStrings value) => _strings = value;
 
   final List<ConversationMessage> _messages = <ConversationMessage>[];
   Future<void>? _loading;
@@ -161,7 +168,9 @@ class ConversationController extends ChangeNotifier {
       role: MessageRole.document,
       text: document.content,
       attachmentName: document.name,
-      attachmentNote: document.notice ?? '${document.format} · ${document.content.length} 字',
+      attachmentNote:
+          document.notice ??
+          '${document.format} · ${_strings.charCount(document.content.length)}',
     );
     _messages.add(message);
     unawaited(_safeSave(message));
@@ -202,9 +211,12 @@ class ConversationController extends ChangeNotifier {
   String _withDocumentContext(String input) {
     final doc = latestDocument();
     if (doc == null) return input;
-    final name = doc.attachmentName ?? '导入文档';
+    final name = doc.attachmentName ?? _strings.importDocumentLabel;
+    // i18n:allow: AI 请求提示词模板（发给模型的中文上下文，非界面展示）
     return '以下是用户导入的参考资料（文件名：$name）：\n'
+        // i18n:allow: AI 请求提示词模板（发给模型的中文上下文，非界面展示）
         '<<<文档开始>>>\n${doc.text}\n<<<文档结束>>>\n\n'
+        // i18n:allow: AI 请求提示词模板（发给模型的中文上下文，非界面展示）
         '用户问题：$input';
   }
 
@@ -256,8 +268,8 @@ class ConversationController extends ChangeNotifier {
           case AgentEventError(:final message):
             errorMessage = message;
           case AgentEventToolUse() ||
-                AgentEventToolDone() ||
-                AgentEventToolFailed():
+              AgentEventToolDone() ||
+              AgentEventToolFailed():
             // V1 对话 skill 不挂工具；即使运行时吐工具事件也不影响正文。
             break;
         }
@@ -293,7 +305,7 @@ class ConversationController extends ChangeNotifier {
           id: _nextId(),
           seq: assistant.seq,
           role: MessageRole.error,
-          text: 'AI 没有返回内容，请重试',
+          text: _strings.aiEmptyReply,
         );
         _messages.add(error);
         unawaited(_safeSave(error));
@@ -386,8 +398,8 @@ class ConversationController extends ChangeNotifier {
     final answers = answerId == null
         ? message.answers
         : message.answers
-            .where((a) => a.id != answerId)
-            .toList(growable: false);
+              .where((a) => a.id != answerId)
+              .toList(growable: false);
     final updated = message.copyWith(
       annotations: List<Annotation>.unmodifiable(remaining),
       answers: List<AnnotationAnswer>.unmodifiable(answers),
@@ -403,19 +415,19 @@ class ConversationController extends ChangeNotifier {
   /// 失败/解析失败保留标注与问题、明确提示、不自动重试。
   Future<BatchAskOutcome> askBatch(String messageId) async {
     if (busy || _disposed) {
-      return const BatchAskOutcome(ok: false, error: '当前正忙，请稍后再试');
+      return BatchAskOutcome(ok: false, error: _strings.busyRetry);
     }
     final index = _messages.indexWhere((m) => m.id == messageId);
     if (index < 0) {
-      return const BatchAskOutcome(ok: false, error: '找不到这条消息');
+      return BatchAskOutcome(ok: false, error: _strings.messageNotFound);
     }
     final message = _messages[index];
     if (!message.annotatable) {
-      return const BatchAskOutcome(ok: false, error: '这条消息暂不可标注');
+      return BatchAskOutcome(ok: false, error: _strings.messageNotAnnotatable);
     }
     final ordered = BatchQuestion.candidates(orderedActive(message));
     if (ordered.isEmpty) {
-      return const BatchAskOutcome(ok: false, error: '没有可批问的标注');
+      return BatchAskOutcome(ok: false, error: _strings.noAnnotationsToAsk);
     }
 
     _batchBusyMessageId = messageId;
@@ -443,8 +455,8 @@ class ConversationController extends ChangeNotifier {
           case AgentEventError(:final message):
             errorMessage = message;
           case AgentEventToolUse() ||
-                AgentEventToolDone() ||
-                AgentEventToolFailed():
+              AgentEventToolDone() ||
+              AgentEventToolFailed():
             break;
         }
         if (errorMessage != null) break;
@@ -455,11 +467,11 @@ class ConversationController extends ChangeNotifier {
 
     if (_disposed) {
       _batchBusyMessageId = null;
-      return const BatchAskOutcome(ok: false, error: '已取消');
+      return BatchAskOutcome(ok: false, error: _strings.cancelled);
     }
 
     if (errorMessage != null) {
-      final failure = '批问失败：$errorMessage（标注和问题已保留，可稍后重试）';
+      final failure = _strings.batchFailed(errorMessage);
       _batchError[messageId] = failure;
       _batchBusyMessageId = null;
       _notify();
@@ -469,11 +481,11 @@ class ConversationController extends ChangeNotifier {
     final response = accumulated.trim().isEmpty ? resultText : accumulated;
     final parsed = BatchQuestion.parse(response, ordered);
     if (parsed.answersByAnnotationId.isEmpty) {
-      const failure = '无法解析批问结果（标注和问题已保留，可稍后重试）';
+      final failure = _strings.batchParseFailed;
       _batchError[messageId] = failure;
       _batchBusyMessageId = null;
       _notify();
-      return const BatchAskOutcome(ok: false, error: failure);
+      return BatchAskOutcome(ok: false, error: failure);
     }
 
     // 回填：答案记录 + 标注 answerId，一起写回消息并落盘。
@@ -485,7 +497,9 @@ class ConversationController extends ChangeNotifier {
       final answerId = _nextId();
       answers.add(AnnotationAnswer(id: answerId, text: answer));
       final at = updatedAnnotations.indexWhere((a) => a.id == annotation.id);
-      if (at >= 0) updatedAnnotations[at] = updatedAnnotations[at].withAnswer(answerId);
+      if (at >= 0) {
+        updatedAnnotations[at] = updatedAnnotations[at].withAnswer(answerId);
+      }
     }
     final updated = message.copyWith(
       annotations: List<Annotation>.unmodifiable(updatedAnnotations),
@@ -496,10 +510,11 @@ class ConversationController extends ChangeNotifier {
 
     final missing = parsed.missingIds.length;
     final extra = parsed.ignoredExtra;
-    final info = StringBuffer('已回填 ${parsed.answersByAnnotationId.length} 条');
-    if (missing > 0) info.write('，缺少 $missing 条（已保留未回填）');
-    if (extra > 0) info.write('，忽略多余 $extra 条');
-    _batchInfo[messageId] = info.toString();
+    _batchInfo[messageId] = _strings.batchInfo(
+      parsed.answersByAnnotationId.length,
+      missing,
+      extra,
+    );
     _batchBusyMessageId = null;
     _notify();
     return BatchAskOutcome(

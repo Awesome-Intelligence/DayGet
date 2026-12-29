@@ -1,7 +1,6 @@
 import 'package:dayget/app.dart';
 import 'package:dayget/chat/dayget_storage.dart';
-import 'package:dayget/pages/chat_page.dart'
-    show exampleAnswerShort, exampleQuestion;
+import 'package:dayget/i18n/dayget_strings.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kit/kit.dart'
     show JsonCodec, MemoryEntityStore, MemoryStorageBackend;
@@ -132,8 +131,8 @@ void main() {
     expect(find.byKey(const ValueKey('example-answer')), findsOneWidget);
     expect(find.text('示例回答'), findsOneWidget);
     expect(find.text('试试划一下这句话'), findsOneWidget);
-    expect(find.text(exampleQuestion), findsOneWidget);
-    expect(find.text(exampleAnswerShort), findsOneWidget);
+    expect(find.text(DayGetStrings.chinese.exampleQuestion), findsOneWidget);
+    expect(find.text(DayGetStrings.chinese.exampleAnswerShort), findsOneWidget);
     // 示例句已划线高亮。
     expect(find.byType(SelectableText), findsOneWidget);
     // 文件导入入口保留在顶栏，但第一屏文案不再主推导入。

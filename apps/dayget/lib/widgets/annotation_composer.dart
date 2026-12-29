@@ -9,6 +9,8 @@ import 'package:kit/kit_ui.dart'
         themedSpace;
 import 'package:material_ui/material_ui.dart';
 
+import '../i18n/dayget_strings.dart';
+
 /// 提问框的返回动作。
 enum AnnotationComposerAction {
   /// 取消（不创建任何东西）。
@@ -89,6 +91,7 @@ class _AnnotationComposerSheetState extends State<_AnnotationComposerSheet> {
   @override
   Widget build(BuildContext context) {
     final tokens = KitTheme.of(context);
+    final s = DayGetStrings.of(context);
     final media = MediaQuery.of(context);
     final canAsk = _question.trim().isNotEmpty;
     return Padding(
@@ -104,9 +107,7 @@ class _AnnotationComposerSheetState extends State<_AnnotationComposerSheet> {
             key: const ValueKey('annotation-composer'),
             // 浮层必须是实底（surfaceVariant 是半透明填充色，会透出下方输入栏）。
             color: tokens.colorScheme.surface,
-            borderRadius: const BorderRadius.vertical(
-              top: Radius.circular(24),
-            ),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
             clipBehavior: Clip.antiAlias,
             child: SafeArea(
               top: false,
@@ -123,7 +124,7 @@ class _AnnotationComposerSheetState extends State<_AnnotationComposerSheet> {
                       children: [
                         Expanded(
                           child: Text(
-                            '标注提问',
+                            s.composerTitle,
                             style: tokens.textTheme.titleMedium?.copyWith(
                               fontWeight: FontWeight.w600,
                             ),
@@ -131,7 +132,7 @@ class _AnnotationComposerSheetState extends State<_AnnotationComposerSheet> {
                         ),
                         TextActionButton(
                           key: const ValueKey('composer-reselect'),
-                          text: '重新划选',
+                          text: s.composerReselect,
                           onPressed: () =>
                               _finish(AnnotationComposerAction.reselect),
                         ),
@@ -160,9 +161,9 @@ class _AnnotationComposerSheetState extends State<_AnnotationComposerSheet> {
                       value: _question,
                       onValueChange: (value) =>
                           setState(() => _question = value),
-                      hint: '关于这句话，你想问什么？',
+                      hint: s.composerHint,
                       singleLine: false,
-                      contentDescription: '提问内容',
+                      contentDescription: s.composerContentDescription,
                     ),
                     SizedBox(height: themedSpace(context, 10)),
                     Wrap(
@@ -173,20 +174,20 @@ class _AnnotationComposerSheetState extends State<_AnnotationComposerSheet> {
                       children: [
                         SmallSecondaryButton(
                           key: const ValueKey('composer-cancel'),
-                          text: '取消',
+                          text: s.composerCancel,
                           onPressed: () =>
                               _finish(AnnotationComposerAction.cancel),
                         ),
                         if (widget.allowHighlightOnly)
                           SmallSecondaryButton(
                             key: const ValueKey('composer-highlight'),
-                            text: '仅高亮',
+                            text: s.composerHighlightOnly,
                             onPressed: () =>
                                 _finish(AnnotationComposerAction.highlightOnly),
                           ),
                         PrimaryButton(
                           key: const ValueKey('composer-ask'),
-                          text: '标注',
+                          text: s.composerSubmit,
                           enabled: canAsk,
                           onPressed: () =>
                               _finish(AnnotationComposerAction.ask),

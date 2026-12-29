@@ -1,10 +1,13 @@
 import 'package:kit/kit_ui.dart'
-    show Header, KitTheme, themedIcon, themedInsets, themedSpace;
+    show Header, KitTheme, themedInsets, themedSpace;
 import 'package:material_ui/material_ui.dart';
 
 import '../chat/annotation.dart';
 import '../chat/conversation_controller.dart';
 import '../chat/conversation_message.dart';
+import '../i18n/dayget_strings.dart';
+import '../shell/dayget_shell_scope.dart';
+import '../widgets/shell_controls.dart';
 
 /// 从标注清单点回原文时带回的定位目标。
 class AnnotationJumpTarget {
@@ -26,17 +29,20 @@ class AnnotationListPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final stringsTitle = KitTheme.of(context);
+    final tokens = KitTheme.of(context);
+    final s = DayGetStrings.of(context);
+    final sidebar = dayGetSidebarButton(context);
+    final back = dayGetBackButton(
+      context,
+      onPopFallback: () => Navigator.of(context).maybePop(),
+    );
     return Scaffold(
       body: Column(
         children: [
           Header(
-            title: '标注清单',
-            leading1: IconButton(
-              onPressed: () => Navigator.of(context).maybePop(),
-              icon: Icon(themedIcon(context, Icons.arrow_back)),
-              tooltip: '返回',
-            ),
+            title: s.annotationListTitle,
+            leading1: sidebar ?? back,
+            leading2: sidebar == null ? null : back,
           ),
           Expanded(
             child: ListenableBuilder(
@@ -51,10 +57,10 @@ class AnnotationListPage extends StatelessWidget {
                         const EdgeInsets.symmetric(horizontal: 32),
                       ),
                       child: Text(
-                        '还没有标注：在 AI 回答上划一句试试',
+                        s.annotationListEmptyHint,
                         textAlign: TextAlign.center,
-                        style: stringsTitle.textTheme.bodyMedium?.copyWith(
-                          color: stringsTitle.colorScheme.onSurfaceVariant,
+                        style: tokens.textTheme.bodyMedium?.copyWith(
+                          color: tokens.colorScheme.onSurfaceVariant,
                         ),
                       ),
                     ),
@@ -115,8 +121,8 @@ class _AnnotationEntry {
   const _AnnotationEntry({
     required this.message,
     required this.annotation,
-    required this.answer,
     this.number,
+    this.answer,
   });
 
   final ConversationMessage message;
@@ -134,23 +140,30 @@ class _AnnotationListCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = KitTheme.of(context);
     final scheme = tokens.colorScheme;
+    final s = DayGetStrings.of(context);
     final annotation = entry.annotation;
     final answer = entry.answer;
     final canJump = annotation.isActive;
+    void jump() {
+      final target = AnnotationJumpTarget(
+        messageId: entry.message.id,
+        annotationId: annotation.id,
+      );
+      final shell = DayGetShellScope.maybeOf(context);
+      if (shell != null) {
+        shell.onJumpToAnnotation(target.messageId, target.annotationId);
+      } else {
+        Navigator.of(context).pop(target);
+      }
+    }
+
     return Material(
       color: tokens.extras.surfaceVariant,
       borderRadius: tokens.shapes.medium,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         key: ValueKey('annotation-list-item-${annotation.id}'),
-        onTap: canJump
-            ? () => Navigator.of(context).pop(
-                  AnnotationJumpTarget(
-                    messageId: entry.message.id,
-                    annotationId: annotation.id,
-                  ),
-                )
-            : null,
+        onTap: canJump ? jump : null,
         child: Padding(
           padding: const EdgeInsets.all(14),
           child: Column(
@@ -182,14 +195,14 @@ class _AnnotationListCard extends StatelessWidget {
               SizedBox(height: themedSpace(context, 6)),
               if (annotation.hasQuestion)
                 Text(
-                  '问题：${annotation.question}',
+                  s.questionLine(annotation.question ?? ''),
                   style: tokens.textTheme.bodyMedium?.copyWith(
                     color: scheme.onSurfaceVariant,
                   ),
                 )
               else
                 Text(
-                  '纯高亮（没有问题）',
+                  s.pureHighlightListLabel,
                   style: tokens.textTheme.bodyMedium?.copyWith(
                     color: scheme.onSurfaceVariant,
                   ),
@@ -197,7 +210,7 @@ class _AnnotationListCard extends StatelessWidget {
               if (answer != null) ...[
                 SizedBox(height: themedSpace(context, 6)),
                 Text(
-                  '回答：${answer.text}',
+                  s.answerLine(answer.text),
                   style: tokens.textTheme.bodyMedium?.copyWith(
                     color: scheme.onSurface,
                   ),
@@ -205,7 +218,7 @@ class _AnnotationListCard extends StatelessWidget {
               ] else if (annotation.hasQuestion) ...[
                 SizedBox(height: themedSpace(context, 6)),
                 Text(
-                  '还没有回答',
+                  s.noAnswerYet,
                   style: tokens.textTheme.bodySmall?.copyWith(
                     color: scheme.onSurfaceVariant,
                   ),
@@ -213,7 +226,7 @@ class _AnnotationListCard extends StatelessWidget {
               ],
               SizedBox(height: themedSpace(context, 6)),
               Text(
-                canJump ? '点此跳回原文位置' : '原文已变化，无法定位',
+                canJump ? s.jumpBackHint : s.orphanCannotLocate,
                 style: tokens.textTheme.labelSmall?.copyWith(
                   color: canJump ? scheme.primary : scheme.error,
                 ),

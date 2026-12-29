@@ -2,6 +2,7 @@ import 'package:kit/kit_ui.dart'
     show
         AppNotice,
         Header,
+        KitStringsScope,
         KitTheme,
         NoticeSeverity,
         SmallSecondaryButton,
@@ -12,6 +13,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../chat/conversation_controller.dart';
 import '../chat/conversation_message.dart';
+import '../i18n/dayget_strings.dart';
 import 'annotated_answer.dart';
 
 /// 一条对话消息的气泡。
@@ -87,10 +89,7 @@ class ChatBubble extends StatelessWidget {
           ),
         );
       case MessageRole.error:
-        return AppNotice(
-          message: message.text,
-          severity: NoticeSeverity.error,
-        );
+        return AppNotice(message: message.text, severity: NoticeSeverity.error);
       case MessageRole.document:
         return DocumentMessageCard(message: message);
     }
@@ -115,6 +114,7 @@ class DocumentMessageCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = KitTheme.of(context);
     final scheme = tokens.colorScheme;
+    final s = DayGetStrings.of(context);
     return Align(
       alignment: Alignment.centerLeft,
       child: ConstrainedBox(
@@ -142,7 +142,7 @@ class DocumentMessageCard extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          message.attachmentName ?? '导入文档',
+                          message.attachmentName ?? s.importDocumentLabel,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: tokens.textTheme.bodyMedium?.copyWith(
@@ -153,7 +153,7 @@ class DocumentMessageCard extends StatelessWidget {
                         const SizedBox(height: 2),
                         Text(
                           message.attachmentNote ??
-                              '${message.text.length} 字',
+                              s.charCount(message.text.length),
                           style: tokens.textTheme.bodySmall?.copyWith(
                             color: scheme.onSurfaceVariant,
                           ),
@@ -189,15 +189,17 @@ class _DocumentViewPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = KitTheme.of(context);
+    final strings = KitStringsScope.of(context);
+    final s = DayGetStrings.of(context);
     return Scaffold(
       body: Column(
         children: [
           Header(
-            title: message.attachmentName ?? '导入文档',
+            title: message.attachmentName ?? s.importDocumentLabel,
             leading1: IconButton(
               onPressed: () => Navigator.of(context).maybePop(),
               icon: Icon(themedIcon(context, Icons.arrow_back)),
-              tooltip: '返回',
+              tooltip: strings.back,
             ),
           ),
           Expanded(
@@ -223,7 +225,7 @@ class _DocumentViewPage extends StatelessWidget {
                   Align(
                     alignment: Alignment.centerRight,
                     child: SmallSecondaryButton(
-                      text: '关闭',
+                      text: strings.close,
                       onPressed: () => Navigator.of(context).maybePop(),
                     ),
                   ),

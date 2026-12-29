@@ -16,6 +16,7 @@ import '../chat/annotation.dart';
 import '../chat/batch_question.dart';
 import '../chat/conversation_controller.dart';
 import '../chat/conversation_message.dart';
+import '../i18n/dayget_strings.dart';
 import 'annotation_composer.dart';
 import 'annotatable_text.dart';
 
@@ -124,7 +125,7 @@ class _AnnotatedAnswerState extends State<AnnotatedAnswer> {
       case AnnotationComposerAction.reselect:
         showAppNotice(
           context,
-          message: '请在原文上重新划选要引用的句子',
+          message: DayGetStrings.of(context).reselectOnDocumentNotice,
         );
         return;
       case AnnotationComposerAction.highlightOnly:
@@ -147,6 +148,7 @@ class _AnnotatedAnswerState extends State<AnnotatedAnswer> {
   @override
   Widget build(BuildContext context) {
     final tokens = KitTheme.of(context);
+    final s = DayGetStrings.of(context);
     final message = widget.message;
     final controller = widget.controller;
     final document = message.document;
@@ -241,7 +243,9 @@ class _AnnotatedAnswerState extends State<AnnotatedAnswer> {
                   children: [
                     SmallSecondaryButton(
                       key: ValueKey('batch-ask-${message.id}'),
-                      text: batchBusy ? '批问中…' : '批问 ${candidates.length} 条',
+                      text: batchBusy
+                          ? s.batchAsking
+                          : s.batchAskButton(candidates.length),
                       enabled:
                           !batchBusy && controller.batchBusyMessageId == null,
                       onPressed: () {
@@ -266,10 +270,7 @@ class _AnnotatedAnswerState extends State<AnnotatedAnswer> {
               ],
               if (orphans.isNotEmpty) ...[
                 SizedBox(height: themedSpace(context, 10)),
-                _OrphanSection(
-                  message: message,
-                  orphans: orphans,
-                ),
+                _OrphanSection(message: message, orphans: orphans),
               ],
             ],
           ),
@@ -299,6 +300,7 @@ class _AnnotationExpansionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = KitTheme.of(context);
     final scheme = tokens.colorScheme;
+    final s = DayGetStrings.of(context);
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
       decoration: BoxDecoration(
@@ -329,18 +331,18 @@ class _AnnotationExpansionCard extends StatelessWidget {
               ),
               TextActionButton(
                 key: ValueKey('delete-annotation-${annotation.id}'),
-                text: '删除',
+                text: s.deleteAction,
                 onPressed: onDelete,
               ),
             ],
           ),
           if (annotation.hasQuestion) ...[
             const SizedBox(height: 4),
-            _LabeledLine(label: '问题', text: annotation.question!),
+            _LabeledLine(label: s.questionLabel, text: annotation.question!),
           ] else ...[
             const SizedBox(height: 4),
             Text(
-              '纯高亮（没有问题，不参与批问）',
+              s.pureHighlightNoQuestion,
               style: tokens.textTheme.bodySmall?.copyWith(
                 color: scheme.onSurfaceVariant,
               ),
@@ -348,11 +350,11 @@ class _AnnotationExpansionCard extends StatelessWidget {
           ],
           if (answer != null) ...[
             SizedBox(height: themedSpace(context, 8)),
-            _LabeledLine(label: '回答', text: answer!.text),
+            _LabeledLine(label: s.answerLabel, text: answer!.text),
           ] else if (annotation.hasQuestion) ...[
             SizedBox(height: themedSpace(context, 6)),
             Text(
-              '还没有回答，点「批问」可一起问',
+              s.noAnswerYetPrompt,
               style: tokens.textTheme.bodySmall?.copyWith(
                 color: scheme.onSurfaceVariant,
               ),
@@ -410,6 +412,7 @@ class _AnnotationBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = KitTheme.of(context);
     final scheme = tokens.colorScheme;
+    final s = DayGetStrings.of(context);
     final alpha = expanded
         ? (tokens.isDark ? 0.30 : 0.14)
         : (tokens.isDark ? 0.18 : 0.08);
@@ -440,7 +443,9 @@ class _AnnotationBadge extends StatelessWidget {
                     const SizedBox(width: 6),
                     Flexible(
                       child: Text(
-                        annotation.hasQuestion ? annotation.question! : '高亮',
+                        annotation.hasQuestion
+                            ? annotation.question!
+                            : s.highlightLabel,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: tokens.textTheme.labelMedium?.copyWith(
@@ -450,11 +455,7 @@ class _AnnotationBadge extends StatelessWidget {
                     ),
                     if (answer != null) ...[
                       const SizedBox(width: 4),
-                      Icon(
-                        Icons.check_circle,
-                        size: 14,
-                        color: scheme.primary,
-                      ),
+                      Icon(Icons.check_circle, size: 14, color: scheme.primary),
                     ],
                   ],
                 ),
@@ -481,10 +482,7 @@ class _AnnotationBadge extends StatelessWidget {
 
 /// 失配标注区：不静默丢、不错锚（详情直接就地展示）。
 class _OrphanSection extends StatelessWidget {
-  const _OrphanSection({
-    required this.message,
-    required this.orphans,
-  });
+  const _OrphanSection({required this.message, required this.orphans});
 
   final ConversationMessage message;
   final List<Annotation> orphans;
@@ -493,6 +491,7 @@ class _OrphanSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = KitTheme.of(context);
     final scheme = tokens.colorScheme;
+    final s = DayGetStrings.of(context);
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -511,7 +510,7 @@ class _OrphanSection extends StatelessWidget {
               ),
               const SizedBox(width: 6),
               Text(
-                '未定位标注（${orphans.length}）',
+                s.orphanSectionTitle(orphans.length),
                 style: tokens.textTheme.labelLarge?.copyWith(
                   color: scheme.onSurfaceVariant,
                 ),
@@ -531,16 +530,16 @@ class _OrphanSection extends StatelessWidget {
                   ),
                   if (annotation.question != null)
                     Text(
-                      '问题：${annotation.question}',
+                      s.questionLine(annotation.question!),
                       style: tokens.textTheme.bodySmall,
                     ),
                   if (message.answerFor(annotation) != null)
                     Text(
-                      '回答：${message.answerFor(annotation)!.text}',
+                      s.answerLine(message.answerFor(annotation)!.text),
                       style: tokens.textTheme.bodySmall,
                     ),
                   Text(
-                    '原文已变化，无法定位',
+                    s.orphanCannotLocate,
                     style: tokens.textTheme.bodySmall?.copyWith(
                       color: scheme.onSurfaceVariant,
                     ),

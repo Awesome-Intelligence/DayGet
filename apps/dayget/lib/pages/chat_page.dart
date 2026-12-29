@@ -16,10 +16,7 @@ import 'package:kit/kit_ui.dart'
         themedInsets,
         themedSpace;
 import 'package:kit_agent/kit_agent.dart'
-    show
-        AiAvailabilityController,
-        AiAvailabilityReason,
-        AiConsentController;
+    show AiAvailabilityController, AiAvailabilityReason, AiConsentController;
 import 'package:material_ui/material_ui.dart';
 
 import '../chat/annotation.dart';
@@ -28,9 +25,12 @@ import '../chat/conversation_controller.dart';
 import '../chat/conversation_message.dart';
 import '../chat/document_import.dart';
 import '../chat/document_picker.dart';
+import '../i18n/dayget_strings.dart';
+import '../shell/dayget_shell_scope.dart';
 import '../widgets/annotation_composer.dart';
 import '../widgets/annotatable_text.dart';
 import '../widgets/chat_bubbles.dart';
+import '../widgets/shell_controls.dart';
 import 'annotation_list_page.dart';
 
 /// 对话页：输入发送 → kit-agent 流式回复（带多轮历史）→ 历史落盘恢复。
@@ -55,10 +55,10 @@ class ChatPage extends StatefulWidget {
   final DocumentPicker? documentPicker;
 
   @override
-  State<ChatPage> createState() => _ChatPageState();
+  State<ChatPage> createState() => ChatPageState();
 }
 
-class _ChatPageState extends State<ChatPage> {
+class ChatPageState extends State<ChatPage> {
   final TextEditingController _input = TextEditingController();
   final ScrollController _scroll = ScrollController();
   final Map<String, GlobalKey> _messageKeys = <String, GlobalKey>{};
@@ -104,13 +104,13 @@ class _ChatPageState extends State<ChatPage> {
   Future<void> _presentConsentDialog() async {
     if (_consentDialogOpen || !mounted) return;
     _consentDialogOpen = true;
+    final s = DayGetStrings.of(context);
     final agreed = await ConfirmDialog.show(
       context,
-      title: '使用 AI 前请确认',
-      message: '你在对话里输入的内容会发送给 AI 服务，用于生成回复。'
-          '拒绝后仅 AI 对话不可用，本地记录照常保留。',
-      confirmText: '同意',
-      dismissText: '拒绝',
+      title: s.consentTitle,
+      message: s.consentMessage,
+      confirmText: s.consentAgree,
+      dismissText: s.consentDeny,
     );
     _consentDialogOpen = false;
     if (!mounted) return;
@@ -153,31 +153,39 @@ class _ChatPageState extends State<ChatPage> {
   /// 在示例回答上划句提问：把引用句和问题作为一条真实提问发给 AI。
   Future<void> _sendExampleQuestion(String quote, String question) async {
     if (widget.controller.busy) return;
+    final s = DayGetStrings.of(context);
     final q = question.trim();
-    final prompt = q.isEmpty ? '请解释这句话：「$quote」' : '关于「$quote」：$q';
+    final prompt = q.isEmpty
+        ? s.explainQuotePrompt(quote)
+        : s.askAboutQuote(quote, q);
     if (!await _ensureAiAvailable()) return;
     if (!mounted) return;
     await widget.controller.send(prompt);
   }
 
   /// 导入 txt / md 文件为对话上下文（PDF 等不支持的格式明确提示，不假装成功）。
+  /// 供顶栏导入按钮与侧边栏「导入」入口共用。
+  Future<void> importDocument() => _importDocument();
+
   Future<void> _importDocument() async {
     if (widget.controller.busy) return;
+    final s = DayGetStrings.of(context);
     final picker = widget.documentPicker ?? const MethodChannelDocumentPicker();
     PickedDocument? picked;
     try {
       picked = await picker.pick();
     } on DocumentPickerUnavailable {
-      if (mounted) widget.controller.addSystemMessage('当前环境不支持选择文件');
+      if (mounted) widget.controller.addSystemMessage(s.pickerUnavailable);
       return;
     } catch (_) {
-      if (mounted) widget.controller.addSystemMessage('无法打开文件选择器，请稍后重试');
+      if (mounted) widget.controller.addSystemMessage(s.pickerOpenFailed);
       return;
     }
     if (picked == null || !mounted) return; // 用户取消
     final outcome = DocumentImporter.importBytes(
       name: picked.name,
       bytes: picked.bytes,
+      strings: s,
     );
     if (!mounted) return;
     if (!outcome.ok) {
@@ -188,23 +196,34 @@ class _ChatPageState extends State<ChatPage> {
   }
 
   void _micNotReady() {
-    showAppNotice(context, message: '语音输入暂未接入');
+    showAppNotice(context, message: DayGetStrings.of(context).micNotReady);
+  }
+
+  /// 从标注清单跳回原文并展开对应标注（供导航外壳调用）。
+  void jumpToAnnotation(String messageId, String annotationId) {
+    if (!mounted) return;
+    setState(() {
+      _focusMessageId = messageId;
+      _focusAnnotationId = annotationId;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _scrollToMessage(messageId);
+    });
   }
 
   Future<void> _openAnnotationList() async {
+    final shell = DayGetShellScope.maybeOf(context);
+    if (shell != null) {
+      shell.onSelect(DayGetSection.annotations);
+      return;
+    }
     final target = await Navigator.of(context).push<AnnotationJumpTarget>(
       MaterialPageRoute<AnnotationJumpTarget>(
         builder: (_) => AnnotationListPage(controller: widget.controller),
       ),
     );
     if (!mounted || target == null) return;
-    setState(() {
-      _focusMessageId = target.messageId;
-      _focusAnnotationId = target.annotationId;
-    });
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _scrollToMessage(target.messageId);
-    });
+    jumpToAnnotation(target.messageId, target.annotationId);
   }
 
   Future<void> _scrollToMessage(String messageId) async {
@@ -222,34 +241,38 @@ class _ChatPageState extends State<ChatPage> {
   Widget build(BuildContext context) {
     final tokens = KitTheme.of(context);
     final strings = KitStringsScope.of(context);
+    final s = DayGetStrings.of(context);
+    final sidebar = dayGetSidebarButton(context);
+    final back = dayGetBackButton(
+      context,
+      onPopFallback: () => Navigator.of(context).maybePop(),
+    );
     return Scaffold(
       body: ListenableBuilder(
         listenable: widget.controller,
         builder: (context, _) {
           final messages = widget.controller.messages;
           final availability = widget.availability.current;
-          final showBanner = !availability.isAvailable &&
+          final showBanner =
+              !availability.isAvailable &&
               availability.reason != AiAvailabilityReason.consentRequired;
           final busy = widget.controller.busy;
           return Column(
             children: [
               Header(
-                title: 'AI 对话',
-                leading1: IconButton(
-                  onPressed: () => Navigator.of(context).maybePop(),
-                  icon: Icon(themedIcon(context, Icons.arrow_back)),
-                  tooltip: strings.back,
-                ),
+                title: s.chatTitle,
+                leading1: sidebar ?? back,
+                leading2: sidebar == null ? null : back,
                 action1: IconButton(
                   onPressed: busy ? null : _importDocument,
                   icon: Icon(themedIcon(context, Icons.attach_file)),
-                  tooltip: '导入文件',
+                  tooltip: s.importFileTooltip,
                 ),
                 action2: IconButton(
                   key: const ValueKey('open-annotation-list'),
                   onPressed: busy ? null : _openAnnotationList,
                   icon: Icon(themedIcon(context, Icons.bookmarks_outlined)),
-                  tooltip: '标注清单',
+                  tooltip: s.annotationListTitle,
                 ),
               ),
               if (showBanner)
@@ -260,7 +283,8 @@ class _ChatPageState extends State<ChatPage> {
                   ),
                   child: AppNotice(
                     message: strings.aiUnavailableMessage(availability.reason),
-                    severity: availability.reason ==
+                    severity:
+                        availability.reason ==
                             AiAvailabilityReason.notConfigured
                         ? NoticeSeverity.warning
                         : NoticeSeverity.info,
@@ -296,8 +320,8 @@ class _ChatPageState extends State<ChatPage> {
                                     controller: widget.controller,
                                     focusAnnotationId:
                                         message.id == _focusMessageId
-                                            ? _focusAnnotationId
-                                            : null,
+                                        ? _focusAnnotationId
+                                        : null,
                                   ),
                                 ),
                             ],
@@ -317,9 +341,9 @@ class _ChatPageState extends State<ChatPage> {
                           value: _input.text,
                           controller: _input,
                           onValueChange: (_) {},
-                          placeholder: '说点什么…',
+                          placeholder: s.composerPlaceholder,
                           onMicTap: _micNotReady,
-                          micContentDescription: '语音输入',
+                          micContentDescription: s.micDescription,
                           onSubmit: busy ? null : _send,
                         ),
                       ),
@@ -354,16 +378,7 @@ class _ChatPageState extends State<ChatPage> {
   }
 }
 
-/// 示例回答（第一屏空状态的可动手示例）：一段学习类回答，其中一句话
-/// 已划线高亮并挂了一条批问与简短回答；用户可在示例上真划一句弹提问框。
-const String exampleAnswerMarkdown =
-    '光合作用是绿色植物利用光能，把二氧化碳和水合成有机物并释放氧气的过程。\n\n'
-    '**叶绿体**是完成这一过程的场所，它含有的叶绿素能吸收光能。\n\n'
-    '这一过程把光能转变成化学能储存在有机物中，是大多数生物能量和氧气的来源。';
-const String exampleHighlightSentence = '叶绿体是完成这一过程的场所，它含有的叶绿素能吸收光能。';
-const String exampleQuestion = '叶绿体在光合作用里起什么作用？';
-const String exampleAnswerShort = '叶绿体是光合作用的场所，里面的叶绿素能吸收光能。';
-
+/// 第一屏空状态：忙碌/标题/副标题 + 可动手示例回答。
 class _EmptyChat extends StatelessWidget {
   const _EmptyChat({required this.busy, required this.onAsk});
 
@@ -373,30 +388,28 @@ class _EmptyChat extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = KitTheme.of(context);
+    final s = DayGetStrings.of(context);
     return SingleChildScrollView(
-      padding: themedInsets(
-        context,
-        const EdgeInsets.fromLTRB(16, 12, 16, 16),
-      ),
+      padding: themedInsets(context, const EdgeInsets.fromLTRB(16, 12, 16, 16)),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            busy ? 'AI 正在思考…' : '开始和 AI 对话吧',
+            busy ? s.emptyChatBusy : s.emptyChatTitle,
             textAlign: TextAlign.center,
             style: tokens.textTheme.titleMedium,
           ),
           SizedBox(height: themedSpace(context, 6)),
           Text(
-            '划线提问，把 AI 回答学懂',
+            s.emptyChatSubtitle,
             textAlign: TextAlign.center,
             style: tokens.textTheme.bodyMedium?.copyWith(
               color: tokens.colorScheme.onSurfaceVariant,
             ),
           ),
           SizedBox(height: themedSpace(context, 16)),
-          _ExampleAnswer(onAsk: onAsk),
+          _ExampleAnswer(strings: s, onAsk: onAsk),
         ],
       ),
     );
@@ -404,8 +417,9 @@ class _EmptyChat extends StatelessWidget {
 }
 
 class _ExampleAnswer extends StatefulWidget {
-  const _ExampleAnswer({required this.onAsk});
+  const _ExampleAnswer({required this.strings, required this.onAsk});
 
+  final DayGetStrings strings;
   final Future<void> Function(String quote, String question) onAsk;
 
   @override
@@ -415,9 +429,9 @@ class _ExampleAnswer extends StatefulWidget {
 class _ExampleAnswerState extends State<_ExampleAnswer> {
   final GlobalKey<AnnotatableTextState> _textKey =
       GlobalKey<AnnotatableTextState>();
-  late final AnswerDocument _document;
-  late final Annotation _annotation;
-  late final ConversationMessage _message;
+  late AnswerDocument _document;
+  late Annotation _annotation;
+  late ConversationMessage _message;
   AnnotationRange? _pendingRange;
   bool _composerOpen = false;
   bool _demoExpanded = true;
@@ -425,29 +439,42 @@ class _ExampleAnswerState extends State<_ExampleAnswer> {
   @override
   void initState() {
     super.initState();
+    _buildExample();
+  }
+
+  @override
+  void didUpdateWidget(_ExampleAnswer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.strings != widget.strings) {
+      _buildExample();
+    }
+  }
+
+  void _buildExample() {
+    final s = widget.strings;
     _document = AnswerDocument.parse(
-      exampleAnswerMarkdown,
+      s.exampleAnswerMarkdown,
       messageId: 'example',
     );
-    final start = _document.plainText.indexOf(exampleHighlightSentence);
-    final end = start + exampleHighlightSentence.length;
+    final start = _document.plainText.indexOf(s.exampleHighlightSentence);
+    final end = start + s.exampleHighlightSentence.length;
     _annotation = Annotation.create(
       id: 'example-a1',
       messageId: 'example',
       documentText: _document.plainText,
       start: start,
       end: end,
-      question: exampleQuestion,
+      question: s.exampleQuestion,
     ).withAnswer('example-ans');
     _message = ConversationMessage(
       id: 'example',
       seq: 0,
       role: MessageRole.assistant,
-      text: exampleAnswerMarkdown,
+      text: s.exampleAnswerMarkdown,
       document: _document,
       annotations: [_annotation],
-      answers: const [
-        AnnotationAnswer(id: 'example-ans', text: exampleAnswerShort),
+      answers: [
+        AnnotationAnswer(id: 'example-ans', text: s.exampleAnswerShort),
       ],
     );
   }
@@ -488,7 +515,10 @@ class _ExampleAnswerState extends State<_ExampleAnswer> {
       case AnnotationComposerAction.cancel:
         return;
       case AnnotationComposerAction.reselect:
-        showAppNotice(context, message: '请在示例上重新划选要引用的句子');
+        showAppNotice(
+          context,
+          message: DayGetStrings.of(context).exampleReselectNotice,
+        );
         return;
       case AnnotationComposerAction.highlightOnly:
         return;
@@ -502,6 +532,7 @@ class _ExampleAnswerState extends State<_ExampleAnswer> {
   Widget build(BuildContext context) {
     final tokens = KitTheme.of(context);
     final scheme = tokens.colorScheme;
+    final s = widget.strings;
     return Container(
       key: const ValueKey('example-answer'),
       padding: themedInsets(
@@ -529,7 +560,7 @@ class _ExampleAnswerState extends State<_ExampleAnswer> {
               ),
               const SizedBox(width: 6),
               Text(
-                '示例回答',
+                s.exampleAnswerLabel,
                 style: tokens.textTheme.labelMedium?.copyWith(
                   color: scheme.onSurfaceVariant,
                 ),
@@ -554,7 +585,7 @@ class _ExampleAnswerState extends State<_ExampleAnswer> {
               Icon(Icons.touch_app_outlined, size: 16, color: scheme.primary),
               const SizedBox(width: 6),
               Text(
-                '试试划一下这句话',
+                s.exampleTapHint,
                 style: tokens.textTheme.labelMedium?.copyWith(
                   color: scheme.primary,
                 ),
@@ -587,22 +618,19 @@ class _ExampleAnswerState extends State<_ExampleAnswer> {
                       const SizedBox(width: 6),
                       Expanded(
                         child: Text(
-                          exampleQuestion,
+                          s.exampleQuestion,
                           style: tokens.textTheme.labelMedium?.copyWith(
                             color: scheme.onSurface,
                           ),
                         ),
                       ),
-                      Icon(
-                        Icons.check_circle,
-                        size: 14,
-                        color: scheme.primary,
-                      ),
+                      Icon(Icons.check_circle, size: 14, color: scheme.primary),
                     ],
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    _message.answerFor(_annotation)?.text ?? exampleAnswerShort,
+                    _message.answerFor(_annotation)?.text ??
+                        s.exampleAnswerShort,
                     style: tokens.textTheme.bodySmall?.copyWith(
                       color: scheme.onSurfaceVariant,
                     ),

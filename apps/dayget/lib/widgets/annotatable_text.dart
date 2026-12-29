@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../chat/annotation.dart';
 import '../chat/answer_document.dart';
 import '../chat/content_block.dart';
+import '../i18n/dayget_strings.dart';
 
 /// 一段可划线选词的连续回答文本（整段一个 SelectableText）：
 ///
@@ -151,7 +152,8 @@ class AnnotatableTextState extends State<AnnotatableText> {
     return recognizer;
   }
 
-  Widget _contextMenu(EditableTextState state) {
+  Widget _contextMenu(BuildContext context, EditableTextState state) {
+    final s = DayGetStrings.of(context);
     final items = List<ContextMenuButtonItem>.from(
       state.contextMenuButtonItems,
     );
@@ -160,7 +162,7 @@ class AnnotatableTextState extends State<AnnotatableText> {
       if (widget.onAskRequested != null) {
         items.add(
           ContextMenuButtonItem(
-            label: '标注提问',
+            label: s.menuAskAnnotation,
             onPressed: () {
               _selectionDebounce?.cancel();
               state.hideToolbar();
@@ -172,7 +174,7 @@ class AnnotatableTextState extends State<AnnotatableText> {
       if (widget.onHighlightRequested != null) {
         items.add(
           ContextMenuButtonItem(
-            label: '高亮',
+            label: s.highlightLabel,
             onPressed: () {
               _selectionDebounce?.cancel();
               state.hideToolbar();
@@ -281,8 +283,8 @@ class AnnotatableTextState extends State<AnnotatableText> {
           .where((a) => a.start <= start && a.end >= end)
           .toList(growable: false);
       var style = _baseStyle(context, block?.type);
-      Color? background = (block?.type == BlockType.code ||
-              block?.type == BlockType.table)
+      Color? background =
+          (block?.type == BlockType.code || block?.type == BlockType.table)
           ? codeBackground
           : null;
       if (styles.contains(InlineStyle.bold)) {
@@ -308,10 +310,7 @@ class AnnotatableTextState extends State<AnnotatableText> {
       if (covering.isNotEmpty) {
         background = highlight;
         final first = covering.first;
-        recognizer = _recognizerFor(
-          first,
-          () => widget.onAnnotationTap(first),
-        );
+        recognizer = _recognizerFor(first, () => widget.onAnnotationTap(first));
       }
       if (pending != null &&
           pending.isValid &&
@@ -343,7 +342,7 @@ class AnnotatableTextState extends State<AnnotatableText> {
       key: ValueKey('selectable-$_selectionEpoch-${widget.document.hashCode}'),
       focusNode: _focusNode,
       onSelectionChanged: _handleSelectionChanged,
-      contextMenuBuilder: (ctx, state) => _contextMenu(state),
+      contextMenuBuilder: (ctx, state) => _contextMenu(ctx, state),
     );
   }
 }

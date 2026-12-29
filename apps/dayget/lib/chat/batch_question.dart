@@ -35,9 +35,9 @@ abstract final class BatchQuestion {
   /// 挑出可进批问的标注：active 且有非空问题（纯高亮不进、orphan 不进）。
   /// 调用方按显示序号排好序传入。
   static List<Annotation> candidates(Iterable<Annotation> annotations) => [
-        for (final a in annotations)
-          if (a.isActive && a.hasQuestion) a,
-      ];
+    for (final a in annotations)
+      if (a.isActive && a.hasQuestion) a,
+  ];
 
   /// 组装单次批问请求文本（按传入顺序编号 1..N）。
   static String buildPrompt({
@@ -45,32 +45,37 @@ abstract final class BatchQuestion {
     required List<Annotation> annotations,
   }) {
     final context = answerText.length > maxAnswerContextChars
+        // i18n:allow: 批问提示词（发给模型的中文指令，非界面文案）
         ? '${answerText.substring(0, maxAnswerContextChars)}\n（原文过长，以下仅节选前 $maxAnswerContextChars 字）'
         : answerText;
     final buffer = StringBuffer()
+      // i18n:allow: 批问提示词（发给模型的中文指令，非界面文案）
       ..writeln('下面是一段 AI 回答，用户对其中若干片段提出了问题。')
+      // i18n:allow: 批问提示词（发给模型的中文指令，非界面文案）
       ..writeln('请按序号逐条回答，只返回一个 JSON 数组，不要输出其他内容。')
+      // i18n:allow: 批问提示词（发给模型的中文协议说明，非界面文案）
       ..writeln('数组每一项格式：{"annotationId":"标注id","answer":"回答文本"}。')
       ..writeln()
+      // i18n:allow: 批问提示词（发给模型的中文指令，非界面文案）
       ..writeln('【原文】')
       ..writeln(context)
       ..writeln()
+      // i18n:allow: 批问提示词（发给模型的中文指令，非界面文案）
       ..writeln('【标注问题】');
     for (var i = 0; i < annotations.length; i++) {
       final a = annotations[i];
       buffer
         ..writeln('${i + 1}. annotationId=${a.id}')
+        // i18n:allow: 批问提示词（发给模型的中文指令，非界面文案）
         ..writeln('   片段：「${a.quote}」')
+        // i18n:allow: 批问提示词（发给模型的中文指令，非界面文案）
         ..writeln('   问题：${a.question}');
     }
     return buffer.toString().trimRight();
   }
 
   /// 解析模型响应并映射回标注；容错缺条/多条/坏格式。
-  static BatchParseResult parse(
-    String response,
-    List<Annotation> annotations,
-  ) {
+  static BatchParseResult parse(String response, List<Annotation> annotations) {
     final idToAnnotation = {for (final a in annotations) a.id: a};
     final rawAnswers = <String, String>{};
     var extra = 0;
@@ -180,9 +185,12 @@ abstract final class BatchQuestion {
     Map<String, Annotation> idToAnnotation,
   ) {
     if (entry is! Map) return null;
+    // i18n:allow: 模型响应字段别名（兼容中文键，非界面文案）
     var answer = entry['answer'] ?? entry['text'] ?? entry['回答'];
+    // i18n:allow: 模型响应字段别名（兼容中文键，非界面文案）
     final id = entry['annotationId'] ?? entry['id'] ?? entry['标注id'];
     final indexRaw =
+        // i18n:allow: 模型响应字段别名（兼容中文键，非界面文案）
         entry['index'] ?? entry['number'] ?? entry['序号'] ?? entry['no'];
     String? annotationId;
     if (id is String && idToAnnotation.containsKey(id)) {
@@ -230,7 +238,8 @@ abstract final class BatchQuestion {
       final match = linePattern.firstMatch(line);
       if (match != null) {
         flush();
-        final raw = match.group(1) ??
+        final raw =
+            match.group(1) ??
             match.group(2) ??
             match.group(3) ??
             _circledToNumber(match.group(4)!);

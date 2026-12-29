@@ -3,6 +3,8 @@ import 'dart:typed_data';
 
 import 'package:kit/kit.dart' show MarkdownPlainText;
 
+import '../i18n/dayget_strings.dart';
+
 /// 一次选择的文件原始内容（平台选择器返回）。
 class PickedDocument {
   const PickedDocument({required this.name, required this.bytes});
@@ -22,6 +24,7 @@ class ImportedDocument {
     required this.content,
     required this.originalLength,
     required this.truncated,
+    this.notice,
   });
 
   final String name;
@@ -38,9 +41,7 @@ class ImportedDocument {
   final bool truncated;
 
   /// 截断提示；未截断为 null。
-  String? get notice => truncated
-      ? '内容较长，已截取前 ${content.length} 字（原文共 $originalLength 字）'
-      : null;
+  final String? notice;
 }
 
 /// 导入结果：成功带 [document]，失败带用户可读 [error]（不抛异常、不假装成功）。
@@ -69,37 +70,34 @@ abstract final class DocumentImporter {
   static DocumentImportOutcome importBytes({
     required String name,
     required List<int> bytes,
+    DayGetStrings strings = DayGetStrings.chinese,
   }) {
     final ext = extensionOf(name);
     if (ext == null || ext.isEmpty) {
-      return const DocumentImportOutcome.failed('不支持的文件格式（缺少扩展名），目前仅支持 txt / md');
+      return DocumentImportOutcome.failed(strings.importNoExtension);
     }
     if (ext == 'pdf') {
-      return const DocumentImportOutcome.failed(
-        '暂不支持导入 PDF 文件：当前底座缺少 PDF 解析能力（已登记底座优化点），目前仅支持 txt / md',
-      );
+      return DocumentImportOutcome.failed(strings.importPdfUnsupported);
     }
     if (!supportedExtensions.contains(ext)) {
-      return DocumentImportOutcome.failed(
-        '不支持的文件格式：.$ext（目前仅支持 txt / md）',
-      );
+      return DocumentImportOutcome.failed(strings.importUnsupportedFormat(ext));
     }
     if (bytes.length > maxBytes) {
-      return const DocumentImportOutcome.failed('文件过大（上限 5 MB），未导入，请拆分后再试');
+      return DocumentImportOutcome.failed(strings.importTooLarge);
     }
 
     String decoded;
     try {
       decoded = utf8.decode(bytes);
     } catch (_) {
-      return const DocumentImportOutcome.failed('无法读取文件内容：不是有效的 UTF-8 文本');
+      return DocumentImportOutcome.failed(strings.importNotUtf8);
     }
     final normalized = decoded.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
     final text = ext == 'txt'
         ? normalized.trim()
         : MarkdownPlainText.plain(normalized).trim();
     if (text.isEmpty) {
-      return const DocumentImportOutcome.failed('文件内容为空，未导入');
+      return DocumentImportOutcome.failed(strings.importEmpty);
     }
 
     final length = text.length;
@@ -120,6 +118,9 @@ abstract final class DocumentImporter {
         content: content,
         originalLength: length,
         truncated: truncated,
+        notice: truncated
+            ? strings.importTruncatedNotice(content.length, length)
+            : null,
       ),
     );
   }

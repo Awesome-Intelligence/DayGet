@@ -4,6 +4,7 @@ import 'package:dayget/chat/answer_document.dart';
 import 'package:dayget/chat/conversation_message.dart';
 import 'package:dayget/chat/conversation_repository.dart';
 import 'package:dayget/chat/dayget_storage.dart';
+import 'package:dayget/pages/annotation_list_page.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kit/kit.dart'
     show JsonCodec, MemoryEntityStore, MemoryStorageBackend;
@@ -566,7 +567,7 @@ void main() {
 
     await tester.tap(find.byTooltip('标注清单'));
     await tester.pumpAndSettle();
-    expect(find.text('标注清单'), findsOneWidget);
+    expect(find.byType(AnnotationListPage), findsOneWidget);
     expect(find.byKey(const ValueKey('annotation-list-item-a1')), findsOneWidget);
     expect(find.byKey(const ValueKey('annotation-list-item-a2')), findsOneWidget);
     expect(find.byKey(const ValueKey('annotation-list-item-a3')), findsOneWidget);
@@ -581,12 +582,12 @@ void main() {
     // 未定位（orphan）不能跳转：点了仍留在清单页。
     await tester.tap(find.byKey(const ValueKey('annotation-list-item-a4')));
     await tester.pumpAndSettle();
-    expect(find.text('标注清单'), findsOneWidget);
+    expect(find.byType(AnnotationListPage), findsOneWidget);
 
     // 点 a2 → 回到对话原文位置并展开该标注。
     await tester.tap(find.byKey(const ValueKey('annotation-list-item-a2')));
     await tester.pumpAndSettle();
-    expect(find.text('标注清单'), findsNothing);
+    expect(find.byType(AnnotationListPage), findsNothing);
     expect(find.byType(SelectableText), findsOneWidget);
     expect(
       find.byKey(const ValueKey('annotation-expansion-a2')),

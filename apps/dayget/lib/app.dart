@@ -1,9 +1,16 @@
 import 'dart:async';
 
-import 'package:kit/kit.dart'
-    show AppLanguage, AppSettings, ThemeStyle;
+import 'package:kit/kit.dart' show AppLanguage, AppSettings, ThemeStyle;
 import 'package:kit/kit_ui.dart'
-    show KitAppShell, ThemeOptions;
+    show
+        KitAdaptiveShell,
+        KitAppShell,
+        KitNavDestination,
+        KitNarrowSidebarMode,
+        KitSidebarAction,
+        KitSidebarController,
+        KitTheme,
+        ThemeOptions;
 import 'package:kit_agent/kit_agent.dart'
     show
         AgentMode,
@@ -16,9 +23,12 @@ import 'package:material_ui/material_ui.dart';
 import 'chat/conversation_controller.dart';
 import 'chat/dayget_storage.dart';
 import 'chat/document_picker.dart';
+import 'i18n/dayget_strings.dart';
+import 'pages/annotation_list_page.dart';
 import 'pages/chat_page.dart';
 import 'pages/home_page.dart';
 import 'pages/settings_page.dart';
+import 'shell/dayget_shell_scope.dart';
 
 /// 当前版本号（空壳期写常量；接 package_info_plus 之前它就是 App 版本）。
 const String appVersion = '0.1.0';
@@ -99,8 +109,8 @@ class _DayGetAppState extends State<DayGetApp> {
       createAgentRuntime(AgentMode.local, apiKey: _apiKeyFromEnvironment);
   late final AiAvailabilityController _availability = AiAvailabilityController(
     consent: _consent,
-    configured: widget.agentRuntime != null ||
-        _apiKeyFromEnvironment.isNotEmpty,
+    configured:
+        widget.agentRuntime != null || _apiKeyFromEnvironment.isNotEmpty,
   );
   late final ConversationController _chat = ConversationController(
     runtime: _runtime,
@@ -110,12 +120,20 @@ class _DayGetAppState extends State<DayGetApp> {
   @override
   void initState() {
     super.initState();
+    _settings.addListener(_syncChatStrings);
+    _syncChatStrings();
     unawaited(_chat.load());
     unawaited(_consent.load());
   }
 
+  /// 控制器里的系统提示（错误 / 批问结果）跟随当前界面语言。
+  void _syncChatStrings() {
+    _chat.strings = DayGetStrings.forLanguage(_settings.value.language);
+  }
+
   @override
   void dispose() {
+    _settings.removeListener(_syncChatStrings);
     _chat.dispose();
     _availability.dispose();
     _consent.dispose();
@@ -137,8 +155,9 @@ class _DayGetAppState extends State<DayGetApp> {
   }
 }
 
-/// 应用外壳 —— 主题/文案/语言/深浅/无障碍全部交给底座 [KitAppShell]：
+/// 应用外壳 —— 主题/文案/语言/无障碍全部交给底座 [KitAppShell]：
 /// 只用 `ThemeOptions` 选底座 iOS 26 风格与强调色，不自己拼 tokens 或 ThemeData。
+/// app 自有文案经底座 `KitAppShell.appStrings` 注入 `AppStringsScope`。
 ///
 /// 强调色深浅双色由 `ThemeOptions.accentColor` / `accentColorDark` 声明，
 /// 底座按生效深浅自动选取；下游不再监听系统亮度或外观设置来手工换色。
@@ -175,7 +194,8 @@ class DayGetAppShell extends StatelessWidget {
           title: title,
           settings: current,
           themeOptions: dayGetThemeOptions,
-          home: _DayGetNavigator(
+          appStrings: DayGetStrings.forLanguage,
+          home: _DayGetShell(
             settings: settings,
             initialRoute: initialRoute,
             chat: chat,
@@ -189,9 +209,11 @@ class DayGetAppShell extends StatelessWidget {
   }
 }
 
-/// 页面导航：首页 `/`、设置页 `/settings`、对话页 `/chat`。
-class _DayGetNavigator extends StatelessWidget {
-  const _DayGetNavigator({
+/// 导航外壳：底座 [KitAdaptiveShell]（宽屏常驻侧边栏 / 手机推挤式侧边栏）。
+/// 侧边栏分组按 DayGet 现有业务页面注入：学习（对话、标注清单）、应用（设置），
+/// 首页为初始分区；「导入」是对话页里的既有流程，作为侧栏底部操作跳转并唤起选择器。
+class _DayGetShell extends StatefulWidget {
+  const _DayGetShell({
     required this.settings,
     required this.initialRoute,
     this.chat,
@@ -208,30 +230,158 @@ class _DayGetNavigator extends StatelessWidget {
   final DocumentPicker? documentPicker;
 
   @override
+  State<_DayGetShell> createState() => _DayGetShellState();
+}
+
+class _DayGetShellState extends State<_DayGetShell> {
+  final KitSidebarController _sidebarController = KitSidebarController();
+  final GlobalKey<ChatPageState> _chatKey = GlobalKey<ChatPageState>();
+  final List<DayGetSection> _history = <DayGetSection>[];
+  late DayGetSection _section = _initialSection;
+  bool _collapsed = false;
+
+  DayGetSection get _initialSection => switch (widget.initialRoute) {
+    'settings' => DayGetSection.settings,
+    'chat' => DayGetSection.chat,
+    _ => DayGetSection.home,
+  };
+
+  @override
+  void dispose() {
+    _sidebarController.dispose();
+    super.dispose();
+  }
+
+  void _select(DayGetSection next, {bool recordHistory = true}) {
+    if (next == _section) return;
+    if (recordHistory) _history.add(_section);
+    setState(() => _section = next);
+  }
+
+  void _back() {
+    if (_history.isNotEmpty) {
+      final previous = _history.removeLast();
+      setState(() => _section = previous);
+      return;
+    }
+    if (_section != DayGetSection.home) {
+      setState(() => _section = DayGetSection.home);
+    }
+  }
+
+  bool get _canGoBack => _history.isNotEmpty || _section != DayGetSection.home;
+
+  void _jumpToAnnotation(String messageId, String annotationId) {
+    _select(DayGetSection.chat, recordHistory: false);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _chatKey.currentState?.jumpToAnnotation(messageId, annotationId);
+    });
+  }
+
+  /// 侧栏「导入」：切到对话页并走对话页既有的文件选择/导入流程。
+  void _openImport() {
+    _select(DayGetSection.chat);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _chatKey.currentState?.importDocument();
+    });
+  }
+
+  /// 页头侧边栏按钮：窄屏推开/收起推挤式侧栏；宽屏切换常驻侧栏折叠。
+  void _onSidebarButton() {
+    final isWide =
+        MediaQuery.sizeOf(context).width >= KitAdaptiveShell.defaultBreakpoint;
+    if (isWide) {
+      setState(() => _collapsed = !_collapsed);
+    } else {
+      _sidebarController.toggle();
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final initial = switch (initialRoute) {
-      'settings' => '/settings',
-      'chat' => '/chat',
-      _ => '/',
-    };
-    return Navigator(
-      initialRoute: initial,
-      onGenerateRoute: (routeSettings) => MaterialPageRoute<void>(
-        settings: routeSettings,
-        builder: (_) => switch (routeSettings.name) {
-          '/settings' => SettingsPage(
-            settings: settings,
-            onSettingsChanged: (next) => settings.value = next,
-          ),
-          '/chat' when chat != null && consent != null && availability != null =>
-            ChatPage(
-              controller: chat!,
-              consent: consent!,
-              availability: availability!,
-              documentPicker: documentPicker,
+    final s = DayGetStrings.of(context);
+    final tokens = KitTheme.of(context);
+    final chat = widget.chat;
+    final chatReady =
+        chat != null && widget.consent != null && widget.availability != null;
+    return KitAdaptiveShell(
+      narrowSidebarMode: KitNarrowSidebarMode.push,
+      sidebarController: _sidebarController,
+      collapsed: _collapsed,
+      onCollapsedChanged: (value) => setState(() => _collapsed = value),
+      selectedIndex: _section.index,
+      onDestinationSelected: (index) => _select(DayGetSection.values[index]),
+      destinations: [
+        KitNavDestination(
+          label: s.navHome,
+          icon: Icons.home_outlined,
+          selectedIcon: Icons.home,
+        ),
+        KitNavDestination(
+          label: s.navChat,
+          icon: Icons.chat_bubble_outline,
+          selectedIcon: Icons.chat_bubble,
+          group: s.navGroupLearn,
+        ),
+        KitNavDestination(
+          label: s.navAnnotations,
+          icon: Icons.bookmarks_outlined,
+          selectedIcon: Icons.bookmarks,
+          group: s.navGroupLearn,
+        ),
+        KitNavDestination(
+          label: s.navSettings,
+          icon: Icons.settings_outlined,
+          selectedIcon: Icons.settings,
+          group: s.navGroupApp,
+        ),
+      ],
+      sidebarHeader: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        child: Text(
+          'DayGet',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: tokens.textTheme.titleMedium,
+        ),
+      ),
+      sidebarFooterActions: [
+        KitSidebarAction(
+          label: s.navImport,
+          icon: Icons.attach_file,
+          onPressed: _openImport,
+        ),
+      ],
+      body: DayGetShellScope(
+        onOpenSidebar: _onSidebarButton,
+        onSelect: _select,
+        onBack: _back,
+        canGoBack: _canGoBack,
+        onJumpToAnnotation: _jumpToAnnotation,
+        child: IndexedStack(
+          index: _section.index,
+          children: [
+            const HomePage(),
+            if (chatReady)
+              ChatPage(
+                key: _chatKey,
+                controller: chat,
+                consent: widget.consent!,
+                availability: widget.availability!,
+                documentPicker: widget.documentPicker,
+              )
+            else
+              const SizedBox.shrink(),
+            if (chat != null)
+              AnnotationListPage(controller: chat)
+            else
+              const SizedBox.shrink(),
+            SettingsPage(
+              settings: widget.settings,
+              onSettingsChanged: (next) => widget.settings.value = next,
             ),
-          _ => const HomePage(),
-        },
+          ],
+        ),
       ),
     );
   }

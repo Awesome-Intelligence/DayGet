@@ -9,11 +9,11 @@ import 'package:kit/kit_ui.dart'
         SelectDialog,
         SettingsCard,
         SettingsSectionHeader,
-        themedIcon,
         themedInsets;
 import 'package:material_ui/material_ui.dart';
 
 import '../app.dart' show appVersion;
+import '../widgets/shell_controls.dart';
 
 /// 空壳设置页：深浅模式 / 界面语言（底座 AppSettings）+ 品牌页脚 BrandFooter。
 ///
@@ -61,13 +61,16 @@ class SettingsPage extends StatelessWidget {
       selectedIndex: AppLanguage.values.indexOf(current.language),
     );
     if (picked == null) return;
-    onSettingsChanged(
-      current.copyWith(language: AppLanguage.values[picked]),
-    );
+    onSettingsChanged(current.copyWith(language: AppLanguage.values[picked]));
   }
 
   @override
   Widget build(BuildContext context) {
+    final sidebar = dayGetSidebarButton(context);
+    final back = dayGetBackButton(
+      context,
+      onPopFallback: () => Navigator.of(context).maybePop(),
+    );
     return ValueListenableBuilder<AppSettings>(
       valueListenable: settings,
       builder: (context, current, _) {
@@ -77,11 +80,8 @@ class SettingsPage extends StatelessWidget {
             children: [
               Header(
                 title: strings.settings,
-                leading1: IconButton(
-                  onPressed: () => Navigator.of(context).maybePop(),
-                  icon: Icon(themedIcon(context, Icons.arrow_back)),
-                  tooltip: strings.back,
-                ),
+                leading1: sidebar ?? back,
+                leading2: sidebar == null ? null : back,
               ),
               Expanded(
                 child: ListView(
