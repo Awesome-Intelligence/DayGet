@@ -1,11 +1,16 @@
 import 'dart:math' as math;
 
-/// 标注状态：`active` 已锚定在原文块上；`orphan` 失配（原文变化/歧义），
+/// 标注状态：`active` 已锚定在原文上；`orphan` 失配（原文变化/歧义），
 /// 收进「未定位标注」，不静默丢、不错锚。
 enum AnnotationState { active, orphan }
 
 /// 上下文窗口上限：`prefix` / `suffix` 各最多 32 个 UTF-16 码元。
 const int annotationContextLimit = 32;
+
+/// 标注锚定格式版本：新格式是基于整段回答文本的字符范围
+/// （`start`/`end` + `quote` 校验）；旧块模型（带 `blockId`、无版本号）
+/// 由 `AnnotationMigration` 迁移读取。
+const int annotationAnchorVersion = 2;
 
 /// 标注对应的 AI 答案（批问回填）。
 class AnnotationAnswer {
@@ -25,16 +30,15 @@ class AnnotationAnswer {
   }
 }
 
-/// 用户对 AI 回答某一选区（单块内）的标注。
+/// 用户对 AI 回答一段连续文本范围的标注。
 ///
-/// `start`/`end` 是块 `plainText` 的 UTF-16 偏移（与 Flutter
-/// `TextSelection` 一致）；`prefix`/`suffix` 是选区前后各 ≤32 码元的上下文，
-/// 用于原文变化后消歧重找。
+/// `start`/`end` 是整段回答 `plainText` 的 UTF-16 偏移（与 Flutter
+/// `TextSelection` 一致）；`quote` 是原文校验；`prefix`/`suffix` 是选区前后
+/// 各 ≤32 码元的上下文，用于原文变化后消歧重找。
 class Annotation {
   const Annotation({
     required this.id,
     required this.messageId,
-    required this.blockId,
     required this.start,
     required this.end,
     required this.quote,
@@ -47,7 +51,6 @@ class Annotation {
 
   final String id;
   final String messageId;
-  final String blockId;
   final int start;
   final int end;
   final String quote;
@@ -69,13 +72,12 @@ class Annotation {
   static Annotation create({
     required String id,
     required String messageId,
-    required String blockId,
-    required String blockText,
+    required String documentText,
     required int start,
     required int end,
     String? question,
   }) {
-    final len = blockText.length;
+    final len = documentText.length;
     final s = start.clamp(0, len);
     final e = end.clamp(0, len);
     if (e <= s) {
@@ -85,12 +87,14 @@ class Annotation {
     return Annotation(
       id: id,
       messageId: messageId,
-      blockId: blockId,
       start: s,
       end: e,
-      quote: blockText.substring(s, e),
-      prefix: blockText.substring(math.max(0, s - annotationContextLimit), s),
-      suffix: blockText.substring(e, math.min(len, e + annotationContextLimit)),
+      quote: documentText.substring(s, e),
+      prefix: documentText.substring(math.max(0, s - annotationContextLimit), s),
+      suffix: documentText.substring(
+        e,
+        math.min(len, e + annotationContextLimit),
+      ),
       question: (normalizedQuestion == null || normalizedQuestion.isEmpty)
           ? null
           : normalizedQuestion,
@@ -99,25 +103,25 @@ class Annotation {
   }
 
   Annotation copyWith({
-    String? blockId,
     int? start,
     int? end,
     String? quote,
     String? prefix,
     String? suffix,
+    String? question,
+    String? answerId,
     AnnotationState? state,
   }) {
     return Annotation(
       id: id,
       messageId: messageId,
-      blockId: blockId ?? this.blockId,
       start: start ?? this.start,
       end: end ?? this.end,
       quote: quote ?? this.quote,
       prefix: prefix ?? this.prefix,
       suffix: suffix ?? this.suffix,
-      question: question,
-      answerId: answerId,
+      question: question ?? this.question,
+      answerId: answerId ?? this.answerId,
       state: state ?? this.state,
     );
   }
@@ -126,7 +130,6 @@ class Annotation {
   Annotation withAnswer(String newAnswerId) => Annotation(
         id: id,
         messageId: messageId,
-        blockId: blockId,
         start: start,
         end: end,
         quote: quote,
@@ -140,7 +143,7 @@ class Annotation {
   Map<String, Object?> toJson() => {
         'id': id,
         'messageId': messageId,
-        'blockId': blockId,
+        'anchorVersion': annotationAnchorVersion,
         'start': start,
         'end': end,
         'quote': quote,
@@ -151,17 +154,21 @@ class Annotation {
         'state': state.name,
       };
 
+  /// 解析新格式（范围锚定）标注；旧块模型条目返回 null，由
+  /// `AnnotationMigration.fromLegacyJson` 迁移。
   static Annotation? fromJson(Object? raw) {
     if (raw is! Map) return null;
+    if (raw['blockId'] is String &&
+        raw['anchorVersion'] != annotationAnchorVersion) {
+      return null;
+    }
     final id = raw['id'];
     final messageId = raw['messageId'];
-    final blockId = raw['blockId'];
     final start = raw['start'];
     final end = raw['end'];
     final quote = raw['quote'];
     if (id is! String ||
         messageId is! String ||
-        blockId is! String ||
         start is! int ||
         end is! int ||
         quote is! String) {
@@ -179,7 +186,6 @@ class Annotation {
     return Annotation(
       id: id,
       messageId: messageId,
-      blockId: blockId,
       start: start,
       end: end,
       quote: quote,

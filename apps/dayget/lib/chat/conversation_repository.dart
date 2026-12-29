@@ -1,8 +1,8 @@
 import 'package:kit/kit.dart' show EntityStore, StoredEntity;
 
 import 'annotation.dart';
-import 'block_parser.dart';
-import 'content_block.dart';
+import 'annotation_migration.dart';
+import 'answer_document.dart';
 import 'conversation_message.dart';
 
 /// 对话消息的持久化仓库：复用底座 `EntityStore`（`FileEntityStore` /
@@ -11,6 +11,9 @@ import 'conversation_message.dart';
 /// 只落「终态」消息：流式中的半截助手气泡不写盘（与 kit-agent
 /// `ChatLogPersistence` 的语义一致），重启后不会看到半截回复。
 /// 标注与批问答案挂在消息实体字段里，随消息一起落盘。
+///
+/// 兼容读取旧数据：旧版把回答拆成块、标注带 `blockId` 且偏移相对单块；解码时
+/// 用 [AnnotationMigration] 迁移到连续文本范围（不丢已有标注与答案）。
 class ConversationRepository {
   const ConversationRepository(this._store);
 
@@ -44,7 +47,6 @@ class ConversationRepository {
           'seq': message.seq,
           'role': message.role.name,
           'complete': message.complete,
-          'blocks': [for (final b in message.blocks) b.toJson()],
           'annotations': [for (final a in message.annotations) a.toJson()],
           'answers': [for (final a in message.answers) a.toJson()],
           'attachmentName': message.attachmentName,
@@ -71,24 +73,26 @@ class ConversationRepository {
     final completeRaw = entity.fields['complete'];
     final complete = completeRaw is bool ? completeRaw : true;
 
-    final blocksRaw = entity.fields['blocks'];
-    final blocks = <ContentBlock>[];
-    if (blocksRaw is List) {
-      for (final item in blocksRaw) {
-        final block = ContentBlock.fromJson(item);
-        if (block != null) blocks.add(block);
-      }
-    }
-    // 老数据 / 缺块：从正文重新结构化（确定性块 id）。
-    final effectiveBlocks = blocks.isEmpty && role == MessageRole.assistant
-        ? BlockParser.parse(entity.body, messageId: entity.id)
-        : List<ContentBlock>.unmodifiable(blocks);
+    // 连续文本始终由正文确定解析出（确定性块 id 兼容旧标注迁移）。
+    final document = role == MessageRole.assistant
+        ? AnswerDocument.parse(entity.body, messageId: entity.id)
+        : AnswerDocument.empty;
 
     final annotationsRaw = entity.fields['annotations'];
     final annotations = <Annotation>[];
     if (annotationsRaw is List) {
       for (final item in annotationsRaw) {
-        final annotation = Annotation.fromJson(item);
+        final Annotation? annotation;
+        if (item is Map &&
+            item['blockId'] is String &&
+            item['anchorVersion'] != annotationAnchorVersion) {
+          annotation = AnnotationMigration.fromLegacyJson(
+            item,
+            document: document,
+          );
+        } else {
+          annotation = Annotation.fromJson(item);
+        }
         if (annotation != null) annotations.add(annotation);
       }
     }
@@ -110,7 +114,7 @@ class ConversationRepository {
       role: role,
       text: entity.body,
       complete: complete,
-      blocks: effectiveBlocks,
+      document: document,
       annotations: List<Annotation>.unmodifiable(annotations),
       answers: List<AnnotationAnswer>.unmodifiable(answers),
       attachmentName: attachmentName is String ? attachmentName : null,

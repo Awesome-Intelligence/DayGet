@@ -1,55 +1,46 @@
 import 'dart:math' as math;
 
 import 'annotation.dart';
-import 'content_block.dart';
 
-/// 标注锚定级联：
+/// 标注锚定级联（基于整段回答文本的字符范围）：
 ///
-/// 1. `blockId` 精确：块存在且 `[start, end)` 处的文本等于 `quote` → 保持/恢复
+/// 1. 偏移 + quote 校验：`[start, end)` 处的文本等于 `quote` → 保持/恢复
 ///    `active`（原偏移）；
-/// 2. 块内（及跨块）`quote + prefix/suffix` 消歧重找：收集所有 quote 出现位置，
+/// 2. 全文 `quote + prefix/suffix` 消歧重找：收集所有 quote 出现位置，
 ///    按前后文匹配长度打分；最高分**唯一** → 重锚并更新偏移/上下文为 `active`；
 ///    并列最高分（歧义）→ `orphan`（宁可不定位也不错锚）；
-/// 3. 找不到 quote 或块为空 → `orphan`（保留原字段，收进「未定位标注」）。
+/// 3. 找不到 quote 或文本为空 → `orphan`（保留原字段，收进「未定位标注」）。
 abstract final class AnnotationAnchor {
   static Annotation anchor({
     required Annotation annotation,
-    required List<ContentBlock> blocks,
+    required String text,
   }) {
-    if (blocks.isEmpty || annotation.quote.isEmpty) {
+    if (text.isEmpty || annotation.quote.isEmpty) {
       return annotation.copyWith(state: AnnotationState.orphan);
     }
 
-    // 1. blockId 精确。
-    final exactBlock =
-        blocks.where((b) => b.id == annotation.blockId).firstOrNull;
-    if (exactBlock != null &&
-        annotation.start >= 0 &&
+    // 1. 偏移 + quote 校验。
+    if (annotation.start >= 0 &&
         annotation.end > annotation.start &&
-        annotation.end <= exactBlock.plainText.length &&
-        exactBlock.plainText.substring(annotation.start, annotation.end) ==
-            annotation.quote) {
+        annotation.end <= text.length &&
+        text.substring(annotation.start, annotation.end) == annotation.quote) {
       return annotation.copyWith(state: AnnotationState.active);
     }
 
     // 2. quote + prefix/suffix 消歧重找。
     final candidates = <_Candidate>[];
-    for (final block in blocks) {
-      final text = block.plainText;
-      var from = 0;
-      while (from <= text.length - annotation.quote.length) {
-        final index = text.indexOf(annotation.quote, from);
-        if (index < 0) break;
-        candidates.add(
-          _Candidate(
-            block: block,
-            start: index,
-            end: index + annotation.quote.length,
-            score: _score(text, index, annotation),
-          ),
-        );
-        from = index + 1;
-      }
+    var from = 0;
+    while (from <= text.length - annotation.quote.length) {
+      final index = text.indexOf(annotation.quote, from);
+      if (index < 0) break;
+      candidates.add(
+        _Candidate(
+          start: index,
+          end: index + annotation.quote.length,
+          score: _score(text, index, annotation),
+        ),
+      );
+      from = index + 1;
     }
     if (candidates.isEmpty) {
       return annotation.copyWith(state: AnnotationState.orphan);
@@ -60,9 +51,7 @@ abstract final class AnnotationAnchor {
       // 同分歧义：不错锚。
       return annotation.copyWith(state: AnnotationState.orphan);
     }
-    final text = best.block.plainText;
     return annotation.copyWith(
-      blockId: best.block.id,
       start: best.start,
       end: best.end,
       prefix: text.substring(
@@ -80,11 +69,11 @@ abstract final class AnnotationAnchor {
   /// 对消息全部标注跑一遍级联。
   static List<Annotation> anchorAll(
     List<Annotation> annotations,
-    List<ContentBlock> blocks,
+    String text,
   ) {
     return [
       for (final annotation in annotations)
-        anchor(annotation: annotation, blocks: blocks),
+        anchor(annotation: annotation, text: text),
     ];
   }
 
@@ -121,13 +110,11 @@ abstract final class AnnotationAnchor {
 
 class _Candidate {
   const _Candidate({
-    required this.block,
     required this.start,
     required this.end,
     required this.score,
   });
 
-  final ContentBlock block;
   final int start;
   final int end;
   final int score;

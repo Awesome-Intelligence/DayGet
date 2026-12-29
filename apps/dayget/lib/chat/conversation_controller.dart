@@ -6,8 +6,8 @@ import 'package:kit_agent/kit_agent.dart';
 
 import 'annotation.dart';
 import 'annotation_anchor.dart';
+import 'answer_document.dart';
 import 'batch_question.dart';
-import 'block_parser.dart';
 import 'conversation_message.dart';
 import 'document_import.dart';
 import 'conversation_repository.dart';
@@ -105,8 +105,11 @@ class ConversationController extends ChangeNotifier {
       for (var i = 0; i < _messages.length; i++) {
         final m = _messages[i];
         if (m.seq >= _nextSeq) _nextSeq = m.seq + 1;
-        if (m.annotations.isNotEmpty && m.blocks.isNotEmpty) {
-          final anchored = AnnotationAnchor.anchorAll(m.annotations, m.blocks);
+        if (m.annotations.isNotEmpty) {
+          final anchored = AnnotationAnchor.anchorAll(
+            m.annotations,
+            m.document.plainText,
+          );
           if (!_sameAnchors(m.annotations, anchored)) {
             final updated = m.copyWith(annotations: anchored);
             _messages[i] = updated;
@@ -124,8 +127,7 @@ class ConversationController extends ChangeNotifier {
   static bool _sameAnchors(List<Annotation> a, List<Annotation> b) {
     if (a.length != b.length) return false;
     for (var i = 0; i < a.length; i++) {
-      if (a[i].blockId != b[i].blockId ||
-          a[i].start != b[i].start ||
+      if (a[i].start != b[i].start ||
           a[i].end != b[i].end ||
           a[i].prefix != b[i].prefix ||
           a[i].suffix != b[i].suffix ||
@@ -274,7 +276,7 @@ class ConversationController extends ChangeNotifier {
         assistant = assistant.copyWith(
           text: cleaned,
           complete: true,
-          blocks: BlockParser.parse(cleaned, messageId: assistant.id),
+          document: AnswerDocument.parse(cleaned, messageId: assistant.id),
         );
         _replace(assistant);
         unawaited(_safeSave(assistant));
@@ -284,16 +286,10 @@ class ConversationController extends ChangeNotifier {
     _notify();
   }
 
-  /// 已锚定的标注按显示序号排序（块顺序 → 起点 → 终点 → id）。
+  /// 已锚定的标注按显示序号排序（整段文本起点 → 终点 → id）。
   List<Annotation> orderedActive(ConversationMessage message) {
-    final blockIndex = <String, int>{
-      for (var i = 0; i < message.blocks.length; i++) message.blocks[i].id: i,
-    };
     final active = message.annotations.where((a) => a.isActive).toList();
     active.sort((a, b) {
-      final ai = blockIndex[a.blockId] ?? 1 << 20;
-      final bi = blockIndex[b.blockId] ?? 1 << 20;
-      if (ai != bi) return ai.compareTo(bi);
       final byStart = a.start.compareTo(b.start);
       if (byStart != 0) return byStart;
       final byEnd = a.end.compareTo(b.end);
@@ -306,11 +302,10 @@ class ConversationController extends ChangeNotifier {
   List<Annotation> orphanAnnotations(ConversationMessage message) =>
       message.annotations.where((a) => !a.isActive).toList();
 
-  /// 在一段已完成的助手回答的某块上创建标注（选区必须落在单块内）。
-  /// 返回新标注；消息/块/选区无效返回 null。
+  /// 在一段已完成的助手回答的整段文本上创建标注（任意字符范围，可跨段/重叠）。
+  /// 返回新标注；消息/选区无效返回 null。
   Annotation? addAnnotation({
     required String messageId,
-    required String blockId,
     required int start,
     required int end,
     String? question,
@@ -321,15 +316,15 @@ class ConversationController extends ChangeNotifier {
     if (message.role != MessageRole.assistant || !message.complete) {
       return null;
     }
-    final block = message.blocks.where((b) => b.id == blockId).firstOrNull;
-    if (block == null) return null;
-    if (start < 0 || end > block.plainText.length || end <= start) return null;
+    final text = message.document.plainText;
+    if (text.isEmpty || start < 0 || end > text.length || end <= start) {
+      return null;
+    }
 
     final annotation = Annotation.create(
       id: _nextId(),
       messageId: messageId,
-      blockId: blockId,
-      blockText: block.plainText,
+      documentText: text,
       start: start,
       end: end,
       question: question,
@@ -344,6 +339,38 @@ class ConversationController extends ChangeNotifier {
     unawaited(_safeSave(updated));
     _notify();
     return annotation;
+  }
+
+  /// 删除一条标注（已有高亮可点开看问题与回答、可删除）。
+  /// 连带清掉它已回填的答案记录；找不到标注返回 false。
+  bool removeAnnotation({
+    required String messageId,
+    required String annotationId,
+  }) {
+    final index = _messages.indexWhere((m) => m.id == messageId);
+    if (index < 0) return false;
+    final message = _messages[index];
+    final target = message.annotations
+        .where((a) => a.id == annotationId)
+        .firstOrNull;
+    if (target == null) return false;
+    final remaining = message.annotations
+        .where((a) => a.id != annotationId)
+        .toList(growable: false);
+    final answerId = target.answerId;
+    final answers = answerId == null
+        ? message.answers
+        : message.answers
+            .where((a) => a.id != answerId)
+            .toList(growable: false);
+    final updated = message.copyWith(
+      annotations: List<Annotation>.unmodifiable(remaining),
+      answers: List<AnnotationAnswer>.unmodifiable(answers),
+    );
+    _messages[index] = updated;
+    unawaited(_safeSave(updated));
+    _notify();
+    return true;
   }
 
   /// 对同一条回答内全部「active 且有非空问题」的标注一键批问：
@@ -372,7 +399,7 @@ class ConversationController extends ChangeNotifier {
     _notify();
 
     final prompt = BatchQuestion.buildPrompt(
-      answerText: message.text,
+      answerText: message.document.plainText,
       annotations: ordered,
     );
     var accumulated = '';

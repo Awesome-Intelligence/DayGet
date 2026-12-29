@@ -45,6 +45,7 @@ class ContentBlock {
     required this.type,
     required this.plainText,
     this.inlineStyles = const <InlineStyleRange>[],
+    this.marker,
   });
 
   final String id;
@@ -52,11 +53,15 @@ class ContentBlock {
   final String plainText;
   final List<InlineStyleRange> inlineStyles;
 
+  /// 列表项前缀（`• ` 或 `1. `）；旧块模型数据里没有，缺失时按 `• ` 补。
+  final String? marker;
+
   Map<String, Object?> toJson() => {
         'id': id,
         'type': type.name,
         'plainText': plainText,
         'inlineStyles': [for (final s in inlineStyles) s.toJson()],
+        if (marker != null) 'marker': marker,
       };
 
   static ContentBlock? fromJson(Object? raw) {
@@ -80,11 +85,13 @@ class ContentBlock {
         }
       }
     }
+    final marker = raw['marker'];
     return ContentBlock(
       id: id,
       type: type,
       plainText: plainText,
       inlineStyles: List.unmodifiable(styles),
+      marker: marker is String && marker.isNotEmpty ? marker : null,
     );
   }
 }

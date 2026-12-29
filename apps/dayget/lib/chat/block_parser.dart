@@ -13,7 +13,12 @@ abstract final class BlockParser {
     final blocks = <ContentBlock>[];
     final paragraph = <String>[];
 
-    void addBlock(BlockType type, String plainText, List<InlineStyleRange> styles) {
+    void addBlock(
+      BlockType type,
+      String plainText,
+      List<InlineStyleRange> styles, {
+      String? marker,
+    }) {
       if (plainText.trim().isEmpty) return;
       blocks.add(
         ContentBlock(
@@ -21,6 +26,7 @@ abstract final class BlockParser {
           type: type,
           plainText: plainText,
           inlineStyles: styles,
+          marker: marker,
         ),
       );
     }
@@ -80,12 +86,14 @@ abstract final class BlockParser {
         continue;
       }
 
-      // 列表项：`- / * / + / 1.` 后接内容，plainText 不含项目符号。
-      final list = RegExp(r'^(?:[-*+]|\d+\.)\s+(.*)$').firstMatch(trimmed);
+      // 列表项：`- / * / + / 1.` 后接内容，plainText 不含项目符号，
+      // 原始记号记在 marker 里供连续文档渲染保留列表编号/圆点。
+      final list = RegExp(r'^(?:([-*+])|(\d+)\.)\s+(.*)$').firstMatch(trimmed);
       if (list != null) {
         flushParagraph();
-        final parsed = _parseInline(list.group(1)!.trim());
-        addBlock(BlockType.listItem, parsed.text, parsed.styles);
+        final marker = list.group(2) != null ? '${list.group(2)}. ' : '• ';
+        final parsed = _parseInline(list.group(3)!.trim());
+        addBlock(BlockType.listItem, parsed.text, parsed.styles, marker: marker);
         i++;
         continue;
       }

@@ -2,9 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:dayget/chat/annotation.dart';
+import 'package:dayget/chat/answer_document.dart';
 import 'package:dayget/chat/conversation_controller.dart';
 import 'package:dayget/chat/conversation_message.dart';
-import 'package:dayget/chat/block_parser.dart';
 import 'package:dayget/chat/conversation_repository.dart';
 import 'package:dayget/chat/document_import.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -131,7 +131,7 @@ void main() {
     controller.dispose();
   });
 
-  test('流式阶段不生成块、不可标注；完成后结构化出块', () async {
+  test('流式阶段不生成文本文档、不可标注；完成后结构化出连续文本', () async {
     final store = newStore();
     final runtime = _GatedRuntime();
     final controller = controllerOn(EntityStorePowered(store), runtime: runtime);
@@ -142,12 +142,11 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     final streaming = controller.messages.last;
     expect(streaming.complete, isFalse);
-    expect(streaming.blocks, isEmpty);
+    expect(streaming.document.isEmpty, isTrue);
     expect(streaming.annotatable, isFalse);
     expect(
       controller.addAnnotation(
         messageId: streaming.id,
-        blockId: '${streaming.id}-b0',
         start: 0,
         end: 2,
       ),
@@ -161,11 +160,12 @@ void main() {
     final done = controller.messages.last;
     expect(done.complete, isTrue);
     expect(done.annotatable, isTrue);
-    expect(done.blocks.single.plainText, '半截回复');
+    expect(done.document.plainText, '半截回复');
+    expect(done.document.blocks.single.end, 4);
     controller.dispose();
   });
 
-  test('添加标注：截取上下文、随消息落盘，重载恢复', () async {
+  test('添加标注：整段范围截取上下文、随消息落盘，重载恢复', () async {
     final store = newStore();
     final runtime = FakeAgentRuntime(
       replies: [const FakeReply.text('第一段内容。\n\n第二段内容。')],
@@ -173,34 +173,34 @@ void main() {
     final controller = controllerOn(EntityStorePowered(store), runtime: runtime);
     await controller.send('讲讲看');
     final reply = controller.messages.last;
-    expect(reply.blocks.length, 2);
+    expect(reply.document.blocks.length, 2);
+    expect(reply.document.plainText, '第一段内容。\n\n第二段内容。');
 
     final annotation = controller.addAnnotation(
       messageId: reply.id,
-      blockId: reply.blocks[0].id,
       start: 0,
       end: 3,
       question: ' 这段什么意思？ ',
     )!;
     expect(annotation.quote, '第一段');
     expect(annotation.prefix, '');
-    expect(annotation.suffix, '内容。');
+    expect(annotation.suffix, '内容。\n\n第二段内容。');
     expect(annotation.question, '这段什么意思？');
+    final secondStart = reply.document.plainText.indexOf('第二段');
     final pure = controller.addAnnotation(
       messageId: reply.id,
-      blockId: reply.blocks[1].id,
-      start: 0,
-      end: 3,
+      start: secondStart,
+      end: secondStart + 3,
       question: '   ',
     )!;
     expect(pure.hasQuestion, isFalse);
+    expect(pure.quote, '第二段');
     expect(controller.messages.last.annotations.length, 2);
 
-    // 无效选区 / 不存在块返回 null。
+    // 无效选区返回 null；跨段范围允许。
     expect(
       controller.addAnnotation(
         messageId: reply.id,
-        blockId: reply.blocks[0].id,
         start: 3,
         end: 3,
       ),
@@ -209,12 +209,27 @@ void main() {
     expect(
       controller.addAnnotation(
         messageId: reply.id,
-        blockId: 'no-such-block',
-        start: 0,
-        end: 1,
+        start: -1,
+        end: 2,
       ),
       isNull,
     );
+    expect(
+      controller.addAnnotation(
+        messageId: reply.id,
+        start: 0,
+        end: 999,
+      ),
+      isNull,
+    );
+    final across = controller.addAnnotation(
+      messageId: reply.id,
+      start: 5,
+      end: secondStart + 3,
+      question: '跨段问题',
+    )!;
+    expect(across.quote, '。\n\n第二段');
+    expect(controller.orderedActive(controller.messages.last).length, 3);
 
     await Future<void>.delayed(Duration.zero);
     final reloaded = controllerOn(
@@ -223,8 +238,8 @@ void main() {
     );
     await reloaded.load();
     final restored = reloaded.messages.last;
-    expect(restored.blocks.length, 2);
-    expect(restored.annotations.length, 2);
+    expect(restored.document.blocks.length, 2);
+    expect(restored.annotations.length, 3);
     expect(restored.annotations.first.id, annotation.id);
     expect(restored.annotations.first.question, '这段什么意思？');
     expect(restored.annotations.first.state, AnnotationState.active);
@@ -232,14 +247,113 @@ void main() {
     reloaded.dispose();
   });
 
+  test('重叠标注：两条重叠标注都保留且按起点排序编号', () async {
+    final store = newStore();
+    final runtime = FakeAgentRuntime(
+      replies: [const FakeReply.text('光合作用是植物利用光能的过程。')],
+    );
+    final controller = controllerOn(EntityStorePowered(store), runtime: runtime);
+    await controller.send('讲');
+    final reply = controller.messages.last;
+    final first = controller.addAnnotation(
+      messageId: reply.id,
+      start: 0,
+      end: 6,
+      question: '问题一',
+    )!;
+    final second = controller.addAnnotation(
+      messageId: reply.id,
+      start: 4,
+      end: 10,
+      question: '问题二',
+    )!;
+    expect(first.quote, '光合作用是植');
+    expect(second.quote, '是植物利用光');
+    final ordered = controller.orderedActive(controller.messages.last);
+    expect(ordered.map((a) => a.id).toList(), [first.id, second.id]);
+    expect(ordered.every((a) => a.isActive), isTrue);
+
+    await Future<void>.delayed(Duration.zero);
+    final reloaded = controllerOn(
+      EntityStorePowered(store),
+      runtime: FakeAgentRuntime(),
+    );
+    await reloaded.load();
+    final restored = reloaded.messages.last.annotations;
+    expect(restored.length, 2);
+    expect(restored.every((a) => a.isActive), isTrue);
+    controller.dispose();
+    reloaded.dispose();
+  });
+
+  test('删除标注：移除标注与回填答案并落盘', () async {
+    final store = newStore();
+    final runtime = FakeAgentRuntime(
+      replies: [const FakeReply.text('一段回答。')],
+    );
+    final controller = controllerOn(EntityStorePowered(store), runtime: runtime);
+    await controller.send('讲');
+    final reply = controller.messages.last;
+    final a1 = controller.addAnnotation(
+      messageId: reply.id,
+      start: 0,
+      end: 2,
+      question: '问题',
+    )!;
+    // 手动挂一个回填答案，验证删除时一起清掉。
+    final index = controller.messages.indexWhere((m) => m.id == reply.id);
+    final updated = controller.messages[index].copyWith(
+      annotations: [
+        for (final a in controller.messages[index].annotations)
+          a.id == a1.id ? a.withAnswer('ans1') : a,
+      ],
+      answers: const [AnnotationAnswer(id: 'ans1', text: '答案')],
+    );
+    // 通过重新落盘/加载模拟已有答案的消息。
+    await ConversationRepository(store).save(updated);
+    final reloaded = controllerOn(
+      EntityStorePowered(store),
+      runtime: FakeAgentRuntime(),
+    );
+    await reloaded.load();
+    expect(reloaded.messages.last.answerFor(
+      reloaded.messages.last.annotations.single,
+    )?.text, '答案');
+    expect(
+      reloaded.removeAnnotation(
+        messageId: reply.id,
+        annotationId: a1.id,
+      ),
+      isTrue,
+    );
+    expect(reloaded.messages.last.annotations, isEmpty);
+    expect(reloaded.messages.last.answers, isEmpty);
+    expect(
+      reloaded.removeAnnotation(
+        messageId: reply.id,
+        annotationId: a1.id,
+      ),
+      isFalse,
+    );
+    await Future<void>.delayed(Duration.zero);
+    final third = controllerOn(
+      EntityStorePowered(store),
+      runtime: FakeAgentRuntime(),
+    );
+    await third.load();
+    expect(third.messages.last.annotations, isEmpty);
+    controller.dispose();
+    reloaded.dispose();
+    third.dispose();
+  });
+
   test('重载时锚定级联：原文变化后偏移重找 / 失配标 orphan', () async {
     final store = newStore();
     const text = '前缀 hello world foo';
-    final blocks = BlockParser.parse(text, messageId: 'm1');
+    final document = AnswerDocument.parse(text, messageId: 'm1');
     final stale = Annotation(
       id: 'a1',
       messageId: 'm1',
-      blockId: 'm1-b0',
       start: 6,
       end: 11,
       quote: 'world',
@@ -249,7 +363,6 @@ void main() {
     final missing = Annotation(
       id: 'a2',
       messageId: 'm1',
-      blockId: 'm1-b0',
       start: 0,
       end: 2,
       quote: '不存在',
@@ -263,7 +376,7 @@ void main() {
         seq: 1,
         role: MessageRole.assistant,
         text: text,
-        blocks: blocks,
+        document: document,
         annotations: [stale, missing],
       ),
     );
@@ -299,23 +412,21 @@ void main() {
     final controller = controllerOn(EntityStorePowered(store), runtime: runtime);
     await controller.send('讲解一下');
     final reply = controller.messages.last;
+    final secondStart = reply.document.plainText.indexOf('线粒体');
     final a1 = controller.addAnnotation(
       messageId: reply.id,
-      blockId: reply.blocks[0].id,
       start: 0,
       end: 4,
       question: '这是什么？',
     )!;
     final a2 = controller.addAnnotation(
       messageId: reply.id,
-      blockId: reply.blocks[1].id,
-      start: 0,
-      end: 3,
+      start: secondStart,
+      end: secondStart + 3,
       question: '为什么？',
     )!;
     final pure = controller.addAnnotation(
       messageId: reply.id,
-      blockId: reply.blocks[0].id,
       start: 7,
       end: 9,
     )!;
@@ -373,18 +484,17 @@ void main() {
     final controller = controllerOn(EntityStorePowered(store), runtime: runtime);
     await controller.send('讲');
     final reply = controller.messages.last;
+    final secondStart = reply.document.plainText.indexOf('第二段');
     final a1 = controller.addAnnotation(
       messageId: reply.id,
-      blockId: reply.blocks[0].id,
       start: 0,
       end: 1,
       question: '问题一',
     )!;
     final a2 = controller.addAnnotation(
       messageId: reply.id,
-      blockId: reply.blocks[1].id,
-      start: 0,
-      end: 1,
+      start: secondStart,
+      end: secondStart + 1,
       question: '问题二',
     )!;
     final outcome = await controller.askBatch(reply.id);
@@ -411,7 +521,6 @@ void main() {
     final reply = controller.messages.last;
     final a1 = controller.addAnnotation(
       messageId: reply.id,
-      blockId: reply.blocks[0].id,
       start: 0,
       end: 2,
       question: '问题一',
@@ -444,7 +553,6 @@ void main() {
     final reply = controller.messages.last;
     controller.addAnnotation(
       messageId: reply.id,
-      blockId: reply.blocks[0].id,
       start: 0,
       end: 2,
       question: '问题一',
@@ -468,7 +576,6 @@ void main() {
     final reply = controller.messages.last;
     controller.addAnnotation(
       messageId: reply.id,
-      blockId: reply.blocks[0].id,
       start: 0,
       end: 2,
     );

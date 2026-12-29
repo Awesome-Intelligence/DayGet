@@ -1,59 +1,55 @@
 import 'package:dayget/chat/annotation.dart';
 import 'package:dayget/chat/annotation_anchor.dart';
-import 'package:dayget/chat/content_block.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-ContentBlock block(String id, String text) =>
-    ContentBlock(id: id, type: BlockType.paragraph, plainText: text);
-
 Annotation makeOn({
-  required String blockId,
   required String text,
   required int start,
   required int end,
   String? question,
+  String? id,
 }) =>
     Annotation.create(
-      id: 'a1',
+      id: id ?? 'a1',
       messageId: 'm1',
-      blockId: blockId,
-      blockText: text,
+      documentText: text,
       start: start,
       end: end,
       question: question,
     );
 
 void main() {
-  test('级联 1：blockId 精确且偏移/quote 一致 → 保持 active 原偏移', () {
+  test('级联 1：偏移 + quote 一致 → 保持 active 原偏移', () {
     const text = 'hello world foo';
-    final a = makeOn(blockId: 'b0', text: text, start: 6, end: 11);
-    final result = AnnotationAnchor.anchor(
-      annotation: a,
-      blocks: [block('b0', text)],
-    );
+    final a = makeOn(text: text, start: 6, end: 11);
+    final result = AnnotationAnchor.anchor(annotation: a, text: text);
     expect(result.state, AnnotationState.active);
-    expect(result.blockId, 'b0');
     expect(result.start, 6);
     expect(result.end, 11);
   });
 
-  test('级联 2：块内原文前移导致偏移失效 → quote+prefix/suffix 重找', () {
+  test('级联 1：跨段范围（含换行）原文未变保持 active', () {
+    const text = '第一段。\n\n第二段。';
+    final a = makeOn(text: text, start: 3, end: 9);
+    final result = AnnotationAnchor.anchor(annotation: a, text: text);
+    expect(result.state, AnnotationState.active);
+    expect(result.quote, '。\n\n第二段');
+    expect(result.start, 3);
+    expect(result.end, 9);
+  });
+
+  test('级联 2：原文前移导致偏移失效 → quote+prefix/suffix 重找', () {
     const oldText = 'hello world foo';
     final a = makeOn(
-      blockId: 'b0',
       text: oldText,
       start: 6,
       end: 11,
       question: '什么意思？',
     );
     const newText = '前缀 hello world foo';
-    final result = AnnotationAnchor.anchor(
-      annotation: a,
-      blocks: [block('b0', newText)],
-    );
+    final result = AnnotationAnchor.anchor(annotation: a, text: newText);
     final expectedStart = newText.indexOf('world');
     expect(result.state, AnnotationState.active);
-    expect(result.blockId, 'b0');
     expect(result.start, expectedStart);
     expect(result.end, expectedStart + 5);
     expect(result.quote, 'world');
@@ -63,46 +59,38 @@ void main() {
     expect(result.suffix.startsWith(' foo'), isTrue);
   });
 
-  test('级联 2：blockId 不存在 → 跨块按 prefix/suffix 消歧选唯一最佳块', () {
-    const oldText = 'the quick brown fox jumps';
-    final a = makeOn(blockId: 'old-block', text: oldText, start: 10, end: 15);
-    final weak = block('bA', 'x brown y');
-    final strong = block('bB', 'the quick brown fox changed');
-    final result = AnnotationAnchor.anchor(
-      annotation: a,
-      blocks: [weak, strong],
-    );
+  test('级联 2：重复片段按前后文消歧选唯一最佳位置', () {
+    const text = 'the quick brown fox jumps';
+    final a = makeOn(text: text, start: 10, end: 15);
+    // 原文变成两次 brown，只有第二处上下文对得上（"the quick " / " fox changed"）。
+    const newText = 'a brown x the quick brown fox changed';
+    final result = AnnotationAnchor.anchor(annotation: a, text: newText);
     expect(result.state, AnnotationState.active);
-    expect(result.blockId, 'bB');
-    expect(result.start, strong.plainText.indexOf('brown'));
+    expect(result.start, newText.lastIndexOf('brown'));
+    expect(newText.substring(result.start, result.end), 'brown');
   });
 
   test('级联 2：多个候选同分（歧义）→ orphan，不错锚', () {
     const text = 'cat dog cat dog';
-    // 无前后文上下文（prefix/suffix 均为空）：两个 cat 候选同分并列。
+    // 偏移与 quote 不一致（跳过精确分支），两个 cat 无上下文区分同分并列。
     const a = Annotation(
       id: 'a1',
       messageId: 'm1',
-      blockId: 'gone',
-      start: 0,
-      end: 3,
+      start: 1,
+      end: 4,
       quote: 'cat',
       prefix: '',
       suffix: '',
     );
-    final result = AnnotationAnchor.anchor(
-      annotation: a,
-      blocks: [block('b0', text)],
-    );
+    final result = AnnotationAnchor.anchor(annotation: a, text: text);
     expect(result.state, AnnotationState.orphan);
     // 保留原字段供「未定位标注」展示。
     expect(result.quote, 'cat');
-    expect(result.blockId, 'gone');
+    expect(result.start, 1);
   });
 
   test('级联 3：quote 找不到 → orphan 且不丢字段', () {
     final a = makeOn(
-      blockId: 'b0',
       text: 'abcdef',
       start: 1,
       end: 3,
@@ -110,38 +98,91 @@ void main() {
     );
     final result = AnnotationAnchor.anchor(
       annotation: a,
-      blocks: [block('b0', '完全不同的内容')],
+      text: '完全不同的内容',
     );
     expect(result.state, AnnotationState.orphan);
     expect(result.quote, 'bc');
     expect(result.question, '问题');
-    expect(result.blockId, 'b0');
     expect(result.start, 1);
     expect(result.end, 3);
   });
 
-  test('级联 3：块为空 / 无块 → orphan', () {
-    final a = makeOn(blockId: 'b0', text: 'abc', start: 0, end: 2);
+  test('级联 3：文本为空 / quote 为空 → orphan', () {
+    final a = makeOn(text: 'abc', start: 0, end: 2);
     expect(
-      AnnotationAnchor.anchor(annotation: a, blocks: const []).state,
+      AnnotationAnchor.anchor(annotation: a, text: '').state,
       AnnotationState.orphan,
     );
+    const emptyQuote = Annotation(
+      id: 'a1',
+      messageId: 'm1',
+      start: 0,
+      end: 0,
+      quote: '',
+      prefix: '',
+      suffix: '',
+    );
     expect(
-      AnnotationAnchor.anchor(annotation: a, blocks: [block('b0', '')]).state,
+      AnnotationAnchor.anchor(annotation: emptyQuote, text: 'abc').state,
       AnnotationState.orphan,
     );
   });
 
-  test('anchorAll 顺序不变，逐条独立判定', () {
-    final exact = makeOn(blockId: 'b0', text: 'abcdef', start: 1, end: 3);
-    final gone = makeOn(blockId: 'missing', text: 'xyz', start: 0, end: 2);
-    final result = AnnotationAnchor.anchorAll(
-      [exact, gone],
-      [block('b0', 'abcdef')],
+  test('重叠标注：两条互相重叠的标注独立锚定、互不影响', () {
+    const text = '光合作用是植物利用光能合成有机物的过程。';
+    final first = makeOn(
+      text: text,
+      start: 0,
+      end: 6,
+      id: 'a1',
+      question: '问题一',
     );
+    final second = makeOn(
+      text: text,
+      start: 4,
+      end: 10,
+      id: 'a2',
+      question: '问题二',
+    );
+    expect(first.quote, '光合作用是植');
+    expect(second.quote, '是植物利用光');
+    final anchored = AnnotationAnchor.anchorAll([first, second], text);
+    expect(anchored.length, 2);
+    expect(anchored[0].state, AnnotationState.active);
+    expect(anchored[1].state, AnnotationState.active);
+    expect(anchored[0].start, 0);
+    expect(anchored[0].end, 6);
+    expect(anchored[1].start, 4);
+    expect(anchored[1].end, 10);
+
+    // 文本前移后两条都能按 quote+上下文重找到新位置。
+    const shifted = '补充说明 $text';
+    final shiftedAnchored = AnnotationAnchor.anchorAll(anchored, shifted);
+    final offset = shifted.indexOf(text);
+    expect(shiftedAnchored[0].state, AnnotationState.active);
+    expect(shiftedAnchored[0].start, offset);
+    expect(shiftedAnchored[0].end, offset + 6);
+    expect(shiftedAnchored[1].state, AnnotationState.active);
+    expect(shiftedAnchored[1].start, offset + 4);
+    expect(shiftedAnchored[1].end, offset + 10);
+  });
+
+  test('anchorAll 顺序不变，逐条独立判定', () {
+    final exact = makeOn(text: 'abcdef', start: 1, end: 3, id: 'a1');
+    final gone = Annotation(
+      id: 'a2',
+      messageId: 'm1',
+      start: 0,
+      end: 2,
+      quote: 'xyz',
+      prefix: '',
+      suffix: '',
+    );
+    final result = AnnotationAnchor.anchorAll([exact, gone], 'abcdef');
     expect(result.length, 2);
     expect(result[0].id, exact.id);
     expect(result[0].state, AnnotationState.active);
+    expect(result[1].id, 'a2');
     expect(result[1].state, AnnotationState.orphan);
   });
 }

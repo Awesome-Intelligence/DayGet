@@ -11,7 +11,6 @@ Annotation annotation({
     Annotation(
       id: id,
       messageId: 'm1',
-      blockId: 'm1-b0',
       start: 0,
       end: quote.length,
       quote: quote,

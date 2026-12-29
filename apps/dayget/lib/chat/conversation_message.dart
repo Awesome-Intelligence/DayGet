@@ -1,15 +1,14 @@
 import 'annotation.dart';
-import 'content_block.dart';
+import 'answer_document.dart';
 
 /// 对话里一条消息的角色。
 enum MessageRole { user, assistant, system, error, document }
 
 /// DayGet 对话的一条消息（应用层展示/持久化模型）。
 ///
-/// 为什么不直接用 `kit_agent.ChatLog` 的消息：落盘需要稳定的 `messageId`
-/// （标注要挂在消息上），而且 AI 回复完成后要结构化成块（blockId +
-/// plainText 坐标系）。运行时仍复用 kit-agent 的 `AgentEvent` 流与
-/// `AIOutputCleaner`。
+/// 为什么落盘不直接用 `kit_agent.ChatLog` 的消息：落盘需要稳定的 `messageId`
+/// （标注要挂在消息上），而且 AI 回复完成后要结构化成连续文本文档
+/// （整段 `plainText` + 排版区间），标注范围直接落在这套字符偏移上。
 class ConversationMessage {
   const ConversationMessage({
     required this.id,
@@ -17,7 +16,7 @@ class ConversationMessage {
     required this.role,
     required this.text,
     this.complete = true,
-    this.blocks = const <ContentBlock>[],
+    this.document = AnswerDocument.empty,
     this.annotations = const <Annotation>[],
     this.answers = const <AnnotationAnswer>[],
     this.attachmentName,
@@ -38,8 +37,8 @@ class ConversationMessage {
   /// 助手消息是否已完成流式输出；未完成的消息不落盘、不可标注。
   final bool complete;
 
-  /// 助手回答完成后的结构化块（流式阶段为空）。
-  final List<ContentBlock> blocks;
+  /// 助手回答完成后的连续文本文档（流式阶段为空）。
+  final AnswerDocument document;
 
   /// 挂在这条消息上的标注（含 orphan）；随消息一起落盘。
   final List<Annotation> annotations;
@@ -57,7 +56,7 @@ class ConversationMessage {
 
   /// 只有已完成且正文非空的助手消息可以标注。
   bool get annotatable =>
-      role == MessageRole.assistant && complete && blocks.isNotEmpty;
+      role == MessageRole.assistant && complete && !document.isEmpty;
 
   /// 查某条标注的答案记录；没有回填返回 null。
   AnnotationAnswer? answerFor(Annotation annotation) {
@@ -69,7 +68,7 @@ class ConversationMessage {
   ConversationMessage copyWith({
     String? text,
     bool? complete,
-    List<ContentBlock>? blocks,
+    AnswerDocument? document,
     List<Annotation>? annotations,
     List<AnnotationAnswer>? answers,
     String? attachmentName,
@@ -81,7 +80,7 @@ class ConversationMessage {
       role: role,
       text: text ?? this.text,
       complete: complete ?? this.complete,
-      blocks: blocks ?? this.blocks,
+      document: document ?? this.document,
       annotations: annotations ?? this.annotations,
       answers: answers ?? this.answers,
       attachmentName: attachmentName ?? this.attachmentName,
