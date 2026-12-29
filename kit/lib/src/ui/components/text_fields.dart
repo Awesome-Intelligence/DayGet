@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../i18n/kit_strings.dart';
 import '../../i18n/kit_strings_extra.dart';
 import '../../settings/theme_enums.dart' show ThemeStyle;
-import '../../theme/ios26_colors.dart';
 import '../../theme/kit_icons.dart';
 import '../../theme/kit_theme.dart';
 import '../../theme/palettes.dart' show Swiss;
@@ -38,10 +37,10 @@ InputDecoration themedInputDecoration(
   final corner = textFieldCorner(context);
 
   if (tokens.themeStyle == ThemeStyle.ios26) {
-    // iOS 26 填充式输入框：三级灰填充 `rgba(118,118,128,0.12)`（与 Ios26Colors.fillLight 同源），
+    // iOS 26 填充式输入框：三级灰填充 `rgba(118,118,128,0.12)`（`tokens.extras.surfaceVariant`），
     // 常态无边框，圆角与 themedControlRadius 统一为 12（同心分组容器内缩圆角）；
     // label 放在框外上方小灰字（iOS 表单标题样式），不浮在框内压字。
-    final fill = tokens.isDark ? Ios26Colors.fillDark : Ios26Colors.fillLight;
+    final fill = tokens.extras.surfaceVariant;
     final iosCorner = corner;
     return InputDecoration(
       labelText: null,
@@ -293,12 +292,29 @@ class ComposerField extends StatefulWidget {
     this.onSubmit,
     this.focusNode,
     this.controller,
+    this.inlineSend = true,
+    this.enabled = true,
+    this.showMic = true,
+    this.semanticLabel,
   });
 
   final String value;
   final ValueChanged<String> onValueChange;
   final String placeholder;
   final VoidCallback onMicTap;
+
+  /// 是否在输入条内部把语音键换成发送键；false 时内部始终保留语音入口，
+  /// 发送由外部圆形按钮（如 `ChatComposerBar`）承担。
+  final bool inlineSend;
+
+  /// false 时输入框禁用（忙碌 / 只读）。
+  final bool enabled;
+
+  /// 是否显示内置语音键（没有语音能力时可关掉）。
+  final bool showMic;
+
+  /// 读屏描述（可选）。
+  final String? semanticLabel;
 
   /// 语音键的无障碍描述（必需，纯图标按钮没有文字标签）。
   final String micContentDescription;
@@ -366,6 +382,7 @@ class _ComposerFieldState extends State<ComposerField> {
                   child: TextField(
                     controller: _controller,
                     focusNode: widget.focusNode,
+                    enabled: widget.enabled,
                     onChanged: widget.onValueChange,
                     minLines: 1,
                     maxLines: 4,
@@ -396,7 +413,10 @@ class _ComposerFieldState extends State<ComposerField> {
                 ValueListenableBuilder<TextEditingValue>(
                   valueListenable: _controller,
                   builder: (context, value, _) {
-                    final canSend = hasSubmit && value.text.trim().isNotEmpty;
+                    final canSend =
+                        widget.inlineSend &&
+                        hasSubmit &&
+                        value.text.trim().isNotEmpty;
                     if (canSend) {
                       return Semantics(
                         button: true,
@@ -436,8 +456,11 @@ class _ComposerFieldState extends State<ComposerField> {
                         ),
                       );
                     }
+                    if (!widget.showMic) {
+                      return const SizedBox(width: 8);
+                    }
                     return IconButton(
-                      onPressed: widget.onMicTap,
+                      onPressed: widget.enabled ? widget.onMicTap : null,
                       tooltip: widget.micContentDescription,
                       padding: EdgeInsets.zero,
                       constraints: const BoxConstraints.tightFor(
@@ -477,6 +500,7 @@ class _ComposerFieldState extends State<ComposerField> {
               child: TextField(
                 controller: _controller,
                 focusNode: widget.focusNode,
+                enabled: widget.enabled,
                 onChanged: widget.onValueChange,
                 minLines: 1,
                 maxLines: 4,
@@ -501,17 +525,18 @@ class _ComposerFieldState extends State<ComposerField> {
               ),
             ),
           ),
-          SizedBox(
-            width: 48,
-            height: 48,
-            child: IconButton(
-              onPressed: widget.onMicTap,
-              tooltip: widget.micContentDescription,
-              iconSize: 22,
-              color: scheme.primary,
-              icon: Icon(themedIcon(context, Icons.mic_none)),
+          if (widget.showMic)
+            SizedBox(
+              width: 48,
+              height: 48,
+              child: IconButton(
+                onPressed: widget.enabled ? widget.onMicTap : null,
+                tooltip: widget.micContentDescription,
+                iconSize: 22,
+                color: scheme.primary,
+                icon: Icon(themedIcon(context, Icons.mic_none)),
+              ),
             ),
-          ),
         ],
       ),
     );

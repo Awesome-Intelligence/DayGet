@@ -13,13 +13,22 @@
 /// - 旧库迁移：`LegacyDataMigration` / `MigrationMarker`（一次性导出、留标记、旧库不删）
 /// - 文档导入契约：`DocumentFile` / `DocumentParseResult` / `DocumentImportException` /
 ///   `DocumentPicker` / `DocumentParser`（只有接口，实现归下游）
+/// - 富文本文档与标注：`RichDocument` / `RichDocumentBlock` / `RichBlockParser` /
+///   `RichContentBlock` / `RichBlockType` / `RichInlineStyle` / `RichInlineStyleRange` /
+///   `TextAnnotation` / `AnnotationAnswer` / `AnnotationRange` / `AnnotationState` /
+///   `AnnotationAnchor`（范围锚定级联）/ `AnnotationMigration`（旧块模型迁移）/
+///   `circledNumber`
+/// - 多标注批问契约：`BatchQuestionContract`（候选筛选 / 请求组装 / 容错解析）、
+///   `BatchParseResult`
 /// - 字段取值：`Fields` extension
 /// - 内存实现：`MemoryEntityStore` / `MemoryStorageBackend`
 /// - 设置：`AppSettings` / `SettingsStore` / `AppLanguage` / `ThemeStyle` / `AppearanceMode`
 /// - 首次引导：`OnboardingState` / `OnboardingStore` / `MemoryOnboardingStore` /
 ///   `StorageBackedOnboardingStore`
 /// - 跨端契约：`ActionContract` / `runActionSamples`
-/// - 日期格式化：`KitDateFormat`（纯 Dart，不依赖 intl）
+/// - 日期 / 数字 / 货币 / 相对时间 / 复数：`KitDateFormat` / `KitNumberFormat` /
+///   `KitCurrency` / `KitCurrencyFormat` / `KitRelativeTime` / `KitPluralRules` /
+///   `KitPluralCategory`（纯 Dart，不依赖 intl）
 /// - 安全数值 / 文本：`SafeNumber` / `MarkdownPlainText` / `LocalizedSort` / `KitLog` /
 ///   `KitLogBuffer` / `LogEntry`
 /// - 通知：`AppNotification` / `NotificationStore`
@@ -48,6 +57,11 @@ export 'src/storage/legacy_migration.dart';
 // 文件选择 / 文档导入契约（只有接口与错误类型，不引具体解析依赖）。
 export 'src/import/document_import.dart';
 
+// 连续富文本文档 + 标注锚定 + 多标注批问契约（纯 Dart，跨端可用）。
+export 'src/rich/rich_document.dart';
+export 'src/rich/rich_annotation.dart';
+export 'src/rich/batch_question.dart';
+
 export 'src/settings/app_language.dart';
 export 'src/settings/theme_enums.dart';
 export 'src/settings/app_settings.dart';
@@ -67,6 +81,10 @@ export 'src/brief/today_brief.dart';
 export 'src/capture/capture_intent.dart';
 
 export 'src/format/kit_date_format.dart';
+export 'src/format/kit_number_format.dart';
+export 'src/format/kit_currency_format.dart';
+export 'src/format/kit_relative_time.dart';
+export 'src/format/kit_plural.dart';
 export 'src/format/safe_number.dart';
 export 'src/format/markdown_plain_text.dart';
 export 'src/format/localized_sort.dart';

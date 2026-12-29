@@ -7,6 +7,9 @@ import '../settings/theme_enums.dart' show ThemeStyle;
 import 'color_schemes.dart';
 import 'extended_colors.dart';
 import 'ios26_colors.dart';
+import 'ios26_palette.dart';
+import 'ios26_surfaces.dart';
+import 'ios26_typography.dart' show KitTypography;
 import 'kit_shapes.dart';
 import 'kit_spacing.dart';
 import 'palettes.dart';
@@ -35,7 +38,24 @@ class ThemeTokens {
     this.tagColors = const <String, Color>{},
     this.highContrast = false,
     this.boldText = false,
-  }) : colorScheme = colorScheme,
+    this.typography = KitTypography.m3,
+    Ios26Chrome? ios26Chrome,
+    Ios26Surfaces? ios26Surfaces,
+  }) : ios26Chrome =
+           ios26Chrome ??
+           Ios26Chrome.resolve(
+             palette: IosPalette.system,
+             isDark: isDark,
+             highContrast: highContrast,
+           ),
+       ios26Surfaces =
+           ios26Surfaces ??
+           Ios26Surfaces.resolve(
+             palette: IosPalette.system,
+             isDark: isDark,
+             highContrast: highContrast,
+           ),
+       colorScheme = colorScheme,
        // 排版只管字号/行高/字距，颜色由色板定 —— 这里把没写颜色的样式
        // 补成 onSurface。少了这一步，Text 会拿到「没有颜色」的样式，
        // 引擎按白色画，浅色主题下整页文字就成了隐形字。
@@ -78,6 +98,17 @@ class ThemeTokens {
 
   /// 系统「粗体文本（Bold Text）」是否开启：iOS 26 排版整体加粗一档。
   final bool boldText;
+
+  /// iOS 26 专属镀铬色（设置砖/开关/角标/状态/壁纸等），由 token 组装处按
+  /// `ThemeOptions.iosPalette` 解析；组件只读字段、不判断色板。
+  final Ios26Chrome ios26Chrome;
+
+  /// iOS 26 表面层级（分组底 / 分组卡 / 分隔线 / 高亮 / 浮层玻璃）token，
+  /// 与 [ios26Chrome] 一样由 token 组装处按色板 + 明暗 + 对比度解析。
+  final Ios26Surfaces ios26Surfaces;
+
+  /// 段落与块间距 token（行高在 [textTheme] 里，段距/标题间距/列表项间距在这里）。
+  final KitTypography typography;
 
   /// 取标签色；没有该键就回落到 neutral。
   Color tagColor(String name) {
@@ -179,6 +210,7 @@ ThemeTokens tokensFor(
   bool isDark, {
   bool highContrast = false,
   bool boldText = false,
+  IosPalette iosPalette = IosPalette.system,
 }) => switch (style) {
   ThemeStyle.swiss => swissThemeTokens(isDark),
   ThemeStyle.eInk => eInkThemeTokens(isDark),
@@ -186,6 +218,7 @@ ThemeTokens tokensFor(
     isDark,
     highContrast: highContrast,
     boldText: boldText,
+    iosPalette: iosPalette,
   ),
 };
 
@@ -246,40 +279,27 @@ ThemeTokens ios26ThemeTokens(
   bool isDark, {
   bool highContrast = false,
   bool boldText = false,
+  IosPalette iosPalette = IosPalette.system,
 }) {
   final baseText = boldText
       ? ios26BoldTextTheme(ios26TextTheme)
       : ios26TextTheme;
-  if (highContrast) {
-    return ThemeTokens(
-      colorScheme: isDark
-          ? ios26DarkHighContrastColorScheme
-          : ios26LightHighContrastColorScheme,
-      extras: isDark
-          ? ios26DarkHighContrastExtras
-          : ios26LightHighContrastExtras,
-      extendedColors: isDark
-          ? ios26DarkHighContrastExtended
-          : ios26LightHighContrastExtended,
-      textTheme: applyFontStack(
-        baseText,
-        family: kSfProFamily,
-        fallback: kSfProFallback,
-      ),
-      shapes: KitShapes.ios26,
-      isDark: isDark,
-      themeStyle: ThemeStyle.ios26,
-      cornerStyle: CornerStyle.rounded,
-      spacing: KitSpacing.ios26,
-      tagColors: tagColorsFor(ThemeStyle.ios26, isDark, highContrast: true),
-      highContrast: true,
-      boldText: boldText,
-    );
-  }
   return ThemeTokens(
-    colorScheme: isDark ? ios26DarkColorScheme : ios26LightColorScheme,
-    extras: isDark ? ios26DarkExtras : ios26LightExtras,
-    extendedColors: isDark ? ios26DarkExtended : ios26LightExtended,
+    colorScheme: ios26ColorSchemeFor(
+      iosPalette,
+      isDark: isDark,
+      highContrast: highContrast,
+    ),
+    extras: ios26ExtrasFor(
+      iosPalette,
+      isDark: isDark,
+      highContrast: highContrast,
+    ),
+    extendedColors: ios26ExtendedFor(
+      iosPalette,
+      isDark: isDark,
+      highContrast: highContrast,
+    ),
     textTheme: applyFontStack(
       baseText,
       family: kSfProFamily,
@@ -290,7 +310,23 @@ ThemeTokens ios26ThemeTokens(
     themeStyle: ThemeStyle.ios26,
     cornerStyle: CornerStyle.rounded,
     spacing: KitSpacing.ios26,
-    tagColors: tagColorsFor(ThemeStyle.ios26, isDark),
+    tagColors: ios26TagColorsFor(
+      iosPalette,
+      isDark: isDark,
+      highContrast: highContrast,
+    ),
+    highContrast: highContrast,
     boldText: boldText,
+    typography: KitTypography.ios26,
+    ios26Chrome: Ios26Chrome.resolve(
+      palette: iosPalette,
+      isDark: isDark,
+      highContrast: highContrast,
+    ),
+    ios26Surfaces: Ios26Surfaces.resolve(
+      palette: iosPalette,
+      isDark: isDark,
+      highContrast: highContrast,
+    ),
   );
 }

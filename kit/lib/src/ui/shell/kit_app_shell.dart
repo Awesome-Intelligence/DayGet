@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 // 别再引 flutter_localizations —— 两边都有 GlobalMaterialLocalizations，
 // 同时可见就是 ambiguous_import，而 Material 组件来自 material_ui，delegate 必须同源。
 
+import '../../i18n/app_strings.dart';
 import '../../i18n/kit_strings.dart';
 import '../../settings/app_language.dart';
 import '../../settings/app_settings.dart';
@@ -58,6 +59,7 @@ class KitAppShell extends StatelessWidget {
     this.reduceBrightness = false,
     this.glassTintLevel = LiquidGlassTintLevel.regular,
     this.themeOptions = const ThemeOptions(),
+    this.appStrings,
   }) : assert(
          home != null || routerConfig != null,
          '要么给 home，要么给 routerConfig —— 两个都没有的话没东西可显示',
@@ -101,6 +103,12 @@ class KitAppShell extends StatelessWidget {
   /// 主题开关配置；默认全部开启，与不传时行为一致。
   final ThemeOptions themeOptions;
 
+  /// 应用自有文案工厂（按实际生效语言取实例，例：`DemoStrings.forLanguage`）。
+  ///
+  /// 传了就在 `KitStringsScope` 内再包一层 `AppStringsScope`，页面里用
+  /// `AppStringsScope.of<DemoStrings>(context)` 读取；不传时行为不变。
+  final AppStrings Function(AppLanguage language)? appStrings;
+
   @override
   Widget build(BuildContext context) {
     final options = themeOptions;
@@ -109,9 +117,11 @@ class KitAppShell extends StatelessWidget {
     final router = routerConfig;
     final isIos26 = style == ThemeStyle.ios26;
     final lightTokens = options.applyToTokens(
-      tokens ?? tokensFor(style, false),
+      tokens ?? tokensFor(style, false, iosPalette: options.iosPalette),
     );
-    final darkTokens = options.applyToTokens(tokens ?? tokensFor(style, true));
+    final darkTokens = options.applyToTokens(
+      tokens ?? tokensFor(style, true, iosPalette: options.iosPalette),
+    );
 
     // 主题和文案的注入 —— 两条路径（MaterialApp / MaterialApp.router）共用。
     Widget inject(BuildContext context, Widget? child) {
@@ -128,6 +138,7 @@ class KitAppShell extends StatelessWidget {
               isDark,
               highContrast: highContrast,
               boldText: boldText,
+              iosPalette: options.iosPalette,
             ),
       );
       // system 语言要按「系统实际给的 locale」落，不能用 settings.language 猜。
@@ -138,6 +149,8 @@ class KitAppShell extends StatelessWidget {
 
       var content = child ?? const SizedBox.shrink();
       content = options.wrapMediaQuery(context, content);
+      final appStringsResolver = appStrings;
+      final resolvedAppStrings = appStringsResolver?.call(effectiveLanguage);
       // 用同步后的 tokens 再套一层 Theme：Material 控件（TextField/TextButton 等）
       // 也跟随粗体文本与增强对比度，不只是 kit 组件。
       return Theme(
@@ -155,9 +168,16 @@ class KitAppShell extends StatelessWidget {
           glassTintLevel: glassTintLevel,
           child: KitStringsScope(
             strings: KitStrings.forLanguage(effectiveLanguage),
-            child: resolved.themeStyle == ThemeStyle.ios26
-                ? LiquidGlassBackdrop(child: content)
-                : content,
+            child: resolvedAppStrings == null
+                ? (resolved.themeStyle == ThemeStyle.ios26
+                      ? LiquidGlassBackdrop(child: content)
+                      : content)
+                : AppStringsScope(
+                    strings: resolvedAppStrings,
+                    child: resolved.themeStyle == ThemeStyle.ios26
+                        ? LiquidGlassBackdrop(child: content)
+                        : content,
+                  ),
           ),
         ),
       );
@@ -166,14 +186,22 @@ class KitAppShell extends StatelessWidget {
     final hcLight = isIos26
         ? kitThemeData(
             options.applyToTokens(
-              ios26ThemeTokens(false, highContrast: true),
+              ios26ThemeTokens(
+                false,
+                highContrast: true,
+                iosPalette: options.iosPalette,
+              ),
             ),
           )
         : null;
     final hcDark = isIos26
         ? kitThemeData(
             options.applyToTokens(
-              ios26ThemeTokens(true, highContrast: true),
+              ios26ThemeTokens(
+                true,
+                highContrast: true,
+                iosPalette: options.iosPalette,
+              ),
             ),
           )
         : null;

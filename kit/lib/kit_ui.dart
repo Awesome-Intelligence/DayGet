@@ -8,7 +8,8 @@
 /// - `AppTheme` / `KitApp` —— 主题入口（一步到位带 MaterialApp）
 /// - `KitAppShell` —— 带 `AppSettings` 的应用外壳（3 套预设风格 + 跟随系统深浅 + 中英切换）
 /// - `ThemeOptions` —— 入口声明的主题开关（风格集合 / 玻璃 / 壁纸 / 纸纹 / 深色 /
-///   品牌页脚 / 强调色 / 圆角 / 字体缩放 / 动效 / SF Symbols；默认全开 = 原行为）
+///   品牌页脚 / 强调色 / 圆角 / 字体缩放 / 动效 / SF Symbols / iOS 26 配色
+///   `iosPalette: system | mono`；默认全开 = 原行为）
 /// - `KitTheme.of(context)` —— 取 tokens（颜色/扩展色/排版/圆角/标签色）
 /// - `tokensFor(..., highContrast:, boldText:)` / `ios26BoldTextTheme` ——
 ///   增强对比度与粗体文本（Bold Text）的 iOS 26 色板/排版；`accessibleFontWeight` 供组件显式字重跟随
@@ -25,7 +26,8 @@
 ///   `glassTintLevelOf` / `LiquidGlassTintLevel`（iOS 27 透明度滑块：超透明 ↔ 完全着色）
 /// - 动效：`motionDuration` / `motionDisabled`（合并系统减动效）/ `motionAllowsTransform` /
 ///   `motionCurve`（iOS 26 用弹簧近似曲线）
-/// - 图标：`themedIcon`（iOS 26 换打包的官方 SF Symbols，Swiss / E-Ink 挑 sharp / outlined 变体）
+/// - 图标：`themedIcon`（iOS 26 换打包的官方 SF Symbols，Swiss / E-Ink 挑 sharp / outlined 变体）；
+//   `KitSymbols` / `KitIcon` / `KitIconSize`（统一 SF 线条风格与尺寸档的语义图标集）
 /// - 质感（可选组件）：`VibrancyBackdrop`（毛玻璃）/ `PaperTexture`（电子纸网点）
 /// - 3 套预设：`swissThemeTokens` / `eInkThemeTokens` / `ios26ThemeTokens`
 ///
@@ -35,7 +37,9 @@
 /// - 日历：`AppCalendar` / `CalendarDay` / `CalendarViewMode`
 /// - 占位：`SkeletonTextLine` / `SkeletonRect` / `SkeletonCircle` /
 ///   `SkeletonListItem` / `SkeletonCard` / `SkeletonGridItem` + 4 个预设骨架屏
-/// - 空态两级：`EmptyState` / `EmptyStates`（整页原生控件式，无大图标）与 `EmptyHintRow`（分组一行次级提示）
+/// - 空态三级：`EmptyStateView`（图标圆底 + 标题 + 副标题 + 行动，整页引导）/
+///   `EmptyState` / `EmptyStates`（整页原生控件式，无大图标）与 `EmptyHintRow`（分组一行次级提示）
+/// - 聊天输入：`ChatComposerBar`（玻璃胶囊 + 发送状态按钮 + 语音入口 + 忙碌指示）
 /// - 反馈：`AppNotice` / `NoticeSeverity` / `showAppNotice` / `LoadingIndicator` /
 ///   `LoadingOverlay` / `CenteredLoading`
 /// - 进度：`LinearProgressBar` / `CircularProgressIndicatorWithText` / `StatusMark`
@@ -44,6 +48,8 @@
 ///   （iOS 26 为 Liquid Glass 浮动主按钮，其它主题回退 M3 FAB）
 /// - 列表行：`AppSettingsRow` / `AppSettingsIcon` / `AppIconTile` / `ToggleRow` / `FieldRow` / `FieldGroup`（字段行范式）
 /// - 卡片：`AppCard` / `SmallCard` / `CardTitle` / `StatsCard` / `StatItem`
+///   表面层级：`SurfacePanel` / `SurfaceLayer` / `GroupedSection`（禁止卡中套卡）/ 
+///   `HairlineSeparator` / `QuoteIndent` / `GlassFloatingBar`
 /// - iOS 26 液态玻璃：`LiquidGlass`（含 `LiquidGlassVariant.regular/clear` 与无障碍回退）/
 ///   `LiquidGlassBackdrop` / `ScrollEdgeEffect`（玻璃只用于功能浮层）
 /// - 菜单：`SimpleMenuButton` / `SimpleMenuItem` / `ActionMenuRow` / `SelectDropdown`
@@ -67,6 +73,10 @@
 ///   `showBrandLogo: false` 退回文字字标）
 /// - 今日摘要：`TodayBriefCard`（所有入口共用 `todayBriefText` 这一句）
 /// - 写操作结果：`showUndoableResult`（文案与模型看到的是同一句）
+/// - 标注/复习：`AnnotatableRichText`（连续富文本 + 圆角荧光高亮 + 徽章 + 就近展开）/
+///   `AnnotationExpansionPanel` / `AnnotationNumberBadge`（圆底数字徽章）/ `AnnotationBadgeChip` /
+///   `AnnotationReviewList` / `AnnotationReviewItem` / `AnnotationJumpTarget` /
+///   `BatchQuestionBar`
 /// - agent：`ChatMessage` / `ChatMessageList` / `ChatStepsFold` / `ChatStepRow` /
 ///   `ToolApprovalCard`
 /// - 会员：`MembershipPaywall` / `QuotaPaywall` / `QuotaReason` / `UpgradeSheet`
@@ -78,7 +88,8 @@
 /// 日期显示：`currentLanguageOf` / `formatYearMonth` / `formatShortDate` /
 /// `formatFullDate` / `formatRelativeTime`
 ///
-/// 文案：`KitStrings` / `KitStringsScope`
+/// 文案：`KitStrings` / `KitStringsScope`（底座通用文案）；
+/// 应用自有文案：`AppStrings` / `AppStringsScope`（泛型注入，`AppStringsScope.of<T>()`）
 library kit_ui;
 
 // 会员 UI 的入参类型（`PlanOption` / `PlanFeature` 等）来自 membership 包。
@@ -91,7 +102,11 @@ export 'src/theme/app_theme.dart';
 export 'src/theme/color_schemes.dart';
 export 'src/theme/extended_colors.dart';
 export 'src/theme/ios26_colors.dart';
+export 'src/theme/ios26_palette.dart';
+export 'src/theme/ios26_surfaces.dart';
+export 'src/theme/ios26_typography.dart';
 export 'src/theme/kit_icons.dart';
+export 'src/theme/kit_symbols.dart';
 export 'src/theme/sf_symbol_icons.dart';
 export 'src/theme/kit_shapes.dart';
 export 'src/theme/kit_spacing.dart';
@@ -103,6 +118,7 @@ export 'src/theme/theme_tokens.dart';
 export 'src/theme/typography_tokens.dart';
 
 // 文案
+export 'src/i18n/app_strings.dart';
 export 'src/i18n/kit_strings.dart';
 export 'src/i18n/kit_strings_extra.dart';
 export 'src/i18n/kit_strings_ai.dart';
@@ -137,6 +153,8 @@ export 'src/ui/components/dialogs.dart';
 export 'src/ui/components/dialog_shell.dart';
 export 'src/ui/components/dropdowns.dart';
 export 'src/ui/components/empty_state.dart';
+export 'src/ui/components/empty_state_view.dart';
+export 'src/ui/components/chat_composer_bar.dart';
 export 'src/ui/components/field_row.dart';
 export 'src/ui/components/feedback.dart';
 export 'src/ui/components/action_toast.dart';
@@ -157,6 +175,7 @@ export 'src/ui/components/settings_rows.dart';
 export 'src/ui/components/skeleton.dart';
 export 'src/ui/components/startup_error_screen.dart';
 export 'src/ui/components/stats.dart';
+export 'src/ui/components/surfaces.dart';
 export 'src/ui/components/status_mark.dart';
 export 'src/ui/components/tag_text.dart';
 export 'src/ui/components/text_fields.dart';
@@ -171,6 +190,13 @@ export 'src/ui/agent/chat_message.dart';
 export 'src/ui/agent/chat_message_list.dart';
 export 'src/ui/agent/chat_message_mapper.dart';
 export 'src/ui/agent/tool_approval_card.dart';
+
+// 富文本 / 标注组件（配套 package:kit 的 RichDocument / TextAnnotation / BatchQuestionContract）
+export 'src/ui/rich/number_badge.dart';
+export 'src/ui/rich/annotation_expansion_panel.dart';
+export 'src/ui/rich/annotatable_rich_text.dart';
+export 'src/ui/rich/annotation_review_list.dart';
+export 'src/ui/rich/batch_question_bar.dart';
 
 // 日期显示
 export 'src/ui/format/date_display.dart';
