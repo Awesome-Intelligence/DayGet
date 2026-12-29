@@ -1,22 +1,17 @@
-import 'package:kit/kit_ui.dart' show KitStringsScope, themedIcon;
+import 'package:kit/kit_ui.dart'
+    show KitSidebarButton, KitStringsScope, themedIcon;
 import 'package:material_ui/material_ui.dart';
 
-import '../i18n/dayget_strings.dart';
 import '../shell/dayget_shell_scope.dart';
 
-/// 页头侧边栏入口：手机宽度推开推挤式侧边栏，宽屏切换常驻侧栏折叠。
+/// 页头侧边栏入口：统一入口底座提供的 [KitSidebarButton]（对齐 Trace
+/// `SidebarLeadingButton`）：手机宽度推开 / 收起推挤式侧边栏，宽屏切换常驻侧栏折叠。
 ///
 /// 页面单独渲染（没有 [DayGetShellScope]）时不显示入口。
 Widget? dayGetSidebarButton(BuildContext context) {
   final shell = DayGetShellScope.maybeOf(context);
   if (shell == null) return null;
-  final s = DayGetStrings.of(context);
-  return IconButton(
-    key: const ValueKey('dayget_sidebar_button'),
-    onPressed: shell.onOpenSidebar,
-    icon: Icon(themedIcon(context, Icons.view_sidebar_outlined)),
-    tooltip: s.sidebarTooltip,
-  );
+  return const KitSidebarButton(key: ValueKey('dayget_sidebar_button'));
 }
 
 /// 页头返回按钮：外壳内有历史（或不在首页）时回上一分区；

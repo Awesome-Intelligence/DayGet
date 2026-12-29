@@ -4,12 +4,12 @@ import 'package:kit/kit.dart' show AppLanguage, AppSettings, ThemeStyle;
 import 'package:kit/kit_ui.dart'
     show
         KitAdaptiveShell,
-        KitAppShell,
         KitNavDestination,
-        KitNarrowSidebarMode,
-        KitSidebarAction,
+        KitShell,
+        KitShellNavigation,
+        KitSidebarBottomBar,
         KitSidebarController,
-        KitTheme,
+        KitSidebarProfile,
         ThemeOptions;
 import 'package:kit_agent/kit_agent.dart'
     show
@@ -71,6 +71,8 @@ class DayGetApp extends StatefulWidget {
     super.key,
     this.initialRoute = appInitialRoute,
     this.initialSettings = const AppSettings(language: AppLanguage.chinese),
+    this.themeOptions = dayGetThemeOptions,
+    this.initialSidebarOpen = false,
     this.storage,
     this.agentRuntime,
     this.documentPicker,
@@ -81,6 +83,13 @@ class DayGetApp extends StatefulWidget {
 
   /// 起始设置；测试可注入浅色/深色等。
   final AppSettings initialSettings;
+
+  /// 入口主题选项；默认 [dayGetThemeOptions]（只用底座 iOS 26 + 品牌双色强调）。
+  /// 验收 / 截图可传其它底座合法开关（如 `iosPalette: IosPalette.mono`）。
+  final ThemeOptions themeOptions;
+
+  /// 启动时侧边栏是否已展开（截图 / 验收用小钩子；默认收起）。
+  final bool initialSidebarOpen;
 
   /// 持久化；null 用内存实现（测试/拿不到目录时）。
   final DayGetStorage? storage;
@@ -146,6 +155,8 @@ class _DayGetAppState extends State<DayGetApp> {
     return DayGetAppShell(
       title: 'DayGet',
       settings: _settings,
+      themeOptions: widget.themeOptions,
+      initialSidebarOpen: widget.initialSidebarOpen,
       initialRoute: widget.initialRoute,
       chat: _chat,
       consent: _consent,
@@ -155,9 +166,9 @@ class _DayGetAppState extends State<DayGetApp> {
   }
 }
 
-/// 应用外壳 —— 主题/文案/语言/无障碍全部交给底座 [KitAppShell]：
-/// 只用 `ThemeOptions` 选底座 iOS 26 风格与强调色，不自己拼 tokens 或 ThemeData。
-/// app 自有文案经底座 `KitAppShell.appStrings` 注入 `AppStringsScope`。
+/// 应用外壳 —— 统一入口 [KitShell]：主题/文案/语言 + 导航层（侧边栏 / 底栏）
+/// 一次声明，底座内部组装；只用 `ThemeOptions` 选底座 iOS 26 风格与强调色，
+/// 不自己拼 tokens 或 ThemeData。app 自有文案经 `KitShell.appStrings` 注入。
 ///
 /// 强调色深浅双色由 `ThemeOptions.accentColor` / `accentColorDark` 声明，
 /// 底座按生效深浅自动选取；下游不再监听系统亮度或外观设置来手工换色。
@@ -166,6 +177,8 @@ class DayGetAppShell extends StatelessWidget {
     super.key,
     required this.title,
     required this.settings,
+    this.themeOptions = dayGetThemeOptions,
+    this.initialSidebarOpen = false,
     this.initialRoute = appInitialRoute,
     this.chat,
     this.consent,
@@ -177,6 +190,8 @@ class DayGetAppShell extends StatelessWidget {
 
   /// 设置状态挂在 MaterialApp 之上（换深浅/语言要重建整棵主题树）。
   final ValueNotifier<AppSettings> settings;
+  final ThemeOptions themeOptions;
+  final bool initialSidebarOpen;
   final String initialRoute;
 
   /// 对话页依赖（可空：仅外壳测试时可省略）。
@@ -187,34 +202,30 @@ class DayGetAppShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<AppSettings>(
-      valueListenable: settings,
-      builder: (context, current, _) {
-        return KitAppShell(
-          title: title,
-          settings: current,
-          themeOptions: dayGetThemeOptions,
-          appStrings: DayGetStrings.forLanguage,
-          home: _DayGetShell(
-            settings: settings,
-            initialRoute: initialRoute,
-            chat: chat,
-            consent: consent,
-            availability: availability,
-            documentPicker: documentPicker,
-          ),
-        );
-      },
+    return _DayGetShell(
+      settings: settings,
+      title: title,
+      themeOptions: themeOptions,
+      initialSidebarOpen: initialSidebarOpen,
+      initialRoute: initialRoute,
+      chat: chat,
+      consent: consent,
+      availability: availability,
+      documentPicker: documentPicker,
     );
   }
 }
 
-/// 导航外壳：底座 [KitAdaptiveShell]（宽屏常驻侧边栏 / 手机推挤式侧边栏）。
+/// 导航外壳：统一入口 [KitShell]（宽屏常驻侧边栏 / 手机默认推挤式侧边栏）。
 /// 侧边栏分组按 DayGet 现有业务页面注入：学习（对话、标注清单）、应用（设置），
-/// 首页为初始分区；「导入」是对话页里的既有流程，作为侧栏底部操作跳转并唤起选择器。
+/// 首页为初始分区；「导入」是对话页里的既有流程，放在侧栏底部栏右侧圆钮，
+/// 点击先收起侧栏再切到对话页唤起选择器。
 class _DayGetShell extends StatefulWidget {
   const _DayGetShell({
     required this.settings,
+    required this.title,
+    required this.themeOptions,
+    required this.initialSidebarOpen,
     required this.initialRoute,
     this.chat,
     this.consent,
@@ -223,6 +234,9 @@ class _DayGetShell extends StatefulWidget {
   });
 
   final ValueNotifier<AppSettings> settings;
+  final String title;
+  final ThemeOptions themeOptions;
+  final bool initialSidebarOpen;
   final String initialRoute;
   final ConversationController? chat;
   final AiConsentController? consent;
@@ -234,7 +248,9 @@ class _DayGetShell extends StatefulWidget {
 }
 
 class _DayGetShellState extends State<_DayGetShell> {
-  final KitSidebarController _sidebarController = KitSidebarController();
+  late final KitSidebarController _sidebarController = KitSidebarController(
+    initiallyOpen: widget.initialSidebarOpen,
+  );
   final GlobalKey<ChatPageState> _chatKey = GlobalKey<ChatPageState>();
   final List<DayGetSection> _history = <DayGetSection>[];
   late DayGetSection _section = _initialSection;
@@ -299,90 +315,91 @@ class _DayGetShellState extends State<_DayGetShell> {
 
   @override
   Widget build(BuildContext context) {
-    final s = DayGetStrings.of(context);
-    final tokens = KitTheme.of(context);
     final chat = widget.chat;
     final chatReady =
         chat != null && widget.consent != null && widget.availability != null;
-    return KitAdaptiveShell(
-      narrowSidebarMode: KitNarrowSidebarMode.push,
-      sidebarController: _sidebarController,
-      collapsed: _collapsed,
-      onCollapsedChanged: (value) => setState(() => _collapsed = value),
-      selectedIndex: _section.index,
-      onDestinationSelected: (index) => _select(DayGetSection.values[index]),
-      destinations: [
-        KitNavDestination(
-          label: s.navHome,
-          icon: Icons.home_outlined,
-          selectedIcon: Icons.home,
-        ),
-        KitNavDestination(
-          label: s.navChat,
-          icon: Icons.chat_bubble_outline,
-          selectedIcon: Icons.chat_bubble,
-          group: s.navGroupLearn,
-        ),
-        KitNavDestination(
-          label: s.navAnnotations,
-          icon: Icons.bookmarks_outlined,
-          selectedIcon: Icons.bookmarks,
-          group: s.navGroupLearn,
-        ),
-        KitNavDestination(
-          label: s.navSettings,
-          icon: Icons.settings_outlined,
-          selectedIcon: Icons.settings,
-          group: s.navGroupApp,
-        ),
-      ],
-      sidebarHeader: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        child: Text(
-          'DayGet',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: tokens.textTheme.titleMedium,
-        ),
-      ),
-      sidebarFooterActions: [
-        KitSidebarAction(
-          label: s.navImport,
-          icon: Icons.attach_file,
-          onPressed: _openImport,
-        ),
-      ],
-      body: DayGetShellScope(
-        onOpenSidebar: _onSidebarButton,
-        onSelect: _select,
-        onBack: _back,
-        canGoBack: _canGoBack,
-        onJumpToAnnotation: _jumpToAnnotation,
-        child: IndexedStack(
-          index: _section.index,
-          children: [
-            const HomePage(),
-            if (chatReady)
-              ChatPage(
-                key: _chatKey,
-                controller: chat,
-                consent: widget.consent!,
-                availability: widget.availability!,
-                documentPicker: widget.documentPicker,
-              )
-            else
-              const SizedBox.shrink(),
-            if (chat != null)
-              AnnotationListPage(controller: chat)
-            else
-              const SizedBox.shrink(),
-            SettingsPage(
-              settings: widget.settings,
-              onSettingsChanged: (next) => widget.settings.value = next,
+    return ValueListenableBuilder<AppSettings>(
+      valueListenable: widget.settings,
+      builder: (context, current, _) {
+        final s = DayGetStrings.forLanguage(current.language);
+        return KitShell(
+          title: widget.title,
+          settings: current,
+          themeOptions: widget.themeOptions,
+          appStrings: DayGetStrings.forLanguage,
+          navigation: KitShellNavigation(
+            sidebarController: _sidebarController,
+            collapsed: _collapsed,
+            onCollapsedChanged: (value) => setState(() => _collapsed = value),
+            selectedIndex: _section.index,
+            onDestinationSelected: (index) =>
+                _select(DayGetSection.values[index]),
+            destinations: [
+              KitNavDestination(
+                label: s.navHome,
+                icon: Icons.home_outlined,
+                selectedIcon: Icons.home,
+              ),
+              KitNavDestination(
+                label: s.navChat,
+                icon: Icons.chat_bubble_outline,
+                selectedIcon: Icons.chat_bubble,
+                group: s.navGroupLearn,
+              ),
+              KitNavDestination(
+                label: s.navAnnotations,
+                icon: Icons.bookmarks_outlined,
+                selectedIcon: Icons.bookmarks,
+                group: s.navGroupLearn,
+              ),
+              KitNavDestination(
+                label: s.navSettings,
+                icon: Icons.settings_outlined,
+                selectedIcon: Icons.settings,
+                group: s.navGroupApp,
+              ),
+            ],
+            sidebarHeader: const KitSidebarProfile(title: 'DayGet'),
+            bottomBar: KitSidebarBottomBar(
+              onSettings: () => _select(DayGetSection.settings),
+              onNew: _openImport,
+              newTooltip: s.navImport,
+              newIcon: Icons.attach_file,
             ),
-          ],
-        ),
-      ),
+            body: DayGetShellScope(
+              onOpenSidebar: _onSidebarButton,
+              onSelect: _select,
+              onBack: _back,
+              canGoBack: _canGoBack,
+              onJumpToAnnotation: _jumpToAnnotation,
+              child: IndexedStack(
+                index: _section.index,
+                children: [
+                  const HomePage(),
+                  if (chatReady)
+                    ChatPage(
+                      key: _chatKey,
+                      controller: chat,
+                      consent: widget.consent!,
+                      availability: widget.availability!,
+                      documentPicker: widget.documentPicker,
+                    )
+                  else
+                    const SizedBox.shrink(),
+                  if (chat != null)
+                    AnnotationListPage(controller: chat)
+                  else
+                    const SizedBox.shrink(),
+                  SettingsPage(
+                    settings: widget.settings,
+                    onSettingsChanged: (next) => widget.settings.value = next,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

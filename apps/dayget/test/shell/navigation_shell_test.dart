@@ -60,13 +60,35 @@ void main() {
       find.descendant(of: sidebar, matching: find.text('应用')),
       findsOneWidget,
     );
-    for (final label in ['首页', '对话', '标注清单', '设置', '导入']) {
+    for (final label in ['首页', '对话', '标注清单', '设置']) {
       expect(
         find.descendant(of: sidebar, matching: find.text(label)),
         findsOneWidget,
         reason: '侧边栏应包含「$label」',
       );
     }
+    // 底部栏：设置圆钮 + 新建（导入）圆钮；搜索槽位未配置，隐藏。
+    expect(
+      find.descendant(
+        of: sidebar,
+        matching: find.byTooltip('设置'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: sidebar,
+        matching: find.byTooltip('导入'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: sidebar,
+        matching: find.byKey(const ValueKey('kit_sidebar_bottom_search')),
+      ),
+      findsNothing,
+    );
     // 首页当前选中（index 0）。
     expect(_sidebar(tester).selectedIndex, 0);
   });
@@ -101,14 +123,17 @@ void main() {
     expect(_sidebar(tester).selectedIndex, 2);
   });
 
-  testWidgets('侧边栏「导入」走对话页既有导入流程', (tester) async {
+  testWidgets('侧边栏底部栏「导入」走对话页既有导入流程', (tester) async {
     final picker = _CountingPicker();
     await _pumpPhone(tester, picker: picker);
 
     await tester.tap(find.byTooltip('侧边栏'));
     await tester.pumpAndSettle();
     await tester.tap(
-      find.descendant(of: find.byType(KitSidebar), matching: find.text('导入')),
+      find.descendant(
+        of: find.byType(KitSidebar),
+        matching: find.byKey(const ValueKey('kit_sidebar_bottom_new')),
+      ),
     );
     await tester.pumpAndSettle();
 
