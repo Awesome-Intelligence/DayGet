@@ -58,11 +58,11 @@ class _ThemeOptionsPageState extends State<ThemeOptionsPage> {
         next.add(style);
       } else {
         if (next.length <= 1) {
-          ScaffoldMessenger.of(context)
-            ..hideCurrentSnackBar()
-            ..showSnackBar(
-              SnackBar(content: Text(strings.themeOptionsKeepOneStyle)),
-            );
+          ui.showAppNotice(
+            context,
+            message: strings.themeOptionsKeepOneStyle,
+            severity: ui.NoticeSeverity.warning,
+          );
           return;
         }
         next.remove(style);
@@ -212,10 +212,12 @@ class _ThemeOptionsPageState extends State<ThemeOptionsPage> {
               icon: Icons.palette_outlined,
               title: strings.themeOptionsAccentColorTitle,
               subtitle: strings.themeOptionsAccentColorDesc,
-              isChecked: options.accentColor != null,
+              isChecked:
+                  options.accentColor != null || options.accentColorDark != null,
               onCheckedChange: (v) => set(
                 options.copyWith(
                   accentColor: v ? ThemeOptionsPage.demoAccent : null,
+                  accentColorDark: null,
                 ),
               ),
             ),

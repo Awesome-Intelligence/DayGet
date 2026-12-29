@@ -7,8 +7,6 @@ import 'package:kit/kit.dart' hide MemoryStorageBackend;
 import 'package:kit/kit_ui.dart' as ui;
 import 'package:kit_membership/membership.dart' hide StorageBackend;
 
-import '../ai/ai_availability.dart';
-import '../ai/ai_consent.dart';
 import '../capture/capture_preview_dialog.dart';
 import '../capture/todo_capture_parser.dart';
 import '../demo_billing.dart';
@@ -61,7 +59,7 @@ class TodoChatPage extends StatefulWidget {
   final AiConsentController aiConsent;
 
   /// AI 可用性统一口径：所有入口只读它，不自己判断某个信号。
-  final DemoAiAvailability aiAvailability;
+  final AiAvailabilityController aiAvailability;
 
   /// 测试注入的假商店；null 时用 [DemoBilling]（与 demo 商品目录对齐的假数据）。
   final BillingProvider? billing;
@@ -203,32 +201,34 @@ class _TodoChatPageState extends State<TodoChatPage> {
   Future<void> _presentConsentDialog() async {
     if (_consentDialogOpen) return;
     _consentDialogOpen = true;
+    final strings = ui.KitStringsScope.of(context);
     final isIos26 = ui.KitTheme.of(context).themeStyle == ThemeStyle.ios26;
     final agreed = isIos26
         ? await ui.ConfirmDialog.show(
             context,
-            title: '使用 AI 前请确认',
-            message: '你在对话里输入的内容和相关待办标题会发送给 AI 服务，用于生成回复和执行工具。拒绝后仅 AI 对话不可用，本地待办、撤销与提醒照常使用。',
-            confirmText: '同意',
-            dismissText: '拒绝',
+            title: strings.aiConsentTitle,
+            message: strings.aiConsentMessage,
+            confirmText: strings.aiConsentAgree,
+            dismissText: strings.aiConsentDeny,
           )
         : await showDialog<bool>(
+            // ui:allow-raw: 非 iOS 分支的 AI 同意弹窗沿用系统 AlertDialog
             context: context,
             barrierDismissible: false,
             builder: (c) => AlertDialog(
-              title: const Text('使用 AI 前请确认'),
-              content: const Text(
-                '你在对话里输入的内容和相关待办标题会发送给 AI 服务，用于生成回复和执行工具。'
-                '拒绝后仅 AI 对话不可用，本地待办、撤销与提醒照常使用。',
-              ),
+              // ui:allow-raw: 同上：提醒操作三选一 // ui:allow-raw: 同上：非 iOS 同意确认
+              title: Text(strings.aiConsentTitle),
+              content: Text(strings.aiConsentMessage),
               actions: [
                 TextButton(
+                  // ui:allow-raw: 同上：提醒操作按钮 // ui:allow-raw: 同上：系统弹窗按钮
                   onPressed: () => Navigator.pop(c, false),
-                  child: const Text('拒绝'),
+                  child: Text(strings.aiConsentDeny),
                 ),
                 FilledButton(
+                  // ui:allow-raw: 同上：系统弹窗按钮
                   onPressed: () => Navigator.pop(c, true),
-                  child: const Text('同意'),
+                  child: Text(strings.aiConsentAgree),
                 ),
               ],
             ),
@@ -278,11 +278,13 @@ class _TodoChatPageState extends State<TodoChatPage> {
 
     inputC.clear();
     setState(() => _busy = true);
+    // 本轮之前的历史（含重启后从磁盘恢复的）转给模型，多轮追问才看得到前文。
+    final history = chatHistoryTurns(log.completedMessages);
     log.user(text);
     // 记住这一轮之前最后一次可撤销操作 —— 用来判断 agent 这轮有没有动数据。
     final undoBefore = store.lastAction?.undoToken;
     var reply = '';
-    await for (final ev in session.send(text)) {
+    await for (final ev in session.send(text, history: history)) {
       log.onEvent(ev);
       // AgentEventResult 是整轮拼好的回复（别再追加进气泡）。
       if (ev is AgentEventResult) reply = ev.text;
@@ -368,20 +370,25 @@ class _TodoChatPageState extends State<TodoChatPage> {
     final existing = todo.remindAt;
     if (existing != null) {
       final choice = await showDialog<String>(
+        // ui:allow-raw: 提醒操作三选一弹窗（取消提醒/修改时间/关闭），kit 现有弹窗无三按钮形态
         context: context,
         builder: (c) => AlertDialog(
+          // ui:allow-raw: 同上：提醒操作三选一
           title: const Text('待办提醒'),
           content: Text('当前提醒：${_formatRemindAt(existing)}'),
           actions: [
             TextButton(
+              // ui:allow-raw: 同上：提醒操作按钮
               onPressed: () => Navigator.pop(c, 'clear'),
               child: const Text('取消提醒'),
             ),
             TextButton(
+              // ui:allow-raw: 同上：提醒操作按钮
               onPressed: () => Navigator.pop(c, 'edit'),
               child: const Text('修改时间'),
             ),
             TextButton(
+              // ui:allow-raw: 同上：提醒操作按钮
               onPressed: () => Navigator.pop(c),
               child: const Text('关闭'),
             ),
@@ -400,6 +407,7 @@ class _TodoChatPageState extends State<TodoChatPage> {
     final now = DateTime.now();
     final base = existing ?? now.add(const Duration(hours: 1));
     final date = await showDatePicker(
+      // ui:allow-raw: 系统日期选择器，kit 未封装系统 picker
       context: context,
       initialDate: base.isBefore(now) ? now : base,
       firstDate: DateTime(now.year, now.month, now.day),
@@ -407,6 +415,7 @@ class _TodoChatPageState extends State<TodoChatPage> {
     );
     if (date == null || !mounted) return;
     final time = await showTimePicker(
+      // ui:allow-raw: 系统时间选择器，kit 未封装系统 picker
       context: context,
       initialTime: TimeOfDay.fromDateTime(base),
     );
@@ -489,9 +498,7 @@ class _TodoChatPageState extends State<TodoChatPage> {
   /// 这份列表和 agent 用的是同一个 `TodoStore`：agent 调 `add_todo` 之后，
   /// 这里也会出现那一条（[`_reloadTodos`] 负责重读）。
   void _toast(String text) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(text)));
+    ui.showAppNotice(context, message: text);
   }
 
   @override
@@ -576,7 +583,10 @@ class _TodoChatPageState extends State<TodoChatPage> {
                   const SizedBox(
                     width: 16,
                     height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
+                    child: CircularProgressIndicator(
+                      // ui:allow-raw: 输入栏内联 16pt 小转圈，kit LoadingIndicator 为 48
+                      strokeWidth: 2,
+                    ),
                   ),
                 ],
               ],
@@ -603,8 +613,10 @@ class _UiApprover implements ToolApprover {
   ) async {
     final ctx = state.context;
     final result = await showDialog<ToolApproval>(
+      // ui:allow-raw: 工具审批卡需裸 Dialog 容器承载 ToolApprovalCard（kitDialogShell 未导出为通用弹窗入口）
       context: ctx,
       builder: (c) => Dialog(
+        // ui:allow-raw: 同上：承载 kit ToolApprovalCard 的裸弹窗壳
         child: Padding(
           padding: ui.themedInsets(ctx, const EdgeInsets.all(8)),
           child: ui.ToolApprovalCard(

@@ -6,6 +6,27 @@
 ## [未发布]
 
 ### 新增（向后兼容）
+- **DayGet V1 回流优化批（2026-12-29）**：
+  - **kit-agent 对话历史**：`AgentSession.send(input, {history})` 新增可选 `history`（`AgentTurn.user/assistant`，纯文本轮次）；本地 `DartAgentRuntime` / `FakeAgentRuntime` 同一 session 自动累积已完成轮次，网关在无 `sessionId`（新会话 / 重启恢复）时随请求发送 `history`（backend `invokeSkill` 接受并格式化进 prompt）；旧调用 `send(input)` 不变。新增 `agent_history.dart`（`AgentTurn` / `chatHistoryTurns(ChatLog 消息)` / `normalizeAgentHistory`：过滤 System/Error、去掉开头孤立助手、合并相邻同角色）；demo 与 chat-demo 发消息前把 `ChatLog.completedMessages` 转历史传入，重启后也能续上下文。
+  - **AI 接入胶水进 kit-agent**：demo 原先自带的同意持久化与可用性控制器抽为公开 `AiConsentStore` / `AiConsentController` / `AiAvailabilityController`（`kit-agent/lib/src/ai_controllers.dart`，纯 Dart、无 Flutter 依赖，存储用 `read`/`write` 回调注入，形状同 kit `StorageBackend`；`addListener`/`removeListener` 与 ChangeNotifier 同形）。demo 删除 `apps/demo/lib/ai/` 重复实现，改为直接用底座控制器（落盘键 `aiConsentGiven` / `aiDisabled` 不变）。
+  - **文件选择 / 文档导入契约（只做接缝）**：`kit/lib/src/import/document_import.dart` 新增 `DocumentFile`（元数据 + `effectiveExtension`）、`DocumentParseResult`、`DocumentImportErrorKind` / `DocumentImportException`、`DocumentPicker` 与 `DocumentParser` 接口（文档注释含 txt/md 实现示例与后续 PDF 接入方式）；**不引 PDF 等新依赖**，解析器实现归下游。
+  - **ChatLog 稳定 id 与块 / 标注字段**：`ChatMessage` 新增稳定 `id`（自动生成、落盘保留；`AssistantChatMessage.withId` 供恢复用）、`blocks`（`ChatBlock` + `ChatInlineStyleRange`）、`annotations`（`ChatAnnotation` 含 `messageId`/`blockId`/`start`/`end`/`quote`/`prefix`/`suffix`/`question`/`answerId`/`state`）、`answers`（`ChatAnnotationAnswer`）与 `extraFields` 未知字段透传；旧落盘格式（无 id / blocks / annotations）照常读，缺 id 补生成、缺字段给默认空列表，重复/空 id 自动重生成、坏块坏标注跳过；格式版本仍为 1。
+  - **KitStrings 通用文案**：新增 `kit_strings_ai.dart`（`KitStringsAiExtra` 扩展）补齐 AI 同意、对话、标注、批问、文档导入的中/繁/英/日文案（`aiConsentTitle/Message/Agree/Deny`、`chat*`、`annotation*`、`batchQuestion*`、`documentImport*` + `documentImportErrorMessage(DocumentImportErrorKind)`）；demo AI 同意弹窗改用文案条目。
+  - **`ThemeOptions` accent 浅/深双色**：新增可选 `accentColorDark`（默认 `null` 沿用 `accentColor`，旧单色声明向后兼容）；浅色用 `accentColor`、深色优先 `accentColorDark`（`effectiveAccentColor(isDark:)`，`applyToTokens` 与 `themedAccentTextColor` 同步）；`copyWith` 支持哨兵清空。依据 HIG Color「自定义颜色应提供浅/深两套变体」；主题门禁 / layer_guard 未放宽。
+
+- **批次 E2：数据格式跨端契约（2026-12-29）**：
+  - 契约文档 `docs/DATA-FORMAT-CONTRACT.md`：CRLF/BOM/转义、未知字段保留透传、私有字段统一 `_` 前缀另一端忽略不丢、旧版本迁移一次性导出留标记旧库不删、恢复前自动备份；未实现项单列遗留。
+  - 读入规范化：`JsonCodec` / `MarkdownCodec` / `BackupService.parse` 容忍 BOM 与 CRLF/CR，写回统一无 BOM + LF；新增 `kit/lib/src/storage/data_format.dart`（`normalizeDataText` / `isPrivateField` / `mergePreservingUnknownFields`）。
+  - 未知 / 私有字段透传：`Todo` / `AppNotification` 增加 `extraFields`，完成 / 改期 / 删除撤销 / 通知已读 / demo 备份往返均保留；`BackupEnvelope` 保留未知顶层字段与未知数据域。
+  - 恢复前自动备份：`BackupService` 在 `restore` 前导出当前数据到 `lastAutoBackupJson` 并调用 `autoBackupSaver`（失败则中止恢复）；demo 落到 `AppStorage.preRestoreBackup`（`pre-restore-backup.json`）。
+  - 旧版本迁移：新增 `LegacyDataMigration` / `MigrationMarker` + `FileEntityStore.readLegacyEntities`（一次性导出、写标记、旧库不删）。
+  - 小程序端新增 `logic/data_format.js` 与 `test/data_format.test.js`；Dart 两端新增往返测试覆盖 CRLF/BOM/转义/未知/私有/迁移标记/恢复前备份。
+
+- **批次 E1：UI 范式 + 源码扫描门禁（2026-12-29）**：
+  - 字段行范式：新增 `FieldRow` / `FieldGroup`（`kit/lib/src/ui/components/field_row.dart`）——名称次级色 `onSurfaceVariant`、值正常色 `onSurface`，分组标题只分组不承载值，大字号自动上下排；demo Dev tools 与组件目录接入，主题风格/界面语言统一走 `KitStrings` 名称口径。
+  - 空状态两级：新增 `EmptyState`（整页原生控件式，去掉 100pt tint 圆底大图标，`IllustratedEmptyState` 保留为兼容入口）与 `EmptyHintRow`（分组一行次级提示）；`EmptyStates.noFilterResults()` 与 `noSearchResults()` 文案分开并进 `KitStrings` 四语言；`KitListScreen` 新增 `noFilterResultsState`，按搜索/筛选分流；模板/示例/提醒/组件目录接入。
+  - 源码门禁（`scripts/checks/layer_guard.py` R5–R7）：Material 原语须带理由的 `// ui:allow-raw` 豁免、整页底色只许既定 token、已删除的 Mono/Notion/MacOS token 不许复活；demo 现有直用原语逐处标注理由；新增负例测试 `kit/test/architecture/ui_guard_test.dart` 与范式测试 `kit/test/ui/ui_patterns_test.dart`，故意违规会被拦。
+
 - **主题门禁（`layer_guard` 规则 4）：下游只能用底座主题，不准自定义主题**（2026-12-29，用户硬规则）：
   - `scripts/checks/layer_guard.py` 新增 `check_app_themes`，扫 `apps/*/lib`：拦截 `theme-custom-tokens`（`ThemeTokens(` / `themeTokens(` / 自造 `ColorScheme`·`ExtendedColors`·`ColorSchemeExtras`·`KitShapes` / 继承 `ThemeTokens`）、`theme-bypass`（直接 `ThemeData(` / `kitThemeData(` / `tokensFor(` / `*ThemeTokens(` / `Theme.of(context).copyWith(`）、`theme-style`（`themeStyle: null`、空 `themeStyles: {}`、自造 `ThemeStyle`）。`Theme.of(context)` / `KitTheme.of(context)` 读取与 tokens 公开字段布局不算违规。
   - 接入 `ci.sh verify`（`scripts/checks/layer_guard.sh` 自动发现）与常规测试（`kit/test/architecture/layer_guard_test.dart`）。
@@ -60,6 +81,10 @@
   6. **模板与 demo 页面**：`KitListScreen`、`SettingsScreen` 与 demo `ShowcasePage` / `CatalogPage` / `GalleryPage` 支持 34pt 大标题随滚动收起切换为栏内 17pt 标题并显示 `ScrollEdgeEffect`；`SettingsCard` 在 iOS 26 下自动在行与行间插入 0.5pt 分隔线（左缩进 57、自动跳过已有 `Divider`），`SettingsSectionHeader` 用 `onSurfaceVariant` 与同心内缩进；`KitFormScreen` 在 iOS 26 下用 `×` 关闭符号（tooltip 走 `KitStrings.close`）+ trailing prominent「保存」（`saveEnabled`/`saveLoading` 自动禁用）+ 26 圆角白卡分组与滚动边缘效果；demo `Ios26AppShell` 支持 `reduceTransparency` 与 HC 主题、`route_transition.dart` iOS 26 走横向推入 + 旧页视差（减动效时仅淡入淡出）。
 
 ### 变更（破坏性）与移除
+- **`kit-agent` `ChatMessage` 子类构造不再 `const`**（2026-12-29，配合稳定 id）：
+  - `UserChatMessage` / `SystemChatMessage` / `ErrorChatMessage` 去掉 `const`，新增可选命名参数 `id:`；`AssistantChatMessage` 保持可选位置参数文本，新增命名构造 `AssistantChatMessage.withId(text, {id})` 供恢复时指定 id。
+  - 迁移：调用方去掉 `const` 即可（`UserChatMessage('x')`）；`ChatLog.user/onEvent/system` 与 `ChatLogCodec.decode` 自动分配 / 恢复 id，无需改业务代码。旧落盘格式完全兼容。
+
 - **移除三套主题预设：单色（`mono`）、文档（`notion`）、毛玻璃（`macOS`）**，预设收敛为
   `swiss`（瑞士）、`eInk`（电子纸）、`ios26`（iOS 26）三套（2026-12-25）。
   - 删除 `ThemeStyle.mono` / `ThemeStyle.notion` / `ThemeStyle.macOS`，以及
