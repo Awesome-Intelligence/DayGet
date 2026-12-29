@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 import 'chat/ai_gate.dart';
 import 'chat/conversation_controller.dart';
 import 'chat/dayget_storage.dart';
+import 'chat/document_picker.dart';
 import 'pages/chat_page.dart';
 import 'pages/home_page.dart';
 import 'pages/settings_page.dart';
@@ -61,6 +62,7 @@ class DayGetApp extends StatefulWidget {
     this.initialSettings = const AppSettings(language: AppLanguage.chinese),
     this.storage,
     this.agentRuntime,
+    this.documentPicker,
   });
 
   /// `'home'` / `'settings'` / `'chat'`（见 [appInitialRoute]）。
@@ -74,6 +76,9 @@ class DayGetApp extends StatefulWidget {
 
   /// 测试注入的假/替身运行时；null 按 `--dart-define` 创建真实运行时。
   final AgentRuntime? agentRuntime;
+
+  /// 文件选择器；null 用平台通道实现（测试/截图可注入假实现）。
+  final DocumentPicker? documentPicker;
 
   @override
   State<DayGetApp> createState() => _DayGetAppState();
@@ -124,6 +129,7 @@ class _DayGetAppState extends State<DayGetApp> {
       chat: _chat,
       consent: _consent,
       availability: _availability,
+      documentPicker: widget.documentPicker,
     );
   }
 }
@@ -142,6 +148,7 @@ class DayGetAppShell extends StatefulWidget {
     this.chat,
     this.consent,
     this.availability,
+    this.documentPicker,
   });
 
   final String title;
@@ -154,6 +161,7 @@ class DayGetAppShell extends StatefulWidget {
   final ConversationController? chat;
   final DayGetAiConsentController? consent;
   final DayGetAiAvailability? availability;
+  final DocumentPicker? documentPicker;
 
   @override
   State<DayGetAppShell> createState() => _DayGetAppShellState();
@@ -203,6 +211,7 @@ class _DayGetAppShellState extends State<DayGetAppShell>
             chat: widget.chat,
             consent: widget.consent,
             availability: widget.availability,
+            documentPicker: widget.documentPicker,
           ),
         );
       },
@@ -218,6 +227,7 @@ class _DayGetNavigator extends StatelessWidget {
     this.chat,
     this.consent,
     this.availability,
+    this.documentPicker,
   });
 
   final ValueNotifier<AppSettings> settings;
@@ -225,6 +235,7 @@ class _DayGetNavigator extends StatelessWidget {
   final ConversationController? chat;
   final DayGetAiConsentController? consent;
   final DayGetAiAvailability? availability;
+  final DocumentPicker? documentPicker;
 
   @override
   Widget build(BuildContext context) {
@@ -247,6 +258,7 @@ class _DayGetNavigator extends StatelessWidget {
               controller: chat!,
               consent: consent!,
               availability: availability!,
+              documentPicker: documentPicker,
             ),
           _ => const HomePage(),
         },

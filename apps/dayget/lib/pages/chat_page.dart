@@ -19,6 +19,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../chat/ai_gate.dart';
 import '../chat/conversation_controller.dart';
+import '../chat/document_import.dart';
+import '../chat/document_picker.dart';
 import '../widgets/chat_bubbles.dart';
 
 /// 对话页：输入发送 → kit-agent 流式回复 → 历史落盘恢复。
@@ -31,11 +33,15 @@ class ChatPage extends StatefulWidget {
     required this.controller,
     required this.consent,
     required this.availability,
+    this.documentPicker,
   });
 
   final ConversationController controller;
   final DayGetAiConsentController consent;
   final DayGetAiAvailability availability;
+
+  /// 文件选择器；null 用平台通道实现。
+  final DocumentPicker? documentPicker;
 
   @override
   State<ChatPage> createState() => _ChatPageState();
@@ -107,6 +113,33 @@ class _ChatPageState extends State<ChatPage> {
     await widget.controller.send(text);
   }
 
+  /// 导入 txt / md 文件为对话上下文（PDF 等不支持的格式明确提示，不假装成功）。
+  Future<void> _importDocument() async {
+    if (widget.controller.busy) return;
+    final picker = widget.documentPicker ?? const MethodChannelDocumentPicker();
+    PickedDocument? picked;
+    try {
+      picked = await picker.pick();
+    } on DocumentPickerUnavailable {
+      if (mounted) widget.controller.addSystemMessage('当前环境不支持选择文件');
+      return;
+    } catch (_) {
+      if (mounted) widget.controller.addSystemMessage('无法打开文件选择器，请稍后重试');
+      return;
+    }
+    if (picked == null || !mounted) return; // 用户取消
+    final outcome = DocumentImporter.importBytes(
+      name: picked.name,
+      bytes: picked.bytes,
+    );
+    if (!mounted) return;
+    if (!outcome.ok) {
+      widget.controller.addSystemMessage(outcome.error!);
+      return;
+    }
+    widget.controller.addDocument(outcome.document!);
+  }
+
   void _micNotReady() {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
@@ -137,6 +170,11 @@ class _ChatPageState extends State<ChatPage> {
                   onPressed: () => Navigator.of(context).maybePop(),
                   icon: Icon(themedIcon(context, Icons.arrow_back)),
                   tooltip: strings.back,
+                ),
+                action1: IconButton(
+                  onPressed: busy ? null : _importDocument,
+                  icon: Icon(themedIcon(context, Icons.attach_file)),
+                  tooltip: '导入文件',
                 ),
               ),
               if (showBanner)
@@ -247,7 +285,7 @@ class _EmptyChat extends StatelessWidget {
             ),
             SizedBox(height: themedSpace(context, 6)),
             Text(
-              '问一个学习问题，AI 的回答会保存在这里',
+              '问一个学习问题，或导入 txt / md 资料一起提问',
               textAlign: TextAlign.center,
               style: tokens.textTheme.bodyMedium?.copyWith(
                 color: tokens.colorScheme.onSurfaceVariant,

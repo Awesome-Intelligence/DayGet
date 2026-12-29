@@ -75,7 +75,136 @@ class ChatBubble extends StatelessWidget {
           message: message.text,
           severity: NoticeSeverity.error,
         );
+      case MessageRole.document:
+        return DocumentMessageCard(message: message);
     }
+  }
+}
+
+/// 导入文档的上下文卡片：文件名 + 格式/字数（或截断提示）+ 预览，点开看全文。
+class DocumentMessageCard extends StatelessWidget {
+  const DocumentMessageCard({super.key, required this.message});
+
+  final ConversationMessage message;
+
+  Future<void> _open(BuildContext context) {
+    final tokens = KitTheme.of(context);
+    return showDialog<void>(
+      context: context,
+      builder: (dialogContext) => Dialog(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 520),
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  message.attachmentName ?? '导入文档',
+                  style: tokens.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                if (message.attachmentNote != null) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    message.attachmentNote!,
+                    style: tokens.textTheme.bodySmall?.copyWith(
+                      color: tokens.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                Flexible(
+                  child: SingleChildScrollView(
+                    child: Text(message.text, style: tokens.textTheme.bodyMedium),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    onPressed: () => Navigator.of(dialogContext).pop(),
+                    child: const Text('关闭'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = KitTheme.of(context);
+    final scheme = tokens.colorScheme;
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: Material(
+          color: tokens.extras.surfaceVariant,
+          borderRadius: tokens.shapes.medium,
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            key: ValueKey('document-card-${message.id}'),
+            onTap: () => _open(context),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.description_outlined,
+                    size: 24,
+                    color: scheme.primary,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          message.attachmentName ?? '导入文档',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: tokens.textTheme.bodyMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
+                            color: scheme.onSurface,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          message.attachmentNote ??
+                              '${message.text.length} 字',
+                          style: tokens.textTheme.bodySmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          message.text,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: tokens.textTheme.bodySmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 

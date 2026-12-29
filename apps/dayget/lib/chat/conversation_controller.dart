@@ -9,6 +9,7 @@ import 'annotation_anchor.dart';
 import 'batch_question.dart';
 import 'block_parser.dart';
 import 'conversation_message.dart';
+import 'document_import.dart';
 import 'conversation_repository.dart';
 import 'dayget_skill.dart';
 
@@ -149,6 +150,42 @@ class ConversationController extends ChangeNotifier {
     _notify();
   }
 
+  /// 记一条导入文档消息（作为对话上下文，可继续提问），并落盘。
+  /// 返回落盘的消息；空内容不导入（由 [DocumentImporter] 先校验）。
+  ConversationMessage addDocument(ImportedDocument document) {
+    final message = ConversationMessage(
+      id: _nextId(),
+      seq: _nextSeq++,
+      role: MessageRole.document,
+      text: document.content,
+      attachmentName: document.name,
+      attachmentNote: document.notice ?? '${document.format} · ${document.content.length} 字',
+    );
+    _messages.add(message);
+    unawaited(_safeSave(message));
+    _notify();
+    return message;
+  }
+
+  /// 最近一次导入的文档消息；没有返回 null。
+  ConversationMessage? latestDocument() {
+    for (var i = _messages.length - 1; i >= 0; i--) {
+      if (_messages[i].role == MessageRole.document) return _messages[i];
+    }
+    return null;
+  }
+
+  /// kit-agent 的端上运行时每轮 send 都是新会话（不带历史），导入的文档
+  /// 资料以最新一份为上下文拼进本轮请求；界面上的用户消息仍只显示问题本身。
+  String _withDocumentContext(String input) {
+    final doc = latestDocument();
+    if (doc == null) return input;
+    final name = doc.attachmentName ?? '导入文档';
+    return '以下是用户导入的参考资料（文件名：$name）：\n'
+        '<<<文档开始>>>\n${doc.text}\n<<<文档结束>>>\n\n'
+        '用户问题：$input';
+  }
+
   /// 发送一条用户消息并流式接收回复；返回时整轮已完成（成功或已落错误消息）。
   Future<void> send(String input) async {
     final text = input.trim();
@@ -180,7 +217,7 @@ class ConversationController extends ChangeNotifier {
     String? errorMessage;
     var resultText = '';
     try {
-      await for (final event in _session.send(text)) {
+      await for (final event in _session.send(_withDocumentContext(text))) {
         if (_disposed) break;
         switch (event) {
           case AgentEventText(:final text):

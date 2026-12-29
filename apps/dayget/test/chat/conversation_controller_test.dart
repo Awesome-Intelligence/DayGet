@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:dayget/chat/annotation.dart';
 import 'package:dayget/chat/conversation_controller.dart';
 import 'package:dayget/chat/conversation_message.dart';
 import 'package:dayget/chat/block_parser.dart';
 import 'package:dayget/chat/conversation_repository.dart';
+import 'package:dayget/chat/document_import.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kit/kit.dart' show JsonCodec, MemoryEntityStore;
 import 'package:kit_agent/kit_agent.dart';
@@ -475,6 +477,49 @@ void main() {
     expect(outcome.error, contains('没有可批问的标注'));
     expect(runtime.inputs.length, 1);
     controller.dispose();
+  });
+
+  test('导入文档：作为上下文消息落盘恢复，send 请求带最新文档内容', () async {
+    final store = newStore();
+    final runtime = FakeAgentRuntime(
+      replies: [const FakeReply.text('根据资料回答')],
+    );
+    final controller = controllerOn(EntityStorePowered(store), runtime: runtime);
+    final outcome = DocumentImporter.importBytes(
+      name: 'notes.txt',
+      bytes: utf8.encode('光合作用是植物利用光能合成有机物的过程。'),
+    );
+    expect(outcome.ok, isTrue);
+    final docMsg = controller.addDocument(outcome.document!);
+    expect(docMsg.role, MessageRole.document);
+    expect(docMsg.attachmentName, 'notes.txt');
+    expect(docMsg.attachmentNote, contains('txt · 20 字'));
+    expect(controller.latestDocument()?.id, docMsg.id);
+
+    await controller.send('请总结资料');
+    expect(runtime.inputs.length, 1);
+    final prompt = runtime.inputs.single;
+    expect(prompt, contains('notes.txt'));
+    expect(prompt, contains('<<<文档开始>>>'));
+    expect(prompt, contains('光合作用是植物利用光能合成有机物的过程。'));
+    expect(prompt, contains('用户问题：请总结资料'));
+    // 界面上的用户消息只保存问题本身。
+    final userMsg = controller.messages.firstWhere((m) => m.role == MessageRole.user);
+    expect(userMsg.text, '请总结资料');
+
+    await Future<void>.delayed(Duration.zero);
+    final reloaded = controllerOn(
+      EntityStorePowered(store),
+      runtime: FakeAgentRuntime(),
+    );
+    await reloaded.load();
+    final restoredDoc = reloaded.latestDocument();
+    expect(restoredDoc, isNotNull);
+    expect(restoredDoc!.attachmentName, 'notes.txt');
+    expect(restoredDoc.text, '光合作用是植物利用光能合成有机物的过程。');
+    expect(restoredDoc.attachmentNote, contains('txt · 20 字'));
+    controller.dispose();
+    reloaded.dispose();
   });
 
   test('系统提示可追加并落盘', () async {

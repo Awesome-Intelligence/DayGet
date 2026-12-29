@@ -47,6 +47,8 @@ class ConversationRepository {
           'blocks': [for (final b in message.blocks) b.toJson()],
           'annotations': [for (final a in message.annotations) a.toJson()],
           'answers': [for (final a in message.answers) a.toJson()],
+          'attachmentName': message.attachmentName,
+          'attachmentNote': message.attachmentNote,
         },
       ),
     );
@@ -100,6 +102,8 @@ class ConversationRepository {
       }
     }
 
+    final attachmentName = entity.fields['attachmentName'];
+    final attachmentNote = entity.fields['attachmentNote'];
     return ConversationMessage(
       id: entity.id,
       seq: seqRaw is int ? seqRaw : 0,
@@ -109,6 +113,8 @@ class ConversationRepository {
       blocks: effectiveBlocks,
       annotations: List<Annotation>.unmodifiable(annotations),
       answers: List<AnnotationAnswer>.unmodifiable(answers),
+      attachmentName: attachmentName is String ? attachmentName : null,
+      attachmentNote: attachmentNote is String ? attachmentNote : null,
     );
   }
 }

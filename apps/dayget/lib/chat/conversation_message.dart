@@ -2,7 +2,7 @@ import 'annotation.dart';
 import 'content_block.dart';
 
 /// 对话里一条消息的角色。
-enum MessageRole { user, assistant, system, error }
+enum MessageRole { user, assistant, system, error, document }
 
 /// DayGet 对话的一条消息（应用层展示/持久化模型）。
 ///
@@ -20,6 +20,8 @@ class ConversationMessage {
     this.blocks = const <ContentBlock>[],
     this.annotations = const <Annotation>[],
     this.answers = const <AnnotationAnswer>[],
+    this.attachmentName,
+    this.attachmentNote,
   });
 
   /// 稳定消息 id（标注 `messageId` 指向它）。
@@ -45,6 +47,12 @@ class ConversationMessage {
   /// 批问回填的答案记录（`Annotation.answerId` 指向这里）。
   final List<AnnotationAnswer> answers;
 
+  /// 导入文档消息（`role == document`）的文件名。
+  final String? attachmentName;
+
+  /// 导入文档的截断/字数提示。
+  final String? attachmentNote;
+
   bool get isAssistant => role == MessageRole.assistant;
 
   /// 只有已完成且正文非空的助手消息可以标注。
@@ -64,6 +72,8 @@ class ConversationMessage {
     List<ContentBlock>? blocks,
     List<Annotation>? annotations,
     List<AnnotationAnswer>? answers,
+    String? attachmentName,
+    String? attachmentNote,
   }) {
     return ConversationMessage(
       id: id,
@@ -74,6 +84,8 @@ class ConversationMessage {
       blocks: blocks ?? this.blocks,
       annotations: annotations ?? this.annotations,
       answers: answers ?? this.answers,
+      attachmentName: attachmentName ?? this.attachmentName,
+      attachmentNote: attachmentNote ?? this.attachmentNote,
     );
   }
 }
