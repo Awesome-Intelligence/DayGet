@@ -5,7 +5,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../settings/theme_enums.dart';
 import '../../theme/ios26_colors.dart';
 import '../../theme/kit_icons.dart';
-import '../../theme/kit_shapes.dart';
 import '../../theme/kit_theme.dart';
 import '../../theme/motion.dart';
 import '../../theme/sf_symbol_icons.dart';
@@ -241,7 +240,7 @@ class _Ios26FloatingTabBar extends StatelessWidget {
     final barHeight = math.max(minimized ? 54.0 : 64.0, contentHeight);
 
     final capsule = LiquidGlass(
-      borderRadius: KitShapes.pill,
+      borderRadius: themedPill(context),
       blurSigma: 34,
       shadow: true,
       tintOpacity: tokens.isDark ? 0.20 : 0.26,
@@ -325,7 +324,7 @@ class _Ios26FloatingTabBar extends StatelessWidget {
             Tooltip(
               message: trailingActionTooltip ?? '',
               child: LiquidGlass(
-                borderRadius: KitShapes.pill,
+                borderRadius: themedPill(context),
                 blurSigma: 34,
                 shadow: true,
                 tintOpacity: tokens.isDark ? 0.20 : 0.26,
@@ -450,11 +449,9 @@ class _TabButtonState extends State<_TabButton> {
     final scheme = tokens.colorScheme;
     final isDark = tokens.isDark;
     final item = widget.item;
-    // 选中蓝走四态语义（深色用亮蓝、增强对比度用 Apple Accessible 变体）。
-    final selectedColor = Ios26Colors.selectedBlue(
-      isDark: isDark,
-      highContrast: ios26HighContrastOf(context),
-    );
+    // 单色铬层：选中态用墨色 + 玻璃选中泡 + 实心符号区分，不再渲染系统蓝
+    // （颜色只留给屏幕主操作）。
+    final selectedColor = scheme.onSurface;
     final color = widget.selected ? selectedColor : scheme.onSurface;
 
     // HIG「Tab bars」：标签栏只用于导航，不承载动作按钮。非 iOS 主题里

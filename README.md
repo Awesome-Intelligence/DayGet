@@ -165,7 +165,7 @@ bash scripts/ci.sh base-guard # 底座保护（fork 必跑）
 | `analyze` | `dart analyze` / `flutter analyze`，**零 issue** 才算过 |
 | `test` | 各包的单元测试 + widget 测试 |
 | `contract` | 小程序端动作表跑 `contract/actions.json` |
-| `verify` | 契约动作名与各端一致、底座不许反依赖 app、网关事件两端对得上、无硬编码密钥 |
+| `verify` | 契约动作名与各端一致、底座不许反依赖 app、**分工门禁**（应用层只用公开入口 / 底座无业务词 / 底座不反依赖 app，见 [`docs/LAYER-GUARD.md`](docs/LAYER-GUARD.md)）、网关事件两端对得上、无硬编码密钥 |
 | `backend` | 网关类型检查 + 冒烟（`backend/` 不在时自动跳过） |
 | `base-guard` | 改动碰到 `kit/` 等底座路径就失败（fork 必跑） |
 | `build` | 构建 demo（Web + Android debug） |
@@ -247,6 +247,37 @@ token 驱动：`ThemeTokens`（颜色 + 扩展色 + 排版 + 圆角 + 标签色�
 （Swiss / EInk / iOS 26）+ 自定义品牌 tokens，**一套组件**靠 `KitTheme.of(context)` 取当前 tokens。
 `KitAppShell` 一步给齐：预设风格 + 跟随系统深浅 + 简体/繁体/英/日四种语言切换。
 
+### 主题选项（`ThemeOptions`）
+
+下游在入口声明一次 `ThemeOptions`，即可逐项开/关主题特性；**默认值 = 当前默认主题行为**
+（全部开启、无覆盖），不传的旧代码行为不变。Android / iOS 走同一份配置与回退。
+
+| 选项 | 默认 | 关掉后的回退 | 双端一致 |
+|---|---|---|---|
+| `themeStyles` | 三套全开 | 设置页只列启用风格；当前风格被关则回退第一个启用风格 | 是 |
+| `glassEffects` | `true` | 玻璃/毛玻璃/滚动边缘回退不透明实色（无 `BackdropFilter`） | 是（iOS 系统 Reduce Transparency 仍可叠加） |
+| `glassBackdrop` | `true` | 不画 iOS 26 流光壁纸，用主题纯底色 | 是 |
+| `paperTexture` | `true` | 不画电子纸网点 | 是 |
+| `darkMode` | `true` | 强制浅色，隐藏深浅模式设置 | 是 |
+| `brandFooter` | `true` | `BrandFooter` 不占位 | 是 |
+| `accentColor` | `null`（主题预置） | 设回 `null` 回到风格强调色；设置后覆盖 `primary` / `onPrimary` | 是 |
+| `roundedCorners` | `true` | 全局圆角与胶囊改直角 | 是 |
+| `fontScaling` | `true` | 固定 `TextScaler.noScaling`（文字与图标不随系统放大） | 是 |
+| `animations` | `true` | 强制减动效（与 `reducedMotion` 设置取或） | 是 |
+| `sfSymbols` | `true` | iOS 26 回退基础 Material 图标；其它主题不受影响 | 仅 iOS 26 风格，Android 不退步 |
+
+```dart
+const myThemeOptions = ThemeOptions(
+  glassEffects: false,
+  brandFooter: false,
+  accentColor: Color(0xFF00695C),
+);
+KitAppShell(settings: settings, themeOptions: myThemeOptions, home: HomePage());
+```
+
+用法、每项回退与待拍板清单见 [`docs/THEME_OPTIONS.md`](docs/THEME_OPTIONS.md)；
+demo 可在「设置 → 主题选项」逐项拨动实时预览。
+
 ## 首次启动引导（onboarding）
 
 两种形态，按场景选（这是 Apple HIG 的思路：理想情况用户用着就懂，引导是补救）：
@@ -289,7 +320,9 @@ OnboardingGate(
 ## 品牌页脚（设置页「关于」区）
 
 `BrandFooter`（`kit_ui.dart`）是设置页底部的公司品牌区：可选 App logo / 名称 / 版本号，
-下方是公司文字字标（默认 `Awesome Intelligence`，白底圆角、深浅模式都可读），
+下方默认展示公司 Awesome Intelligence logo（kit 打包的透明底 PNG，
+`assets/brand/AwesomeIntelligenceLogo-light.png` / `-dark.png`），
+放在白底圆角衬底里，深浅模式都可读（版式对齐 Trace iOS 设置页「关于」）；
 点击调用 app 注入的 `onOpenWebsite` 打开默认官网 `https://awesomeintelligence.top`。
 
 新 app 在设置页的 `extraSections` 末尾加「关于」分组 + `BrandFooter` 即可（范例见
@@ -301,13 +334,16 @@ BrandFooter(
   appName: '我的应用',
   appLogo: myAppLogo,          // 可选，任意 Widget（限制在 64×64 内）
   version: appVersion,
+  showBrandLogo: true,         // 默认 true；false 时只留 brandName 文字字标
   // 平台跳转归 app 层：kit 不引 url_launcher，由 app 用已有实现注入
   onOpenWebsite: (url) => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication),
 ),
 ```
 
-字标是原生文字排版（不引图片资产），中英繁日文案走 `KitStrings`；
-`brandName` / `websiteUrl` 可覆盖，不传 `onOpenWebsite` 时只展示不响应点击。
+公司 logo 放进永远白底的圆角衬底，所以用浅色版资产（深色版留给下游在深色底上单独复用）；
+`showBrandLogo: false` 时退回 `brandName` 的原生文字字标（白底圆角、黑字），
+中英繁日文案走 `KitStrings`；`brandName` / `websiteUrl` 可覆盖，
+不传 `onOpenWebsite` 时只展示不响应点击。`ThemeOptions.brandFooter: false` 时整块返回空 widget 不占位。
 
 ## 产品外壳契约（底座给机制，不给业务）
 

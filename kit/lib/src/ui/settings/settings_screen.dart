@@ -71,6 +71,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final strings = KitStringsScope.of(context);
     final settings = widget.settings;
     final ios26 = tokens.themeStyle == ThemeStyle.ios26;
+    final options = KitTheme.optionsOf(context);
+    final resolvedStyle = options.resolveStyle(settings.themeStyle);
 
     final header = Header(
       title: ios26 ? (_scrolled ? strings.settings : '') : strings.settings,
@@ -105,15 +107,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
               AppSettingsRow(
                 icon: Icons.palette_outlined,
                 title: strings.themeStyle,
-                subtitle: strings.themeStyleName(settings.themeStyle),
+                subtitle: strings.themeStyleName(resolvedStyle),
                 onClick: () => _pickStyle(context),
               ),
-            AppSettingsRow(
-              icon: Icons.dark_mode_outlined,
-              title: strings.appearanceMode,
-              subtitle: strings.appearanceModeName(settings.appearanceMode),
-              onClick: () => _pickAppearance(context),
-            ),
+            if (options.darkMode)
+              AppSettingsRow(
+                icon: Icons.dark_mode_outlined,
+                title: strings.appearanceMode,
+                subtitle: strings.appearanceModeName(
+                  options.effectiveAppearanceMode(settings.appearanceMode),
+                ),
+                onClick: () => _pickAppearance(context),
+              ),
               ToggleRow(
                 icon: Icons.animation_outlined,
                 title: strings.reduceMotion,
@@ -174,21 +179,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
     final strings = KitStringsScope.of(context);
     final settings = widget.settings;
+    final options = KitTheme.optionsOf(context);
+    final styles = ThemeStyle.values
+        .where(options.themeStyles.contains)
+        .toList();
+    if (styles.isEmpty) return;
+    final resolved = options.resolveStyle(settings.themeStyle);
     final picked = await SelectDialog.show(
       context,
       title: strings.themeStyle,
-      options: [
-        for (final style in ThemeStyle.values) strings.themeStyleName(style),
-      ],
-      selectedIndex: ThemeStyle.values.indexOf(settings.themeStyle),
+      options: [for (final style in styles) strings.themeStyleName(style)],
+      selectedIndex: styles.indexOf(resolved),
     );
-    if (picked == null) return;
-    widget.onSettingsChange(
-      settings.copyWith(themeStyle: ThemeStyle.values[picked]),
-    );
+    if (picked == null || picked < 0 || picked >= styles.length) return;
+    widget.onSettingsChange(settings.copyWith(themeStyle: styles[picked]));
   }
 
   Future<void> _pickAppearance(BuildContext context) async {
+    if (!KitTheme.optionsOf(context).darkMode) return;
     final strings = KitStringsScope.of(context);
     final settings = widget.settings;
     final picked = await SelectDialog.show(
@@ -267,13 +275,18 @@ class SettingsCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = KitTheme.of(context);
     final ios26 = tokens.themeStyle == ThemeStyle.ios26;
+    // 单行分组卡在 iOS 26 上不再用 26pt（52pt 行高会被压成胶囊），近似取 16pt；
+    // 多行分组卡仍用系统实测 26pt。
+    final radius = ios26 && children.length == 1
+        ? themedCorner(context, 16)
+        : tokens.shapes.medium;
     return Card(
       margin: themedInsets(context, const EdgeInsets.symmetric(horizontal: 16)),
       elevation: 0,
       color: ios26
           ? tokens.colorScheme.surface
           : tokens.colorScheme.surfaceContainerLow,
-      shape: RoundedRectangleBorder(borderRadius: tokens.shapes.medium),
+      shape: RoundedRectangleBorder(borderRadius: radius),
       clipBehavior: Clip.antiAlias,
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -299,7 +312,8 @@ class SettingsCard extends StatelessWidget {
             height: 0.5,
             thickness: 0.5,
             indent: 57,
-            endIndent: 0,
+            // 系统设置页实测分隔线右端距卡片右缘 20pt。
+            endIndent: 20,
             color: KitTheme.of(context).colorScheme.outlineVariant,
           ),
         );

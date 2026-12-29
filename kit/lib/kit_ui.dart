@@ -7,7 +7,11 @@
 /// 主题：
 /// - `AppTheme` / `KitApp` —— 主题入口（一步到位带 MaterialApp）
 /// - `KitAppShell` —— 带 `AppSettings` 的应用外壳（3 套预设风格 + 跟随系统深浅 + 中英切换）
+/// - `ThemeOptions` —— 入口声明的主题开关（风格集合 / 玻璃 / 壁纸 / 纸纹 / 深色 /
+///   品牌页脚 / 强调色 / 圆角 / 字体缩放 / 动效 / SF Symbols；默认全开 = 原行为）
 /// - `KitTheme.of(context)` —— 取 tokens（颜色/扩展色/排版/圆角/标签色）
+/// - `tokensFor(..., highContrast:, boldText:)` / `ios26BoldTextTheme` ——
+///   增强对比度与粗体文本（Bold Text）的 iOS 26 色板/排版；`accessibleFontWeight` 供组件显式字重跟随
 /// - `kitThemeData(tokens)` —— 自己写 MaterialApp 时用；
 ///   `tokensFor(style, isDark, highContrast: true)` 取「增强对比度」专用 tokens
 ///   （`KitApp` / `KitAppShell` 已自动挂 `highContrastTheme`）
@@ -36,7 +40,8 @@
 ///   `LoadingOverlay` / `CenteredLoading`
 /// - 进度：`LinearProgressBar` / `CircularProgressIndicatorWithText` / `StatusMark`
 /// - 按钮：`PrimaryButton` / `SecondaryButton` / `SmallSecondaryButton` /
-///   `FilledIconButton` / `TextActionButton`
+///   `FilledIconButton` / `TextActionButton` / `KitFloatingActionButton`
+///   （iOS 26 为 Liquid Glass 浮动主按钮，其它主题回退 M3 FAB）
 /// - 列表行：`AppSettingsRow` / `AppSettingsIcon` / `AppIconTile` / `ToggleRow`
 /// - 卡片：`AppCard` / `SmallCard` / `CardTitle` / `StatsCard` / `StatItem`
 /// - iOS 26 液态玻璃：`LiquidGlass`（含 `LiquidGlassVariant.regular/clear` 与无障碍回退）/
@@ -58,7 +63,8 @@
 ///   强调色染色胶囊（每栏最多一个，支持 `prominentLoading`）
 /// - 更新提示：`UpdateDialog` / `UpdateBanner` / `UpdateRequiredPage`
 /// - 增长/容错：`OfflineBanner` / `StartupErrorScreen`
-/// - 品牌：`BrandFooter`（设置页底部「关于」区：App logo/名称/版本 + 公司文字字标）
+/// - 品牌：`BrandFooter`（设置页底部「关于」区：App logo/名称/版本 + 公司 logo；
+///   `showBrandLogo: false` 退回文字字标）
 /// - 今日摘要：`TodayBriefCard`（所有入口共用 `todayBriefText` 这一句）
 /// - 写操作结果：`showUndoableResult`（文案与模型看到的是同一句）
 /// - agent：`ChatMessage` / `ChatMessageList` / `ChatStepsFold` / `ChatStepRow` /
@@ -92,12 +98,14 @@ export 'src/theme/kit_spacing.dart';
 export 'src/theme/kit_theme.dart';
 export 'src/theme/motion.dart';
 export 'src/theme/palettes.dart';
+export 'src/theme/theme_options.dart';
 export 'src/theme/theme_tokens.dart';
 export 'src/theme/typography_tokens.dart';
 
 // 文案
 export 'src/i18n/kit_strings.dart';
 export 'src/i18n/kit_strings_extra.dart';
+export 'src/i18n/theme_options_strings.dart';
 export 'src/i18n/theme_style_labels.dart';
 
 // 外壳

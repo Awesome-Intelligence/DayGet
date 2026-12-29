@@ -10,6 +10,7 @@ void main() {
     Widget child, {
     bool dark = false,
     AppLanguage language = AppLanguage.chinese,
+    ThemeOptions options = const ThemeOptions(),
   }) async {
     await tester.pumpWidget(
       KitAppShell(
@@ -17,6 +18,7 @@ void main() {
           language: language,
           appearanceMode: dark ? AppearanceMode.dark : AppearanceMode.light,
         ),
+        themeOptions: options,
         home: Scaffold(body: Center(child: child)),
       ),
     );
@@ -223,6 +225,36 @@ void main() {
       ),
     );
     expect(pill.color, Colors.white);
+  });
+
+  testWidgets('ThemeOptions.brandFooter 开=显示 logo；关=整块不占位', (
+    tester,
+  ) async {
+    await pumpFooter(tester, const BrandFooter());
+    expect(find.byType(Image), findsOneWidget);
+    expect(tester.getSize(find.byType(BrandFooter)), isNot(Size.zero));
+
+    await pumpFooter(
+      tester,
+      const BrandFooter(),
+      options: const ThemeOptions(brandFooter: false),
+    );
+    expect(find.byType(BrandFooter), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(BrandFooter),
+        matching: find.byType(Image),
+      ),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(BrandFooter),
+        matching: find.byType(Text),
+      ),
+      findsNothing,
+    );
+    expect(tester.getSize(find.byType(BrandFooter)), Size.zero);
   });
 }
 

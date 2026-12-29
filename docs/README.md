@@ -31,12 +31,15 @@
 | 文档 | 内容 |
 |---|---|
 | [`ENVIRONMENT.md`](ENVIRONMENT.md) | 各端前置条件矩阵 + 症状对照根因 |
+| [`LAYER-GUARD.md`](LAYER-GUARD.md) | **分工与回流规则** + 源码门禁（公开入口 / 业务词表 / 反依赖）+ 守卫缺口盘点 + 豁免清单 |
 | [`../rules/CLAUDE.template.md`](../rules/CLAUDE.template.md) | 写代码的规范全文 |
 | [`../rules/MULTI-CLIENT.md`](../rules/MULTI-CLIENT.md) | 小程序端怎么和 Flutter 端对齐 |
 | [`../rules/SUBMODULES.md`](../rules/SUBMODULES.md) | `skills/` 的 submodule 怎么用 |
 | [`../rules/GOOGLE_STYLE.md`](../rules/GOOGLE_STYLE.md) · [`../rules/COMPONENT_SPEC.md`](../rules/COMPONENT_SPEC.md) · [`../rules/FILE-SIZE.md`](../rules/FILE-SIZE.md) | 代码、组件、文件大小的具体规范 |
 | [`RELEASING.md`](RELEASING.md) | 版本号、封版流程、fork 怎么对齐 |
 | [`STORE-LAUNCH-CHECKLIST.md`](STORE-LAUNCH-CHECKLIST.md) | 商店上架可勾选清单（Google Play / App Store 踩坑） |
+| [`IOS_THEME_ALIGNMENT_20261228.md`](IOS_THEME_ALIGNMENT_20261228.md) | iOS 27 / Liquid Glass 主题对齐审计：差距清单、已落地改动、未做大改评估 |
+| [`THEME_OPTIONS.md`](THEME_OPTIONS.md) | 主题开关配置 `ThemeOptions`：入口声明、每项默认值/回退/双端一致性、demo 实时预览 |
 
 ### 参考 —— 我要查某个东西是什么
 

@@ -38,7 +38,8 @@ dependencies:
 
 flutter:
   # 公司品牌资产：BrandFooter 默认展示 Awesome Intelligence 公司 logo
-  # （浅色 / 深色衬底两版，透明底 PNG）。
+  # （浅色 / 深色衬底两版，透明底 PNG）。浅色版放白底衬底上用，
+  # 深色版留给下游在深色底上单独展示品牌时复用。
   assets:
     - assets/brand/
   # iOS 26 主题专用打包字体（其他主题不引用，不影响各自排版）：
