@@ -194,18 +194,24 @@ class _ChatPageState extends State<ChatPage> {
               Expanded(
                 child: messages.isEmpty
                     ? _EmptyChat(busy: busy)
-                    : ListView.builder(
-                        padding: themedInsets(
-                          context,
-                          const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                        ),
-                        itemCount: messages.length,
-                        itemBuilder: (context, index) => Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: ChatBubble(
-                            key: ValueKey('msg-${messages[index].id}'),
-                            message: messages[index],
-                            controller: widget.controller,
+                    : GestureDetector(
+                        behavior: HitTestBehavior.translucent,
+                        // 点消息区空白取消文本选区（失焦会触发已选回答折叠选区）。
+                        onTap: () =>
+                            FocusManager.instance.primaryFocus?.unfocus(),
+                        child: ListView.builder(
+                          padding: themedInsets(
+                            context,
+                            const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                          ),
+                          itemCount: messages.length,
+                          itemBuilder: (context, index) => Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: ChatBubble(
+                              key: ValueKey('msg-${messages[index].id}'),
+                              message: messages[index],
+                              controller: widget.controller,
+                            ),
                           ),
                         ),
                       ),

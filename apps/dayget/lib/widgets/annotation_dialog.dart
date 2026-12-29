@@ -10,12 +10,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../chat/annotation.dart';
 
-/// 点标注徽章 / 未定位标注：查看片段、问题与 AI 回答。
+/// 点标注徽章 / 未定位标注 / 高亮文本：查看片段、问题与 AI 回答，可删除。
 Future<void> showAnnotationDetail(
   BuildContext context, {
   required Annotation annotation,
   required int? number,
   AnnotationAnswer? answer,
+  VoidCallback? onDelete,
 }) {
   return showDialog<void>(
     context: context,
@@ -23,6 +24,7 @@ Future<void> showAnnotationDetail(
       annotation: annotation,
       number: number,
       answer: answer,
+      onDelete: onDelete,
     ),
   );
 }
@@ -32,11 +34,13 @@ class _AnnotationDetailDialog extends StatelessWidget {
     required this.annotation,
     required this.number,
     required this.answer,
+    this.onDelete,
   });
 
   final Annotation annotation;
   final int? number;
   final AnnotationAnswer? answer;
+  final VoidCallback? onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -109,12 +113,29 @@ class _AnnotationDetailDialog extends StatelessWidget {
                 ),
               ],
               SizedBox(height: themedSpace(context, 16)),
-              Align(
-                alignment: Alignment.centerRight,
-                child: SmallSecondaryButton(
-                  text: '关闭',
-                  onPressed: () => Navigator.of(context).pop(),
-                ),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  if (onDelete != null) ...[
+                    TextButton(
+                      key: ValueKey('delete-annotation-${annotation.id}'),
+                      style: TextButton.styleFrom(
+                        foregroundColor: scheme.error,
+                        minimumSize: const Size(44, 44),
+                      ),
+                      onPressed: () {
+                        Navigator.of(context).pop();
+                        onDelete!();
+                      },
+                      child: const Text('删除'),
+                    ),
+                    SizedBox(width: themedSpace(context, 8)),
+                  ],
+                  SmallSecondaryButton(
+                    text: '关闭',
+                    onPressed: () => Navigator.of(context).pop(),
+                  ),
+                ],
               ),
             ],
           ),

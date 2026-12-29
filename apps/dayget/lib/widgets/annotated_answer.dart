@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart' show TapGestureRecognizer;
 import 'package:kit/kit_ui.dart'
     show
         AppNotice,
@@ -12,17 +14,21 @@ import 'package:kit/kit_ui.dart'
 import 'package:material_ui/material_ui.dart';
 
 import '../chat/annotation.dart';
+import '../chat/answer_document.dart';
 import '../chat/batch_question.dart';
 import '../chat/content_block.dart';
 import '../chat/conversation_controller.dart';
 import '../chat/conversation_message.dart';
 import 'annotation_dialog.dart';
 
-/// 已完成的助手回答：按块渲染（高亮 + 序号徽章），底部提供批问与未定位标注区。
+/// 已完成的助手回答：整段连续文本（段落/列表/Markdown 排版保留），
+/// 不再预拆块、不给每块单独标注入口。
 ///
-/// 选区标注在单块 `SelectableText` 内完成（跨块天然不支持：每块独立选择）；
-/// 选中文字后系统上下文菜单多一项「标注提问」，留空问题 = 纯高亮。
-class AnnotatedAnswer extends StatelessWidget {
+/// 交互：
+/// - 长按/拖选任意文本范围 → 系统选区菜单追加「标注提问」「高亮」；
+/// - 选区高亮显示，对应 ①②③ 徽章列在回答下方（点徽章或高亮文本看问题/答案、可删除）；
+/// - 点空白取消选区；底部提供批问与未定位标注区。
+class AnnotatedAnswer extends StatefulWidget {
   const AnnotatedAnswer({
     super.key,
     required this.message,
@@ -33,110 +39,54 @@ class AnnotatedAnswer extends StatelessWidget {
   final ConversationController controller;
 
   @override
-  Widget build(BuildContext context) {
-    final tokens = KitTheme.of(context);
-    final ordered = controller.orderedActive(message);
-    final numberById = <String, int>{
-      for (var i = 0; i < ordered.length; i++) ordered[i].id: i + 1,
-    };
-    final orphans = controller.orphanAnnotations(message);
-    final candidates = BatchQuestion.candidates(ordered);
-    final batchBusy = controller.batchBusyMessageId == message.id;
-    final batchError = controller.batchErrorFor(message.id);
-    final batchInfo = controller.batchInfoFor(message.id);
-
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: Container(
-        width: double.infinity,
-        padding: themedInsets(
-          context,
-          const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        ),
-        decoration: BoxDecoration(
-          color: tokens.extras.surfaceVariant,
-          borderRadius: const BorderRadius.only(
-            topLeft: Radius.circular(22),
-            topRight: Radius.circular(22),
-            bottomLeft: Radius.circular(6),
-            bottomRight: Radius.circular(22),
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (var i = 0; i < message.blocks.length; i++) ...[
-              if (i > 0) SizedBox(height: themedSpace(context, 8)),
-              _BlockView(
-                message: message,
-                block: message.blocks[i],
-                annotations: ordered
-                    .where((a) => a.blockId == message.blocks[i].id)
-                    .toList(),
-                numberById: numberById,
-                controller: controller,
-              ),
-            ],
-            if (candidates.isNotEmpty) ...[
-              SizedBox(height: themedSpace(context, 10)),
-              Row(
-                children: [
-                  SmallSecondaryButton(
-                    key: ValueKey('batch-ask-${message.id}'),
-                    text: batchBusy ? '批问中…' : '批问 ${candidates.length} 条',
-                    enabled: !batchBusy && controller.batchBusyMessageId == null,
-                    onPressed: () {
-                      unawaited(controller.askBatch(message.id));
-                    },
-                  ),
-                ],
-              ),
-            ],
-            if (batchInfo != null) ...[
-              SizedBox(height: themedSpace(context, 6)),
-              Text(
-                batchInfo,
-                style: tokens.textTheme.bodySmall?.copyWith(
-                  color: tokens.colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ],
-            if (batchError != null) ...[
-              SizedBox(height: themedSpace(context, 8)),
-              AppNotice(message: batchError, severity: NoticeSeverity.error),
-            ],
-            if (orphans.isNotEmpty) ...[
-              SizedBox(height: themedSpace(context, 10)),
-              _OrphanSection(message: message, orphans: orphans),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
+  State<AnnotatedAnswer> createState() => _AnnotatedAnswerState();
 }
 
-/// 单块渲染：`SelectableText.rich`（高亮/行内样式）+ 序号徽章。
-class _BlockView extends StatelessWidget {
-  const _BlockView({
-    required this.message,
-    required this.block,
-    required this.annotations,
-    required this.numberById,
-    required this.controller,
-  });
+class _AnnotatedAnswerState extends State<AnnotatedAnswer> {
+  final FocusNode _focusNode = FocusNode();
+  final Map<String, TapGestureRecognizer> _recognizers = {};
+  int _selectionEpoch = 0;
+  bool _hadFocus = false;
 
-  final ConversationMessage message;
-  final ContentBlock block;
-  final List<Annotation> annotations;
-  final Map<String, int> numberById;
-  final ConversationController controller;
+  @override
+  void initState() {
+    super.initState();
+    _focusNode.addListener(_handleFocusChange);
+  }
 
-  Future<void> _promptAnnotation(
-    BuildContext context,
-    int start,
-    int end,
-  ) async {
+  @override
+  void dispose() {
+    _focusNode.removeListener(_handleFocusChange);
+    _focusNode.dispose();
+    for (final recognizer in _recognizers.values) {
+      recognizer.dispose();
+    }
+    _recognizers.clear();
+    super.dispose();
+  }
+
+  /// 焦点离开文本时重建 SelectableText，折叠残留选区与高亮。
+  void _handleFocusChange() {
+    final hasFocus = _focusNode.hasFocus;
+    if (_hadFocus && !hasFocus && mounted) {
+      setState(() => _selectionEpoch++);
+    }
+    _hadFocus = hasFocus;
+  }
+
+  /// 点气泡空白：取消选区（重建 SelectableText 清空内部选区并收起菜单）。
+  void _clearSelection() {
+    if (!_focusNode.hasFocus) return;
+    _focusNode.unfocus();
+    if (mounted) setState(() => _selectionEpoch++);
+  }
+
+  void _resetSelection() {
+    _focusNode.unfocus();
+    if (mounted) setState(() => _selectionEpoch++);
+  }
+
+  Future<void> _promptQuestion(int start, int end) async {
     final question = await InputDialog.show(
       context,
       title: '标注提问',
@@ -144,37 +94,83 @@ class _BlockView extends StatelessWidget {
       singleLine: false,
       confirmText: '标注',
     );
-    if (question == null) return;
-    controller.addAnnotation(
-      messageId: message.id,
-      blockId: block.id,
+    if (!mounted || question == null) return;
+    widget.controller.addAnnotation(
+      messageId: widget.message.id,
       start: start,
       end: end,
       question: question,
     );
+    _resetSelection();
   }
 
-  Widget _contextMenu(EditableTextState state, BuildContext context) {
+  void _addHighlight(int start, int end) {
+    widget.controller.addAnnotation(
+      messageId: widget.message.id,
+      start: start,
+      end: end,
+    );
+    _resetSelection();
+  }
+
+  Future<void> _openDetail(
+    Annotation annotation,
+    int? number,
+    AnnotationAnswer? answer,
+  ) {
+    return showAnnotationDetail(
+      context,
+      annotation: annotation,
+      number: number,
+      answer: answer,
+      onDelete: () {
+        widget.controller.removeAnnotation(
+          messageId: widget.message.id,
+          annotationId: annotation.id,
+        );
+      },
+    );
+  }
+
+  TapGestureRecognizer _recognizerFor(
+    Annotation annotation,
+    VoidCallback onTap,
+  ) {
+    final existing = _recognizers[annotation.id];
+    if (existing != null) {
+      existing.onTap = onTap;
+      return existing;
+    }
+    final recognizer = TapGestureRecognizer()..onTap = onTap;
+    _recognizers[annotation.id] = recognizer;
+    return recognizer;
+  }
+
+  Widget _contextMenu(EditableTextState state) {
     final items = List<ContextMenuButtonItem>.from(
       state.contextMenuButtonItems,
     );
     final selection = state.textEditingValue.selection;
+    final length = widget.message.document.plainText.length;
     if (selection.isValid && !selection.isCollapsed) {
-      final start = selection.start < selection.end
-          ? selection.start
-          : selection.end;
-      final end = selection.start < selection.end
-          ? selection.end
-          : selection.start;
-      final clampedStart = start.clamp(0, block.plainText.length);
-      final clampedEnd = end.clamp(0, block.plainText.length);
-      if (clampedEnd > clampedStart) {
+      final start = math.min(selection.start, selection.end).clamp(0, length);
+      final end = math.max(selection.start, selection.end).clamp(0, length);
+      if (end > start) {
         items.add(
           ContextMenuButtonItem(
             label: '标注提问',
             onPressed: () {
               state.hideToolbar();
-              unawaited(_promptAnnotation(context, clampedStart, clampedEnd));
+              unawaited(_promptQuestion(start, end));
+            },
+          ),
+        );
+        items.add(
+          ContextMenuButtonItem(
+            label: '高亮',
+            onPressed: () {
+              state.hideToolbar();
+              _addHighlight(start, end);
             },
           ),
         );
@@ -186,103 +182,64 @@ class _BlockView extends StatelessWidget {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
+  TextStyle _baseStyle(BuildContext context, BlockType? type) {
     final tokens = KitTheme.of(context);
-    final baseStyle = switch (block.type) {
-      BlockType.heading => tokens.textTheme.titleMedium?.copyWith(
-          fontWeight: FontWeight.w700,
-          color: tokens.colorScheme.onSurface,
-        ),
-      BlockType.code || BlockType.table =>
-        tokens.textTheme.bodyMedium?.copyWith(
-          fontFamily: 'monospace',
-          height: 1.4,
-          color: tokens.colorScheme.onSurface,
-        ),
-      BlockType.listItem || BlockType.paragraph =>
-        tokens.textTheme.bodyLarge?.copyWith(
-          color: tokens.colorScheme.onSurface,
-        ),
-    };
-    final span = TextSpan(
-      style: baseStyle,
-      children: _buildSpans(context),
+    final body = tokens.textTheme.bodyLarge?.copyWith(
+      color: tokens.colorScheme.onSurface,
     );
-    final selectable = SelectableText.rich(
-      span,
-      contextMenuBuilder: (ctx, state) => _contextMenu(state, ctx),
-    );
-
-    Widget blockWidget;
-    switch (block.type) {
+    switch (type) {
+      case BlockType.heading:
+        return (tokens.textTheme.titleMedium ?? body)?.copyWith(
+              fontWeight: FontWeight.w700,
+              color: tokens.colorScheme.onSurface,
+            ) ??
+            const TextStyle();
       case BlockType.code:
       case BlockType.table:
-        blockWidget = Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(
-            color: tokens.colorScheme.surface.withValues(alpha: 0.7),
-            borderRadius: tokens.shapes.small,
-          ),
-          child: selectable,
-        );
+        return (tokens.textTheme.bodyMedium ?? body)?.copyWith(
+              fontFamily: 'monospace',
+              height: 1.4,
+              color: tokens.colorScheme.onSurface,
+            ) ??
+            const TextStyle();
       case BlockType.listItem:
-        blockWidget = Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('•  ', style: baseStyle),
-            Expanded(child: selectable),
-          ],
-        );
-      case BlockType.heading:
       case BlockType.paragraph:
-        blockWidget = selectable;
+      case null:
+        return body ?? const TextStyle();
     }
-
-    final chips = annotations.isEmpty
-        ? null
-        : Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 4,
-              children: [
-                for (final annotation in annotations)
-                  _AnnotationBadge(
-                    key: ValueKey('annotation-badge-${annotation.id}'),
-                    annotation: annotation,
-                    number: numberById[annotation.id] ?? 1,
-                    answer: message.answerFor(annotation),
-                  ),
-              ],
-            ),
-          );
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        blockWidget,
-        ?chips,
-      ],
-    );
   }
 
-  /// 把块文本按「行内样式区间 ∪ 高亮区间」切段，生成带样式的 TextSpan。
-  List<InlineSpan> _buildSpans(BuildContext context) {
+  /// 把整段文本按「块边界 ∪ 行内样式 ∪ 高亮区间」切段，生成带样式的 TextSpan。
+  /// 拼接后的纯文本与 `document.plainText` 完全一致，偏移即选区偏移。
+  List<InlineSpan> _buildSpans(
+    BuildContext context,
+    AnswerDocument document,
+    List<Annotation> active,
+    Map<String, int> numberById,
+  ) {
     final tokens = KitTheme.of(context);
-    final text = block.plainText;
+    final text = document.plainText;
     final length = text.length;
+    if (length == 0) return const <InlineSpan>[];
     final boundaries = <int>{0, length};
-    for (final style in block.inlineStyles) {
+    for (final block in document.blocks) {
+      if (block.start >= 0 && block.end <= length) {
+        boundaries
+          ..add(block.start)
+          ..add(block.end);
+      }
+    }
+    for (final style in document.inlineStyles) {
       if (style.start >= 0 && style.end <= length) {
         boundaries
           ..add(style.start)
           ..add(style.end);
       }
     }
-    for (final annotation in annotations) {
-      if (annotation.start >= 0 && annotation.end <= length) {
+    for (final annotation in active) {
+      if (annotation.start >= 0 &&
+          annotation.end <= length &&
+          annotation.end > annotation.start) {
         boundaries
           ..add(annotation.start)
           ..add(annotation.end);
@@ -292,73 +249,212 @@ class _BlockView extends StatelessWidget {
     final highlight = tokens.colorScheme.primary.withValues(
       alpha: tokens.isDark ? 0.30 : 0.14,
     );
+    final codeBackground = tokens.colorScheme.surface.withValues(alpha: 0.7);
     final spans = <InlineSpan>[];
     for (var i = 0; i < sorted.length - 1; i++) {
       final start = sorted[i];
       final end = sorted[i + 1];
       if (end <= start) continue;
-      final styles = block.inlineStyles
+      final block = document.blocks
+          .where((b) => b.start <= start && b.end >= end)
+          .firstOrNull;
+      final styles = document.inlineStyles
           .where((s) => s.start <= start && s.end >= end)
           .map((s) => s.style)
           .toSet();
-      final covered = annotations.any(
-        (a) => a.start <= start && a.end >= end,
-      );
-      TextStyle? style;
+      final covering = active
+          .where((a) => a.start <= start && a.end >= end)
+          .toList(growable: false);
+      var style = _baseStyle(context, block?.type);
+      Color? background = (block?.type == BlockType.code ||
+              block?.type == BlockType.table)
+          ? codeBackground
+          : null;
       if (styles.contains(InlineStyle.bold)) {
-        style = (style ?? const TextStyle()).copyWith(
-          fontWeight: FontWeight.w700,
-        );
+        style = style.copyWith(fontWeight: FontWeight.w700);
       }
       if (styles.contains(InlineStyle.italic)) {
-        style = (style ?? const TextStyle()).copyWith(
-          fontStyle: FontStyle.italic,
-        );
+        style = style.copyWith(fontStyle: FontStyle.italic);
       }
       if (styles.contains(InlineStyle.code)) {
-        style = (style ?? const TextStyle()).copyWith(
-          fontFamily: 'monospace',
-          backgroundColor: tokens.colorScheme.surface.withValues(alpha: 0.7),
-        );
+        style = style.copyWith(fontFamily: 'monospace');
+        background = codeBackground;
       }
       if (styles.contains(InlineStyle.strikethrough)) {
-        style = (style ?? const TextStyle()).copyWith(
-          decoration: TextDecoration.lineThrough,
-        );
+        style = style.copyWith(decoration: TextDecoration.lineThrough);
       }
       if (styles.contains(InlineStyle.link)) {
-        style = (style ?? const TextStyle()).copyWith(
+        style = style.copyWith(
           color: tokens.colorScheme.primary,
           decoration: TextDecoration.underline,
         );
       }
-      if (covered) {
-        style = (style ?? const TextStyle()).copyWith(
-          backgroundColor: highlight,
+      TapGestureRecognizer? recognizer;
+      if (covering.isNotEmpty) {
+        background = highlight;
+        final first = covering.first;
+        recognizer = _recognizerFor(
+          first,
+          () => unawaited(
+            _openDetail(
+              first,
+              numberById[first.id],
+              widget.message.answerFor(first),
+            ),
+          ),
         );
+      }
+      if (background != null) {
+        style = style.copyWith(backgroundColor: background);
       }
       spans.add(
         TextSpan(
           text: text.substring(start, end),
           style: style,
+          recognizer: recognizer,
         ),
       );
     }
     return spans;
   }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = KitTheme.of(context);
+    final message = widget.message;
+    final controller = widget.controller;
+    final document = message.document;
+    final ordered = controller.orderedActive(message);
+    final numberById = <String, int>{
+      for (var i = 0; i < ordered.length; i++) ordered[i].id: i + 1,
+    };
+    final orphans = controller.orphanAnnotations(message);
+    final candidates = BatchQuestion.candidates(ordered);
+    final batchBusy = controller.batchBusyMessageId == message.id;
+    final batchError = controller.batchErrorFor(message.id);
+    final batchInfo = controller.batchInfoFor(message.id);
+
+    final selectable = SelectableText.rich(
+      TextSpan(
+        style: _baseStyle(context, BlockType.paragraph),
+        children: _buildSpans(context, document, ordered, numberById),
+      ),
+      key: ValueKey('answer-text-${message.id}-$_selectionEpoch'),
+      focusNode: _focusNode,
+      contextMenuBuilder: (ctx, state) => _contextMenu(state),
+    );
+
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: _clearSelection,
+        child: Container(
+          width: double.infinity,
+          padding: themedInsets(
+            context,
+            const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          ),
+          decoration: BoxDecoration(
+            color: tokens.extras.surfaceVariant,
+            borderRadius: const BorderRadius.only(
+              topLeft: Radius.circular(22),
+              topRight: Radius.circular(22),
+              bottomLeft: Radius.circular(6),
+              bottomRight: Radius.circular(22),
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              selectable,
+              if (ordered.isNotEmpty) ...[
+                SizedBox(height: themedSpace(context, 10)),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    for (final annotation in ordered)
+                      _AnnotationBadge(
+                        key: ValueKey('annotation-badge-${annotation.id}'),
+                        annotation: annotation,
+                        number: numberById[annotation.id] ?? 1,
+                        answer: message.answerFor(annotation),
+                        onTap: () => unawaited(
+                          _openDetail(
+                            annotation,
+                            numberById[annotation.id],
+                            message.answerFor(annotation),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+              if (candidates.isNotEmpty) ...[
+                SizedBox(height: themedSpace(context, 10)),
+                Row(
+                  children: [
+                    SmallSecondaryButton(
+                      key: ValueKey('batch-ask-${message.id}'),
+                      text: batchBusy ? '批问中…' : '批问 ${candidates.length} 条',
+                      enabled:
+                          !batchBusy && controller.batchBusyMessageId == null,
+                      onPressed: () {
+                        unawaited(controller.askBatch(message.id));
+                      },
+                    ),
+                  ],
+                ),
+              ],
+              if (batchInfo != null) ...[
+                SizedBox(height: themedSpace(context, 6)),
+                Text(
+                  batchInfo,
+                  style: tokens.textTheme.bodySmall?.copyWith(
+                    color: tokens.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+              if (batchError != null) ...[
+                SizedBox(height: themedSpace(context, 8)),
+                AppNotice(message: batchError, severity: NoticeSeverity.error),
+              ],
+              if (orphans.isNotEmpty) ...[
+                SizedBox(height: themedSpace(context, 10)),
+                _OrphanSection(
+                  message: message,
+                  orphans: orphans,
+                  onOpen: (annotation) => unawaited(
+                    _openDetail(
+                      annotation,
+                      null,
+                      message.answerFor(annotation),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
-/// 序号徽章胶囊：① + 问题摘要（或「高亮」），点开看问题/答案。
+/// 序号徽章胶囊：① + 问题摘要（或「高亮」）+ 回填答案预览，点开看问题/答案/删除。
 class _AnnotationBadge extends StatelessWidget {
   const _AnnotationBadge({
     super.key,
     required this.annotation,
     required this.number,
+    required this.onTap,
     this.answer,
   });
 
   final Annotation annotation;
   final int number;
+  final VoidCallback onTap;
   final AnnotationAnswer? answer;
 
   @override
@@ -372,12 +468,7 @@ class _AnnotationBadge extends StatelessWidget {
         borderRadius: BorderRadius.circular(22),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
-          onTap: () => showAnnotationDetail(
-            context,
-            annotation: annotation,
-            number: number,
-            answer: answer,
-          ),
+          onTap: onTap,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             child: Column(
@@ -438,10 +529,15 @@ class _AnnotationBadge extends StatelessWidget {
 
 /// 失配标注区：不静默丢、不错锚。
 class _OrphanSection extends StatelessWidget {
-  const _OrphanSection({required this.message, required this.orphans});
+  const _OrphanSection({
+    required this.message,
+    required this.orphans,
+    required this.onOpen,
+  });
 
   final ConversationMessage message;
   final List<Annotation> orphans;
+  final ValueChanged<Annotation> onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -475,12 +571,7 @@ class _OrphanSection extends StatelessWidget {
           for (final annotation in orphans)
             InkWell(
               key: ValueKey('orphan-annotation-${annotation.id}'),
-              onTap: () => showAnnotationDetail(
-                context,
-                annotation: annotation,
-                number: null,
-                answer: message.answerFor(annotation),
-              ),
+              onTap: () => onOpen(annotation),
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 6),
                 child: Column(
