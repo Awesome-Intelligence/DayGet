@@ -54,9 +54,20 @@ class ConversationRepository {
           'documentActive': message.documentActive,
           'createdAt': message.createdAt?.toIso8601String(),
           'readAnnotationIds': message.readAnnotationIds.toList(),
+          'conversationId': message.conversationId,
         },
       ),
     );
+  }
+
+  /// 删除全部消息（数据删除入口用）；返回删除条数。
+  Future<int> deleteAll() async {
+    final ids = await _store.listIds(subdir);
+    var deleted = 0;
+    for (final id in ids) {
+      if (await _store.delete(subdir, id)) deleted++;
+    }
+    return deleted;
   }
 
   /// 读一条消息；不存在返回 null。
@@ -128,7 +139,11 @@ class ConversationRepository {
         for (final item in readRaw)
           if (item is String && annotationIds.contains(item)) item,
     };
+    final conversationRaw = entity.fields['conversationId'];
     return ConversationMessage(
+      conversationId: conversationRaw is String && conversationRaw.isNotEmpty
+          ? conversationRaw
+          : ConversationMessage.legacyConversationId,
       id: entity.id,
       seq: seqRaw is int ? seqRaw : 0,
       role: role,

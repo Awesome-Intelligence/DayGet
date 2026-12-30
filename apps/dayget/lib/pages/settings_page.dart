@@ -42,6 +42,7 @@ class SettingsPage extends StatefulWidget {
     this.availability,
     this.desktopKeyStorageNotice = false,
     this.storageMemoryNotice = false,
+    this.onDeleteAllData,
   });
 
   final ValueNotifier<AppSettings> settings;
@@ -59,6 +60,9 @@ class SettingsPage extends StatefulWidget {
   /// 桌面端（macOS / Windows / Linux）安全存储未接入：明示 key 仅本次会话内存暂存。
   final bool desktopKeyStorageNotice;
   final bool storageMemoryNotice;
+
+  /// 删除全部本地对话数据（消息+标注+列表）；null 时不渲染入口。
+  final Future<void> Function()? onDeleteAllData;
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -297,6 +301,27 @@ class _SettingsPageState extends State<SettingsPage> {
     } else {
       consent.resolve(true);
     }
+  }
+
+  Future<void> _confirmDeleteAllData(BuildContext context) async {
+    final s = DayGetStrings.of(context);
+    final strings = KitStringsScope.of(context);
+    final ok = await ConfirmDialog.show(
+      context,
+      title: s.deleteAllData,
+      message: s.deleteAllDataMessage,
+      confirmText: s.deleteAllData,
+      dismissText: strings.cancel,
+      destructive: true,
+    );
+    if (!context.mounted || !ok) return;
+    await widget.onDeleteAllData?.call();
+    if (!context.mounted) return;
+    showAppNotice(
+      context,
+      message: s.deleteAllDataDone,
+      severity: NoticeSeverity.success,
+    );
   }
 
   String _outcomeLabel(DayGetStrings s, AiConnectionResult result) =>
@@ -579,6 +604,29 @@ class _SettingsPageState extends State<SettingsPage> {
                             ),
                           ],
                         ),
+                        if (widget.onDeleteAllData != null) ...[
+                          SettingsSectionHeader(title: s.deleteAllData),
+                          SettingsCard(
+                            children: [
+                              AppSettingsRow(
+                                key: const ValueKey('delete-all-data-row'),
+                                icon: Icons.delete_outline,
+                                title: s.deleteAllData,
+                                titleColor: tokens.colorScheme.error,
+                                showChevron: false,
+                                onClick: () => _confirmDeleteAllData(context),
+                              ),
+                              AppSettingsRow(
+                                key: const ValueKey('privacy-policy-row'),
+                                icon: Icons.privacy_tip_outlined,
+                                title: s.privacyPolicy,
+                                value: s.privacyPolicyPending,
+                                showChevron: false,
+                                onClick: () {},
+                              ),
+                            ],
+                          ),
+                        ],
                         SettingsSectionHeader(title: strings.about),
                         BrandFooter(
                           appName: 'DayGet',

@@ -217,6 +217,14 @@ abstract class DayGetStrings extends AppStrings {
   String get storageLoadFailed;
   String get aiBaseUrlTitle;
   String get aiBaseUrlNotSet;
+  String get newConversationTitle;
+  String get legacyConversationTitle;
+  String get conversationListTitle;
+  String get deleteAllData;
+  String get deleteAllDataMessage;
+  String get deleteAllDataDone;
+  String get privacyPolicy;
+  String get privacyPolicyPending;
   String get storageMemoryNotice;
 }
 
@@ -598,4 +606,20 @@ class _ZhDayGetStrings extends DayGetStrings {
   String get aiBaseUrlTitle => '端点地址';
   @override
   String get aiBaseUrlNotSet => '未填写';
+  @override
+  String get newConversationTitle => '新对话';
+  @override
+  String get legacyConversationTitle => '历史对话';
+  @override
+  String get conversationListTitle => '对话列表';
+  @override
+  String get deleteAllData => '删除全部本地数据';
+  @override
+  String get deleteAllDataMessage => '将删除全部对话、标注与参考资料，不可恢复。AI 配置与 API Key 不受影响。';
+  @override
+  String get deleteAllDataDone => '本地数据已删除';
+  @override
+  String get privacyPolicy => '隐私政策';
+  @override
+  String get privacyPolicyPending => '隐私政策页面即将上线';
 }

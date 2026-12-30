@@ -417,6 +417,23 @@ class _EnDayGetStrings extends DayGetStrings {
   String get aiBaseUrlTitle => 'Endpoint URL';
   @override
   String get aiBaseUrlNotSet => 'Not set';
+  @override
+  String get newConversationTitle => 'New conversation';
+  @override
+  String get legacyConversationTitle => 'Previous conversation';
+  @override
+  String get conversationListTitle => 'Conversations';
+  @override
+  String get deleteAllData => 'Delete all local data';
+  @override
+  String get deleteAllDataMessage =>
+      'This deletes all conversations, annotations and reference material. It cannot be undone. AI settings and API keys are not affected.';
+  @override
+  String get deleteAllDataDone => 'Local data deleted';
+  @override
+  String get privacyPolicy => 'Privacy policy';
+  @override
+  String get privacyPolicyPending => 'Privacy policy page coming soon';
 }
 
 class _JaDayGetStrings extends DayGetStrings {
@@ -800,4 +817,20 @@ class _JaDayGetStrings extends DayGetStrings {
   String get aiBaseUrlTitle => 'エンドポイント URL';
   @override
   String get aiBaseUrlNotSet => '未入力';
+  @override
+  String get newConversationTitle => '新しい会話';
+  @override
+  String get legacyConversationTitle => '以前の会話';
+  @override
+  String get conversationListTitle => '会話一覧';
+  @override
+  String get deleteAllData => 'ローカルデータをすべて削除';
+  @override
+  String get deleteAllDataMessage => 'すべての会話・注釈・参考資料を削除します。元に戻せません。AI 設定と API Key には影響しません。';
+  @override
+  String get deleteAllDataDone => 'ローカルデータを削除しました';
+  @override
+  String get privacyPolicy => 'プライバシーポリシー';
+  @override
+  String get privacyPolicyPending => 'プライバシーポリシーは近日公開';
 }

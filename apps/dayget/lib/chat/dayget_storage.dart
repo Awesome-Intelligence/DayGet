@@ -25,6 +25,7 @@ class DayGetStorage {
     required this.chatMessages,
     required this.aiConsent,
     this.aiConfig,
+    this.conversations,
     this.persistent = true,
   });
 
@@ -34,6 +35,9 @@ class DayGetStorage {
   /// AI 服务商 / 模型配置；null 时入口退化为内存实现。
   final StorageBackend? aiConfig;
 
+  /// 对话列表元数据（conversations.json）；null 时入口退化为内存实现。
+  final StorageBackend? conversations;
+
   /// 是否落盘持久化；false = 内存降级（重启即丢），设置页须明示。
   final bool persistent;
 
@@ -42,6 +46,7 @@ class DayGetStorage {
         chatMessages: MemoryEntityStore(const JsonCodec()),
         aiConsent: MemoryStorageBackend(),
         aiConfig: MemoryStorageBackend(),
+        conversations: MemoryStorageBackend(),
         persistent: false,
       );
 }
@@ -56,6 +61,7 @@ Future<DayGetStorage> createDayGetStorage() async {
       chatMessages: FileEntityStore(base, const JsonCodec()),
       aiConsent: FileStorageBackend(path('ai-consent.json')),
       aiConfig: FileStorageBackend(path('ai-config.json')),
+      conversations: FileStorageBackend(path('conversations.json')),
     );
   } catch (_) {
     // 拿不到私有目录（权限/平台限制）：退化成内存实现，app 照常可用。

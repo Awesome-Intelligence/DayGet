@@ -11,6 +11,7 @@ import 'package:kit/kit_ui.dart'
         KitStringsScope,
         KitTheme,
         NoticeSeverity,
+        SelectDialog,
         TextActionButton,
         showAppNotice,
         themedInsets,
@@ -206,6 +207,32 @@ class ChatPageState extends State<ChatPage> {
   /// 供顶栏导入按钮与侧边栏「导入」入口共用。
   Future<void> importDocument() => _importDocument();
 
+  Future<void> _openConversationList(BuildContext context) async {
+    final s = DayGetStrings.of(context);
+    final controller = widget.controller;
+    final conversations = controller.conversations;
+    final options = [
+      s.newConversationTitle,
+      for (final c in conversations) c.title,
+    ];
+    final currentIndex = conversations.indexWhere(
+      (c) => c.id == controller.currentConversationId,
+    );
+    final picked = await SelectDialog.show(
+      context,
+      title: s.conversationListTitle,
+      options: options,
+      selectedIndex: currentIndex < 0 ? 0 : currentIndex + 1,
+      immediate: true,
+    );
+    if (picked == null || !context.mounted) return;
+    if (picked == 0) {
+      controller.newConversation();
+    } else {
+      controller.switchConversation(conversations[picked - 1].id);
+    }
+  }
+
   Future<void> _importDocument() async {
     if (widget.controller.busy) return;
     final s = DayGetStrings.of(context);
@@ -289,6 +316,13 @@ class ChatPageState extends State<ChatPage> {
                         onPressed: _importDocument,
                       )
                     : null,
+                action2: TextActionButton(
+                  key: const ValueKey('conversation-list-button'),
+                  text: s.conversationListTitle,
+                  icon: Icons.forum_outlined,
+                  enabled: !busy,
+                  onPressed: () => _openConversationList(context),
+                ),
               ),
               if (widget.controller.loadFailed)
                 Padding(

@@ -24,7 +24,11 @@ class ConversationMessage {
     this.documentActive = false,
     this.createdAt,
     this.readAnnotationIds = const <String>{},
+    this.conversationId = legacyConversationId,
   });
+
+  /// 旧单对话数据的默认归属 id（迁移口径：无字段的旧消息全部归入它）。
+  static const String legacyConversationId = 'legacy';
 
   /// 稳定消息 id（标注 `messageId` 指向它）。
   final String id;
@@ -66,6 +70,9 @@ class ConversationMessage {
   /// 已读过的标注 id（标注清单里「未读」小圆点用）；随消息一起落盘。
   final Set<String> readAnnotationIds;
 
+  /// 所属对话 id；旧数据无此字段时为 [legacyConversationId]。
+  final String conversationId;
+
   bool get isAssistant => role == MessageRole.assistant;
 
   /// 只有已完成且正文非空的助手消息可以标注。
@@ -90,6 +97,7 @@ class ConversationMessage {
     bool? documentActive,
     DateTime? createdAt,
     Set<String>? readAnnotationIds,
+    String? conversationId,
   }) {
     return ConversationMessage(
       id: id,
@@ -105,6 +113,7 @@ class ConversationMessage {
       documentActive: documentActive ?? this.documentActive,
       createdAt: createdAt ?? this.createdAt,
       readAnnotationIds: readAnnotationIds ?? this.readAnnotationIds,
+      conversationId: conversationId ?? this.conversationId,
     );
   }
 }

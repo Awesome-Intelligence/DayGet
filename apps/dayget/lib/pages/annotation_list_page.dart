@@ -358,7 +358,7 @@ class _AnnotationListPageState extends State<AnnotationListPage> {
 
   String _groupLabel(ConversationMessage message) {
     final s = DayGetStrings.of(context);
-    final topic = conversationTopicFor(widget.controller.messages, message);
+    final topic = conversationTopicFor(widget.controller.allMessages, message);
     final source = topic ?? s.conversationSource(message.seq);
     final created = message.createdAt;
     if (created == null) return source;
@@ -387,7 +387,7 @@ class _AnnotationListPageState extends State<AnnotationListPage> {
     var answered = 0;
     var unanswered = 0;
     var highlights = 0;
-    for (final message in widget.controller.messages) {
+    for (final message in widget.controller.allMessages) {
       if (!_hasEntries(message)) continue;
       final entries = <_AnnotationEntry>[];
       final active = widget.controller.orderedActive(message);
