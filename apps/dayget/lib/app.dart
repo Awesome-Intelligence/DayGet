@@ -202,6 +202,7 @@ class _DayGetAppState extends State<DayGetApp> {
     _chat = ConversationController(
       runtime: _runtime,
       store: _storage.chatMessages,
+      conversationsStore: _storage.conversations,
       skill: dayGetChatSkillWithModel(_aiConfig.config.model),
     );
     _availability = AiAvailabilityController(
@@ -539,6 +540,7 @@ class _DayGetShellState extends State<_DayGetShell> {
                     availability: widget.availability,
                     desktopKeyStorageNotice: widget.desktopKeyStorageNotice,
                     storageMemoryNotice: widget.storageMemoryNotice,
+                    onDeleteAllData: widget.chat?.deleteAllData,
                   ),
                 ],
               ),

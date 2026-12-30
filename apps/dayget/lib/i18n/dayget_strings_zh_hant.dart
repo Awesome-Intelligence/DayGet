@@ -350,4 +350,20 @@ class _ZhHantDayGetStrings extends _ZhDayGetStrings {
   String get aiBaseUrlTitle => '端點地址';
   @override
   String get aiBaseUrlNotSet => '未填寫';
+  @override
+  String get newConversationTitle => '新對話';
+  @override
+  String get legacyConversationTitle => '歷史對話';
+  @override
+  String get conversationListTitle => '對話列表';
+  @override
+  String get deleteAllData => '刪除全部本機資料';
+  @override
+  String get deleteAllDataMessage => '將刪除全部對話、標註與參考資料，不可恢復。AI 設定與 API Key 不受影響。';
+  @override
+  String get deleteAllDataDone => '本機資料已刪除';
+  @override
+  String get privacyPolicy => '隱私政策';
+  @override
+  String get privacyPolicyPending => '隱私政策頁面即將上線';
 }

@@ -1,7 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart' show ChangeNotifier;
-import 'package:kit/kit.dart' show EntityStore;
+import 'package:kit/kit.dart' show EntityStore, StorageBackend;
 import 'package:kit_agent/kit_agent.dart';
 
 import 'annotation.dart';
@@ -31,6 +32,18 @@ class BatchAskOutcome {
   final String? error;
 }
 
+/// 一条对话的元数据（列表展示用；消息本身按 conversationId 隔离）。
+class ConversationMeta {
+  const ConversationMeta({
+    required this.id,
+    required this.title,
+    required this.updatedAt,
+  });
+  final String id;
+  final String title;
+  final DateTime updatedAt;
+}
+
 /// 对话控制器：持有消息列表、驱动 kit-agent 运行时流式事件、把终态消息
 /// 落到 [ConversationRepository]（底座 `EntityStore`）。
 ///
@@ -47,10 +60,12 @@ class ConversationController extends ChangeNotifier {
   ConversationController({
     required AgentRuntime runtime,
     required EntityStore store,
+    StorageBackend? conversationsStore,
     SkillDefinition? skill,
     String Function()? idGenerator,
     DayGetStrings? strings,
   }) : _repository = ConversationRepository(store),
+       _conversationsStore = conversationsStore,
        _skill = skill ?? dayGetChatSkill,
        _strings = strings ?? DayGetStrings.chinese {
     _session = runtime.session(_skill);
@@ -58,6 +73,7 @@ class ConversationController extends ChangeNotifier {
   }
 
   final ConversationRepository _repository;
+  final StorageBackend? _conversationsStore;
   SkillDefinition _skill;
   late AgentSession _session;
   final List<AgentSession> _retiredSessions = <AgentSession>[];
@@ -67,7 +83,23 @@ class ConversationController extends ChangeNotifier {
   /// 控制器产生的系统提示（错误 / 批问结果）所用文案；入口随界面语言更新。
   set strings(DayGetStrings value) => _strings = value;
 
+  /// 当前对话的消息（界面与模型上下文只看它，天然隔离）。
   final List<ConversationMessage> _messages = <ConversationMessage>[];
+
+  /// 其它对话的消息（切换时与 [_messages] 互换；标注清单看全部）。
+  final Map<String, List<ConversationMessage>> _otherConversations = {};
+  final List<ConversationMeta> _conversations = [];
+  String _currentConversationId = ConversationMessage.legacyConversationId;
+
+  String get currentConversationId => _currentConversationId;
+  List<ConversationMeta> get conversations =>
+      List<ConversationMeta>.unmodifiable(_conversations);
+
+  /// 全部对话的消息（标注清单用）。
+  List<ConversationMessage> get allMessages => [
+    ..._messages,
+    for (final list in _otherConversations.values) ...list,
+  ];
   Future<void>? _loading;
   bool _loaded = false;
   bool _loadFailed = false;
@@ -121,7 +153,7 @@ class ConversationController extends ChangeNotifier {
   String? batchInfoFor(String messageId) => _batchInfo[messageId];
 
   /// 是否已有任何标注（顶栏「标注清单」入口等有标注后才出现）。
-  bool get hasAnyAnnotation => _messages.any((m) => m.annotations.isNotEmpty);
+  bool get hasAnyAnnotation => allMessages.any((m) => m.annotations.isNotEmpty);
 
   /// 历史是否已从存储恢复完成。
   bool get loaded => _loaded;
@@ -140,9 +172,8 @@ class ConversationController extends ChangeNotifier {
   Future<void> _load() async {
     try {
       final history = await _repository.loadAll();
-      _messages
-        ..clear()
-        ..addAll(history);
+      _groupConversations(history);
+      await _loadConversationMeta(history);
       for (var i = 0; i < _messages.length; i++) {
         final m = _messages[i];
         if (m.seq >= _nextSeq) _nextSeq = m.seq + 1;
@@ -163,6 +194,139 @@ class ConversationController extends ChangeNotifier {
       _loadFailed = true;
     }
     _loaded = true;
+    _notify();
+  }
+
+  void _groupConversations(List<ConversationMessage> history) {
+    _messages.clear();
+    _otherConversations.clear();
+    for (final m in history) {
+      if (m.seq >= _nextSeq) _nextSeq = m.seq + 1;
+      if (m.conversationId == _currentConversationId) {
+        _messages.add(m);
+      } else {
+        (_otherConversations[m.conversationId] ??= []).add(m);
+      }
+    }
+    // 当前对话为空但有其它对话时，切到最近有消息的一条。
+    if (_messages.isEmpty && _otherConversations.isNotEmpty) {
+      final firstId = _otherConversations.keys.first;
+      _currentConversationId = firstId;
+      _messages.addAll(_otherConversations.remove(firstId)!);
+    }
+  }
+
+  String _titleFor(List<ConversationMessage> messages) {
+    for (final m in messages) {
+      if (m.role == MessageRole.user && m.text.trim().isNotEmpty) {
+        final text = m.text.trim();
+        return text.length <= 20 ? text : text.substring(0, 20);
+      }
+    }
+    return _strings.legacyConversationTitle;
+  }
+
+  Future<void> _loadConversationMeta(List<ConversationMessage> history) async {
+    final byId = <String, List<ConversationMessage>>{
+      _currentConversationId: _messages,
+      ..._otherConversations,
+    };
+    var titles = <String, String>{};
+    try {
+      final raw = await _conversationsStore?.read();
+      if (raw != null && raw.isNotEmpty) {
+        final decoded = jsonDecode(raw);
+        if (decoded is List) {
+          for (final item in decoded) {
+            if (item is Map && item['id'] is String && item['title'] is String) {
+              titles[item['id'] as String] = item['title'] as String;
+            }
+          }
+        }
+      }
+    } catch (_) {
+      titles = {};
+    }
+    _conversations
+      ..clear()
+      ..addAll([
+        for (final entry in byId.entries)
+          ConversationMeta(
+            id: entry.key,
+            title: titles[entry.key] ?? _titleFor(entry.value),
+            updatedAt: entry.value.isEmpty
+                ? DateTime.fromMillisecondsSinceEpoch(0)
+                : (entry.value.last.createdAt ??
+                      DateTime.fromMillisecondsSinceEpoch(0)),
+          ),
+      ]);
+    if (_conversations.isEmpty) {
+      _conversations.add(
+        ConversationMeta(
+          id: _currentConversationId,
+          title: _strings.newConversationTitle,
+          updatedAt: DateTime.now(),
+        ),
+      );
+    }
+    _conversations.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+  }
+
+  Future<void> _saveConversationMeta() async {
+    try {
+      await _conversationsStore?.write(
+        jsonEncode([
+          for (final c in _conversations)
+            {'id': c.id, 'title': c.title, 'updatedAt': c.updatedAt.toIso8601String()},
+        ]),
+      );
+    } catch (_) {}
+  }
+
+  /// 新建对话并切换过去（旧对话消息保留隔离）。
+  void newConversation() {
+    if (busy) return;
+    _otherConversations[_currentConversationId] = List.of(_messages);
+    _messages.clear();
+    _currentConversationId = 'c-${DateTime.now().microsecondsSinceEpoch}';
+    _conversations.insert(
+      0,
+      ConversationMeta(
+        id: _currentConversationId,
+        title: _strings.newConversationTitle,
+        updatedAt: DateTime.now(),
+      ),
+    );
+    unawaited(_saveConversationMeta());
+    _notify();
+  }
+
+  void switchConversation(String id) {
+    if (busy || id == _currentConversationId) return;
+    _otherConversations[_currentConversationId] = List.of(_messages);
+    _messages
+      ..clear()
+      ..addAll(_otherConversations.remove(id) ?? const []);
+    _currentConversationId = id;
+    _notify();
+  }
+
+  /// 删除全部本地对话数据（消息+标注+列表）；AI 配置与 key 不动。
+  Future<void> deleteAllData() async {
+    await _repository.deleteAll();
+    _messages.clear();
+    _otherConversations.clear();
+    _currentConversationId = ConversationMessage.legacyConversationId;
+    _conversations
+      ..clear()
+      ..add(
+        ConversationMeta(
+          id: _currentConversationId,
+          title: _strings.newConversationTitle,
+          updatedAt: DateTime.now(),
+        ),
+      );
+    await _saveConversationMeta();
     _notify();
   }
 
@@ -189,6 +353,7 @@ class ConversationController extends ChangeNotifier {
       role: MessageRole.system,
       text: text,
       createdAt: DateTime.now(),
+      conversationId: _currentConversationId,
     );
     _messages.add(message);
     unawaited(_safeSave(message));
@@ -217,6 +382,7 @@ class ConversationController extends ChangeNotifier {
           document.notice ??
           '${document.format} · ${_strings.charCount(document.content.length)}',
       createdAt: DateTime.now(),
+      conversationId: _currentConversationId,
       documentActive: true,
     );
     _messages.add(message);
@@ -267,7 +433,11 @@ class ConversationController extends ChangeNotifier {
         turns.add(AgentTurn.assistant(message.text));
       }
     }
-    return normalizeAgentHistory(turns);
+    final normalized = normalizeAgentHistory(turns);
+    // 上下文预算：只发最近 40 条；参考资料与当前问题在历史之外拼装，不会被截掉。
+    return normalized.length <= 40
+        ? normalized
+        : normalized.sublist(normalized.length - 40);
   }
 
   /// 当前参考资料拼进本轮请求（同时把此前完成的
@@ -360,6 +530,7 @@ class ConversationController extends ChangeNotifier {
         role: MessageRole.user,
         text: text,
         createdAt: DateTime.now(),
+      conversationId: _currentConversationId,
       );
       _messages.add(user);
       _notify();
@@ -373,6 +544,7 @@ class ConversationController extends ChangeNotifier {
       text: '',
       complete: false,
       createdAt: DateTime.now(),
+      conversationId: _currentConversationId,
     );
     _messages.add(assistant);
     _notify();
@@ -451,6 +623,7 @@ class ConversationController extends ChangeNotifier {
         role: MessageRole.error,
         text: _userErrorMessage(errorMessage!),
         createdAt: DateTime.now(),
+      conversationId: _currentConversationId,
       );
       _messages.add(error);
       unawaited(_safeSave(error));
@@ -466,6 +639,7 @@ class ConversationController extends ChangeNotifier {
           role: MessageRole.error,
           text: _strings.aiEmptyReply,
           createdAt: DateTime.now(),
+      conversationId: _currentConversationId,
         );
         _messages.add(error);
         unawaited(_safeSave(error));
