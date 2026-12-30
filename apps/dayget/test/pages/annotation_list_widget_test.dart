@@ -6,6 +6,7 @@ import 'package:dayget/pages/annotation_list_page.dart';
 import 'package:dayget/pages/chat_page.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kit/kit.dart' show JsonCodec, MemoryEntityStore;
+import 'package:kit/kit_ui.dart' show KitFilterChip;
 import 'package:kit_agent/kit_agent.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -245,23 +246,42 @@ void main() {
     expect(find.text('今天 · 对话 #2'), findsNothing);
   });
 
-  testWidgets('标注清单：未回答/未读小圆点折叠可见，展开已读后未读消失', (tester) async {
+  testWidgets('标注清单：统一小字状态标签（未读/未答/还没有提问），展开后变已读', (tester) async {
     final store = await seedStore();
     await pumpSeeded(tester, store: store);
     await openList(tester);
-    expect(find.byKey(const ValueKey('list-dot-unread-a1')), findsOneWidget);
     expect(
-      find.byKey(const ValueKey('list-dot-unanswered-a2')),
+      find.byKey(const ValueKey('list-status-unread-a1')),
       findsOneWidget,
     );
-    expect(find.byKey(const ValueKey('list-dot-unread-a3')), findsNothing);
-    expect(find.byKey(const ValueKey('list-dot-unanswered-a3')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('list-status-unanswered-a2')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('list-status-highlightOnly-a3')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('list-status-unanswered-a4')),
+      findsOneWidget,
+    );
+    expect(find.text('未读'), findsOneWidget);
+    expect(find.text('未答'), findsNWidgets(2));
+    expect(find.text('还没有提问'), findsOneWidget);
+    // 不再用圆点体系。
+    expect(find.byKey(const ValueKey('list-dot-unread-a1')), findsNothing);
+    expect(find.byKey(const ValueKey('list-dot-unanswered-a2')), findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('annotation-list-item-a1')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('list-dot-unread-a1')), findsNothing);
     expect(
-      find.byKey(const ValueKey('list-dot-unanswered-a2')),
+      find.byKey(const ValueKey('list-status-unread-a1')),
+      findsNothing,
+    );
+    expect(find.byKey(const ValueKey('list-status-read-a1')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('list-status-unanswered-a2')),
       findsOneWidget,
     );
   });
@@ -313,14 +333,31 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('复习小结'), findsOneWidget);
-    expect(find.text('共 4 条标注：1 条已答 · 2 条未答 · 1 条纯高亮'), findsOneWidget);
+    expect(find.text('共 4 条标注：1 条已答 · 2 条未答 · 1 条还没有提问'), findsOneWidget);
 
     await tester.ensureVisible(
       find.byKey(const ValueKey('list-review-filter')),
     );
     await tester.pumpAndSettle();
+    // 「只看未答」是可点筛选样式（KitFilterChip）：未选中 → 选中态可区分。
+    expect(
+      tester
+          .widget<KitFilterChip>(
+            find.byKey(const ValueKey('list-review-filter')),
+          )
+          .isSelected,
+      isFalse,
+    );
     await tester.tap(find.byKey(const ValueKey('list-review-filter')));
     await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<KitFilterChip>(
+            find.byKey(const ValueKey('list-review-filter')),
+          )
+          .isSelected,
+      isTrue,
+    );
     expect(
       find.byKey(const ValueKey('annotation-list-item-a2')),
       findsOneWidget,
@@ -344,13 +381,23 @@ void main() {
     );
   });
 
-  testWidgets('标注清单：纯高亮带前后文上下文，展开/定位/收起动作分开', (tester) async {
+  testWidgets('标注清单：纯高亮折叠态即带半句前后文，展开后全文上下文与定位/收起分开', (tester) async {
     final store = await seedStore();
     await pumpSeeded(tester, store: store);
     await openList(tester);
+    // 折叠态（未点开）就可见半句前后文。
+    expect(find.byKey(const ValueKey('annotation-context-a3')), findsOneWidget);
+    final folded = tester.widget<Text>(
+      find.byKey(const ValueKey('annotation-context-a3')),
+    );
+    final foldedPlain = folded.textSpan!.toPlainText(
+      includeSemanticsLabels: false,
+    );
+    expect(foldedPlain, contains('释放能量'));
+    expect(foldedPlain, contains('呼吸作用'));
+
     await tester.tap(find.byKey(const ValueKey('annotation-list-item-a3')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('annotation-context-a3')), findsOneWidget);
     final contextWidget = tester.widget<Text>(
       find.byKey(const ValueKey('annotation-context-a3')),
     );
@@ -364,7 +411,9 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('list-collapse-a3')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('annotation-context-a3')), findsNothing);
+    // 收起后回到折叠行：上下文仍在，展开区动作消失。
+    expect(find.byKey(const ValueKey('annotation-context-a3')), findsOneWidget);
+    expect(find.byKey(const ValueKey('list-jump-a3')), findsNothing);
   });
 
   testWidgets('标注清单：回答展示分层（结论/依据/仅供参考）', (tester) async {

@@ -39,17 +39,43 @@ class AnnotationComposerResult {
   final String? question;
 }
 
+/// 引用截断到完整分句边界（标点处）：返回截断后带「…」的文本；
+/// 没有可安全截断的分句标点时返回 null（宁可显示全文，也不截在词中间）。
+/// 中文常用分句标点 + 英文标点；截点需落在窗口靠后位置（≥ 1/3），避免只剩碎片。
+String? truncateQuoteAtClause(String text, {int maxChars = 44}) {
+  if (text.length <= maxChars) return null;
+  // 按 Unicode 码点（runes）处理，避免从代理对中间截断。
+  final runes = text.runes.toList();
+  if (runes.length <= maxChars) return null;
+  final window = runes.sublist(0, maxChars);
+  const clauseEnds = '。！？；，、：.!?;,:';
+  var cut = -1;
+  for (var i = window.length - 1; i >= 0; i--) {
+    final ch = String.fromCharCode(window[i]);
+    if (clauseEnds.contains(ch)) {
+      cut = i;
+      break;
+    }
+  }
+  if (cut >= maxChars ~/ 3) {
+    return '${String.fromCharCodes(runes.sublist(0, cut + 1))}…';
+  }
+  return null;
+}
+
 /// 弹出「标注提问」半屏浮层：引用句可见、可就地重新划选、键盘升起也不遮关键控件。
 ///
 /// 设计取舍（HIG Modality / Gestures）：
 /// - 半屏从底部呼出、高度随内容收缩，原文留在上方可见；遮罩用极轻的
 ///   半透明底，不把原文压暗；待确认引用在文本 span 上按选区态单独高亮（失焦仍在）。
 /// - 键盘弹起时浮层贴着键盘上沿，最大高度按「屏高 − 键盘 − 顶部安全区」计算，
-///   引用句与「标注」按钮始终在可视区域内（极窄屏幕才内部滚动）。
-/// - 问题输入框给两行高度，长问题能看到前面；回车键只收起键盘（对勾语义），
-///   「标注」黑底白字主按钮是唯一确认。
-/// - 按钮主次：取消（文字动作，最弱）/ 仅高亮（次级胶囊）/ 标注（黑底白字主按钮）；
-///   未写问题时主按钮禁用并给出「写下问题后点标注」提示，不像坏了。
+///   引用句、快捷芯片与「标注」按钮始终在可视区域内（极窄屏幕才内部滚动）。
+/// - 快捷问法芯片恢复并固定在输入框上方一行小按钮（键盘态也保留），
+///   输入框缩回一行半高度；宁可芯片+一行输入也要保留芯片。
+/// - 引用框截断在完整分句边界（标点处）并带展开图标，点一下可看完整引用。
+/// - 回车键只换行，「标注」黑底白字主按钮是唯一确认；未写问题时主按钮禁用并给出
+///   「写下问题后点标注」提示，不像坏了。
+/// - 按钮主次：取消（文字动作，最弱）/ 仅高亮（次级胶囊）/ 标注（黑底白字主按钮）。
 /// - 快捷问法芯片点一下直接带该问法提交。
 /// - [onSheetHeightChanged] 把浮层实际高度报给页面，用来把划选句滚到可见区居中。
 Future<AnnotationComposerResult?> showAnnotationComposer(
@@ -188,16 +214,41 @@ class _AnnotationComposerSheetState extends State<_AnnotationComposerSheet>
                         ),
                       ],
                     ),
-                    SizedBox(height: themedSpace(context, 4)),
+                    SizedBox(height: themedSpace(context, 2)),
                     _QuoteBlock(
                       key: const ValueKey('composer-quote'),
                       quote: widget.quote,
                       // 键盘态压紧浮层高度，给上方原文留出可见区。
                       maxLines: keyboardVisible ? 2 : 4,
                     ),
-                    SizedBox(height: themedSpace(context, 8)),
+                    SizedBox(height: themedSpace(context, 6)),
+                    // 快捷问法芯片：输入框上方一行小按钮，键盘态也保留。
+                    SingleChildScrollView(
+                      key: const ValueKey('composer-quick-row'),
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          for (
+                            var i = 0;
+                            i < s.composerQuickQuestions.length;
+                            i++
+                          ) ...[
+                            if (i > 0) const SizedBox(width: 8),
+                            AnswerChip(
+                              key: ValueKey('composer-quick-$i'),
+                              text: s.composerQuickQuestions[i],
+                              onTap: () => _finish(
+                                AnnotationComposerAction.ask,
+                                question: s.composerQuickQuestions[i],
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    SizedBox(height: themedSpace(context, 4)),
                     SizedBox(
-                      height: _twoLineFieldHeight,
+                      height: annotationComposerQuestionHeight,
                       child: SimpleTextField(
                         key: const ValueKey('composer-question'),
                         value: _question,
@@ -211,29 +262,6 @@ class _AnnotationComposerSheetState extends State<_AnnotationComposerSheet>
                         contentDescription: s.composerContentDescription,
                       ),
                     ),
-                    // 键盘态隐藏快捷芯片，把高度让给上方原文可见区。
-                    if (!keyboardVisible) ...[
-                      SizedBox(height: themedSpace(context, 8)),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 6,
-                        children: [
-                          for (
-                            var i = 0;
-                            i < s.composerQuickQuestions.length;
-                            i++
-                          )
-                            AnswerChip(
-                              key: ValueKey('composer-quick-$i'),
-                              text: s.composerQuickQuestions[i],
-                              onTap: () => _finish(
-                                AnnotationComposerAction.ask,
-                                question: s.composerQuickQuestions[i],
-                              ),
-                            ),
-                        ],
-                      ),
-                    ],
                     if (!canAsk) ...[
                       SizedBox(height: themedSpace(context, 6)),
                       Align(
@@ -287,35 +315,80 @@ class _AnnotationComposerSheetState extends State<_AnnotationComposerSheet>
   }
 }
 
-/// 两行高度的问题输入框：kit SimpleTextField 多行起手 3 行，这里限高到两行
-/// 可视高度（内部自动滚动），长问题能看到前面两行。
-const double _twoLineFieldHeight = 76;
+/// 一行半高度的问题输入框：kit SimpleTextField 多行起手 3 行，这里限高到
+/// 一行半可视高度（内部自动滚动），把高度留给快捷芯片与上方原文。
+const double annotationComposerQuestionHeight = 56;
 
-class _QuoteBlock extends StatelessWidget {
-  const _QuoteBlock({super.key, required this.quote, required this.maxLines});
+class _QuoteBlock extends StatefulWidget {
+  const _QuoteBlock({
+    super.key,
+    required this.quote,
+    required this.maxLines,
+  });
 
   final String quote;
   final int maxLines;
 
   @override
+  State<_QuoteBlock> createState() => _QuoteBlockState();
+}
+
+class _QuoteBlockState extends State<_QuoteBlock> {
+  bool _expanded = false;
+
+  @override
   Widget build(BuildContext context) {
     final tokens = KitTheme.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: tokens.colorScheme.primary.withValues(
-          alpha: tokens.isDark ? 0.24 : 0.08,
-        ),
+    final s = DayGetStrings.of(context);
+    final truncated = truncateQuoteAtClause(widget.quote);
+    final canExpand = truncated != null;
+    final display = canExpand && !_expanded ? truncated : widget.quote;
+    return Semantics(
+      button: canExpand,
+      label: canExpand
+          ? (_expanded ? s.collapseAction : s.quoteExpandLabel)
+          : null,
+      child: InkWell(
         borderRadius: tokens.shapes.small,
-        border: Border(
-          left: BorderSide(color: tokens.colorScheme.primary, width: 3),
+        onTap: canExpand ? () => setState(() => _expanded = !_expanded) : null,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          decoration: BoxDecoration(
+            color: tokens.colorScheme.primary.withValues(
+              alpha: tokens.isDark ? 0.24 : 0.08,
+            ),
+            borderRadius: tokens.shapes.small,
+            border: Border(
+              left: BorderSide(color: tokens.colorScheme.primary, width: 3),
+            ),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Text(
+                  '「$display」',
+                  maxLines: _expanded ? null : widget.maxLines,
+                  overflow: _expanded
+                      ? TextOverflow.visible
+                      : TextOverflow.ellipsis,
+                  style: tokens.textTheme.bodyMedium,
+                ),
+              ),
+              if (canExpand) ...[
+                const SizedBox(width: 6),
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Icon(
+                    _expanded ? Icons.expand_less : Icons.expand_more,
+                    size: 16,
+                    color: tokens.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ],
+          ),
         ),
-      ),
-      child: Text(
-        '「$quote」',
-        maxLines: maxLines,
-        overflow: TextOverflow.ellipsis,
-        style: tokens.textTheme.bodyMedium,
       ),
     );
   }
@@ -409,9 +482,29 @@ class _FollowUpComposerSheetState extends State<_FollowUpComposerSheet>
                       quote: widget.quote,
                       maxLines: 3,
                     ),
-                    SizedBox(height: themedSpace(context, 8)),
+                    SizedBox(height: themedSpace(context, 6)),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          for (
+                            var i = 0;
+                            i < s.composerQuickQuestions.length;
+                            i++
+                          ) ...[
+                            if (i > 0) const SizedBox(width: 8),
+                            AnswerChip(
+                              key: ValueKey('follow-up-quick-$i'),
+                              text: s.composerQuickQuestions[i],
+                              onTap: () => _finish(s.composerQuickQuestions[i]),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    SizedBox(height: themedSpace(context, 4)),
                     SizedBox(
-                      height: _twoLineFieldHeight,
+                      height: annotationComposerQuestionHeight,
                       child: SimpleTextField(
                         key: const ValueKey('follow-up-question'),
                         value: _question,
@@ -423,23 +516,6 @@ class _FollowUpComposerSheetState extends State<_FollowUpComposerSheet>
                         onSubmitted: (_) => FocusScope.of(context).unfocus(),
                         contentDescription: s.composerContentDescription,
                       ),
-                    ),
-                    SizedBox(height: themedSpace(context, 8)),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
-                      children: [
-                        for (
-                          var i = 0;
-                          i < s.composerQuickQuestions.length;
-                          i++
-                        )
-                          AnswerChip(
-                            key: ValueKey('follow-up-quick-$i'),
-                            text: s.composerQuickQuestions[i],
-                            onTap: () => _finish(s.composerQuickQuestions[i]),
-                          ),
-                      ],
                     ),
                     SizedBox(height: themedSpace(context, 8)),
                     Row(

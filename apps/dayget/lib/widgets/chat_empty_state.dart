@@ -4,7 +4,6 @@ import 'package:kit/kit_ui.dart'
     show
         AnswerChip,
         KitTheme,
-        TextActionButton,
         showAppNotice,
         themedInsets,
         themedSpace;
@@ -18,9 +17,9 @@ import 'annotation_common.dart';
 import 'annotation_composer.dart';
 import 'annotatable_text.dart';
 
-/// 第一屏空状态：去重标题（顶栏已是「AI 对话」，这里放大动作「划线提问」，
-/// 副标题作核心信息）+ 可动手示例回答（示例回答默认两行可展开，呼吸感更足）
-/// + 现成问题 chip 点一下开始。
+/// 第一屏空状态：标题由顶栏承载（「划线提问」，去掉与主标题抢层级的「AI 对话」），
+/// 这里只留副标题 + 可动手示例回答（点回答任意处展开/收起，不再放展开按钮）
+/// + 现成问题 chip 点一下开始（含一个轻 chip 平衡情绪）。
 class ChatEmptyState extends StatelessWidget {
   const ChatEmptyState({
     super.key,
@@ -52,22 +51,13 @@ class ChatEmptyState extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (busy) ...[
+          if (busy)
             Text(
               s.emptyChatBusy,
               textAlign: TextAlign.center,
               style: tokens.textTheme.titleMedium,
-            ),
-          ] else ...[
-            Text(
-              s.emptyChatTitle,
-              textAlign: TextAlign.center,
-              style: tokens.textTheme.headlineSmall?.copyWith(
-                fontWeight: FontWeight.w700,
-                color: tokens.colorScheme.onSurface,
-              ),
-            ),
-            SizedBox(height: themedSpace(context, 4)),
+            )
+          else
             Text(
               s.emptyChatSubtitle,
               textAlign: TextAlign.center,
@@ -75,7 +65,6 @@ class ChatEmptyState extends StatelessWidget {
                 color: tokens.colorScheme.onSurfaceVariant,
               ),
             ),
-          ],
           SizedBox(height: themedSpace(context, 16)),
           _ExampleAnswer(
             strings: s,
@@ -354,26 +343,56 @@ class _ExampleAnswerState extends State<_ExampleAnswer>
                     ],
                   ),
                   const SizedBox(height: 4),
-                  Text(
-                    _message.answerFor(_annotation)?.text ??
-                        s.exampleAnswerShort,
-                    key: const ValueKey('example-answer-text'),
-                    maxLines: _answerExpanded ? null : 2,
-                    overflow: _answerExpanded
-                        ? TextOverflow.visible
-                        : TextOverflow.ellipsis,
-                    style: tokens.textTheme.bodySmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
+                  Semantics(
+                    button: true,
+                    label: _answerExpanded ? s.collapseAction : s.expandAction,
+                    child: GestureDetector(
+                      key: const ValueKey('example-answer-toggle'),
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () =>
+                          setState(() => _answerExpanded = !_answerExpanded),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _message.answerFor(_annotation)?.text ??
+                                s.exampleAnswerShort,
+                            key: const ValueKey('example-answer-text'),
+                            maxLines: _answerExpanded ? null : 2,
+                            overflow: _answerExpanded
+                                ? TextOverflow.visible
+                                : TextOverflow.ellipsis,
+                            style: tokens.textTheme.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          // 轻量可点暗示（不是按钮）：折叠向下展开、展开向上收起。
+                          Row(
+                            key: const ValueKey('example-answer-toggle-cue'),
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                _answerExpanded
+                                    ? Icons.expand_less
+                                    : Icons.expand_more,
+                                size: 16,
+                                color: scheme.onSurfaceVariant,
+                              ),
+                              const SizedBox(width: 2),
+                              Text(
+                                _answerExpanded
+                                    ? s.collapseAction
+                                    : s.expandAction,
+                                style: tokens.textTheme.labelSmall?.copyWith(
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  TextActionButton(
-                    key: const ValueKey('example-answer-toggle'),
-                    text: _answerExpanded ? s.collapseAction : s.expandAction,
-                    icon: _answerExpanded
-                        ? Icons.expand_less
-                        : Icons.expand_more,
-                    onPressed: () =>
-                        setState(() => _answerExpanded = !_answerExpanded),
                   ),
                   Row(
                     key: const ValueKey('example-disclaimer'),

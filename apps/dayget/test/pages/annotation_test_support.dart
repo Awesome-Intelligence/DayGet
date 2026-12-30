@@ -150,7 +150,8 @@ Future<void> deleteViaMenu(WidgetTester tester, String id) async {
 }
 
 Future<void> openList(WidgetTester tester) async {
-  await tester.tap(find.byTooltip('标注清单'));
+  // 顶栏不再放标注清单图标：走底部导航「标注清单」直达。
+  await tester.tap(find.text('标注清单').last);
   await tester.pumpAndSettle();
   expect(find.byType(AnnotationListPage), findsOneWidget);
 }

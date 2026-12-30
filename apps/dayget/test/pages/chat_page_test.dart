@@ -25,8 +25,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('开始对话'));
     await tester.pumpAndSettle();
-    expect(find.text('AI 对话'), findsOneWidget);
-    expect(find.text('划线提问'), findsOneWidget);
+    expect(find.text('划线提问'), findsOneWidget, reason: '第一屏顶栏只留一个标题');
+    expect(find.text('AI 对话'), findsNothing, reason: '去掉重复的 AI 对话标题');
   });
 
   testWidgets('未配置 key：明确降级提示，不崩溃、不假装回复', (tester) async {
@@ -121,9 +121,9 @@ void main() {
     await tester.pumpWidget(const DayGetApp(initialRoute: 'chat'));
     await tester.pumpAndSettle();
 
-    // 标题层级去重：顶栏「AI 对话」+ 放大动作「划线提问」，不再重复「开始和 AI 对话吧」。
-    expect(find.text('AI 对话'), findsOneWidget);
+    // 标题层级去重：第一屏顶栏只留「划线提问」，去掉与主标题抢层级的「AI 对话」。
     expect(find.text('划线提问'), findsOneWidget);
+    expect(find.text('AI 对话'), findsNothing);
     expect(find.text('开始和 AI 对话吧'), findsNothing);
     expect(find.text('在 AI 的回答上划一句，追问看不懂的地方'), findsOneWidget);
     expect(find.byKey(const ValueKey('example-answer')), findsOneWidget);
@@ -176,13 +176,13 @@ void main() {
     expect(find.byTooltip('返回'), findsNothing);
     // 输入框占位改成引导式文案。
     expect(find.text('问点什么，或者划一句试试'), findsOneWidget);
-    // 三个现成问题换成成人文档场景（合同/工资条/体检报告），不与示例重复。
+    // 现成问题 chip：保留一个轻 chip（社保/纯知识类）平衡情绪，不与示例重复。
     expect(DayGetStrings.chinese.emptyChatPresets, [
       '劳动合同试用期？',
-      '工资条扣款合理吗？',
-      '体检结节要紧吗？',
+      '社保断缴有影响吗？',
+      '天空为什么是蓝的？',
     ]);
-    // 示例回答默认露两行可展开 + 仅供参考轻提示。
+    // 示例回答默认露两行，点回答任意处展开/收起（不再放展开按钮），带轻量可点暗示。
     final answerText = tester.widget<Text>(
       find.byKey(const ValueKey('example-answer-text')),
     );
@@ -193,7 +193,12 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('展开'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('example-answer-toggle')));
+    expect(
+      tester.widget(find.byKey(const ValueKey('example-answer-toggle'))),
+      isA<GestureDetector>(),
+      reason: '展开不是按钮，点回答任意处即可',
+    );
+    await tester.tap(find.byKey(const ValueKey('example-answer-text')));
     await tester.pumpAndSettle();
     expect(
       tester
@@ -202,6 +207,15 @@ void main() {
       isNull,
     );
     expect(find.text('收起'), findsOneWidget);
+    // 点任意处收起。
+    await tester.tap(find.byKey(const ValueKey('example-answer-text')));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('example-answer-text')))
+          .maxLines,
+      2,
+    );
   });
 
   testWidgets('示例上划一句 → 弹出提问框（带引用句）→ 提问发给 AI', (tester) async {

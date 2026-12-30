@@ -581,7 +581,7 @@ void main() {
     );
     final outcome = await controller.askBatch(reply.id);
     expect(outcome.ok, isFalse);
-    expect(outcome.error, contains('没有可批问的标注'));
+    expect(outcome.error, contains('还没有带问题的标注'));
     expect(runtime.inputs.length, 1);
     controller.dispose();
   });

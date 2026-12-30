@@ -13,7 +13,6 @@ import 'package:kit/kit_ui.dart'
         NoticeSeverity,
         TextActionButton,
         showAppNotice,
-        themedIcon,
         themedInsets,
         themedSpace;
 import 'package:kit_agent/kit_agent.dart'
@@ -28,8 +27,6 @@ import '../shell/dayget_shell_scope.dart';
 import '../widgets/annotation_composer.dart';
 import '../widgets/chat_bubbles.dart';
 import '../widgets/chat_empty_state.dart';
-import '../widgets/shell_controls.dart';
-import 'annotation_list_page.dart';
 
 /// 对话页：输入发送 → kit-agent 流式回复（带多轮历史）→ 历史落盘恢复。
 ///
@@ -241,21 +238,6 @@ class ChatPageState extends State<ChatPage> {
     });
   }
 
-  Future<void> _openAnnotationList() async {
-    final shell = DayGetShellScope.maybeOf(context);
-    if (shell != null) {
-      shell.onSelect(DayGetSection.annotations);
-      return;
-    }
-    final target = await Navigator.of(context).push<AnnotationJumpTarget>(
-      MaterialPageRoute<AnnotationJumpTarget>(
-        builder: (_) => AnnotationListPage(controller: widget.controller),
-      ),
-    );
-    if (!mounted || target == null) return;
-    jumpToAnnotation(target.messageId, target.annotationId);
-  }
-
   Future<void> _scrollToMessage(String messageId) async {
     final targetContext = _messageKeys[messageId]?.currentContext;
     if (targetContext == null) return;
@@ -272,11 +254,6 @@ class ChatPageState extends State<ChatPage> {
     final tokens = KitTheme.of(context);
     final strings = KitStringsScope.of(context);
     final s = DayGetStrings.of(context);
-    final sidebar = dayGetSidebarButton(context);
-    final back = dayGetBackButton(
-      context,
-      onPopFallback: () => Navigator.of(context).maybePop(),
-    );
     return Scaffold(
       body: ListenableBuilder(
         listenable: widget.controller,
@@ -285,18 +262,15 @@ class ChatPageState extends State<ChatPage> {
           final availability = widget.availability.current;
           final showBanner = !availability.isAvailable;
           final busy = widget.controller.busy;
-          final hasAnnotations = widget.controller.hasAnyAnnotation;
-          // 第一屏顶部只留「导入（带文字）」：底部导航已有全套入口，
-          // 不再重复摆侧边栏/返回图标；提问状态下顶部收敛，避免抢注意力。
+          // 顶部只留标题 + 导入（Juno 第四轮）：侧边栏/返回收进底部导航与左缘手势，
+          // 标注清单走底部导航，不再在顶栏堆五颗钮；提问状态导入隐藏。
+          // 第一屏标题直接用「划线提问」，不再重复「AI 对话」。
           final firstScreen = messages.isEmpty;
-          final showLeading = !firstScreen && !_questioning;
           final showActions = !_questioning;
           return Column(
             children: [
               Header(
-                title: s.chatTitle,
-                leading1: showLeading ? (sidebar ?? back) : null,
-                leading2: showLeading && sidebar != null ? back : null,
+                title: firstScreen ? s.emptyChatTitle : s.chatTitle,
                 action1: showActions
                     ? TextActionButton(
                         key: const ValueKey('import-file-button'),
@@ -304,16 +278,6 @@ class ChatPageState extends State<ChatPage> {
                         icon: Icons.attach_file,
                         enabled: !busy,
                         onPressed: _importDocument,
-                      )
-                    : null,
-                action2: showActions && hasAnnotations
-                    ? IconButton(
-                        key: const ValueKey('open-annotation-list'),
-                        onPressed: busy ? null : _openAnnotationList,
-                        icon: Icon(
-                          themedIcon(context, Icons.bookmarks_outlined),
-                        ),
-                        tooltip: s.annotationListTitle,
                       )
                     : null,
               ),
