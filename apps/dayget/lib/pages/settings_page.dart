@@ -267,7 +267,9 @@ class _SettingsPageState extends State<SettingsPage> {
     final ok = await ConfirmDialog.show(
       context,
       title: s.aiConsentDialogTitle,
-      message: s.consentMessage,
+      message: s.consentMessageFor(
+        aiProviderLabels[widget.aiConfig?.config.provider] ?? 'AI',
+      ),
       confirmText: consented ? s.aiConsentRevoke : s.consentAgree,
       dismissText: strings.cancel,
       destructive: consented,
@@ -458,8 +460,14 @@ class _SettingsPageState extends State<SettingsPage> {
                                 icon: Icons.privacy_tip_outlined,
                                 title: s.aiConsentRowTitle,
                                 value: consent.hasConsented
-                                    ? s.aiConsentGiven
-                                    : s.aiConsentNotGiven,
+                                    ? s.aiConsentGivenFor(
+                                        aiProviderLabels[ai.config.provider] ??
+                                            ai.config.provider.id,
+                                      )
+                                    : s.aiConsentNotGivenFor(
+                                        aiProviderLabels[ai.config.provider] ??
+                                            ai.config.provider.id,
+                                      ),
                                 onClick: () => _toggleConsent(context),
                               ),
                             ],

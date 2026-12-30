@@ -51,6 +51,7 @@ class ConversationRepository {
           'answers': [for (final a in message.answers) a.toJson()],
           'attachmentName': message.attachmentName,
           'attachmentNote': message.attachmentNote,
+          'documentActive': message.documentActive,
           'createdAt': message.createdAt?.toIso8601String(),
           'readAnnotationIds': message.readAnnotationIds.toList(),
         },
@@ -110,6 +111,12 @@ class ConversationRepository {
 
     final attachmentName = entity.fields['attachmentName'];
     final attachmentNote = entity.fields['attachmentNote'];
+    final documentActiveRaw = entity.fields['documentActive'];
+    // 旧数据没有 documentActive：文档消息默认视为当前参考资料，
+    // 控制器取最新一份生效，与旧行为一致；用户移除后字段落盘为 false。
+    final documentActive = documentActiveRaw is bool
+        ? documentActiveRaw
+        : role == MessageRole.document;
     final createdAtRaw = entity.fields['createdAt'];
     final createdAt = createdAtRaw is String
         ? DateTime.tryParse(createdAtRaw)
@@ -132,6 +139,7 @@ class ConversationRepository {
       answers: List<AnnotationAnswer>.unmodifiable(answers),
       attachmentName: attachmentName is String ? attachmentName : null,
       attachmentNote: attachmentNote is String ? attachmentNote : null,
+      documentActive: documentActive,
       createdAt: createdAt,
       readAnnotationIds: Set<String>.unmodifiable(readAnnotationIds),
     );

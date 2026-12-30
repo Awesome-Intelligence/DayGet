@@ -92,7 +92,7 @@ void main() {
     expect(_rowValue('ai-model-row', defaultModelId), findsOneWidget);
     expect(_rowValue('ai-api-key-row', '未设置'), findsOneWidget);
     expect(find.byKey(const ValueKey('ai-clear-key-row')), findsNothing);
-    expect(_rowValue('ai-consent-row', '未同意'), findsOneWidget);
+    expect(_rowValue('ai-consent-row', 'Anthropic · 未同意'), findsOneWidget);
   });
 
   testWidgets('API Key：密码输入 → 保存后只显示掩码、不回显明文 → 清除回未配置', (
@@ -120,7 +120,7 @@ void main() {
     await tester.tap(find.text('保存'));
     await tester.pumpAndSettle();
 
-    expect(keys.value, fakeKey);
+    expect(keys.valueFor('anthropic'), fakeKey);
     expect(find.textContaining('1234567890'), findsNothing);
     expect(find.textContaining(fakeKey), findsNothing);
     expect(_rowValue('ai-api-key-row', 'sk-…7890'), findsOneWidget);
@@ -139,7 +139,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(keys.value, isNull);
+    expect(keys.valueFor('anthropic'), isNull);
     expect(_rowValue('ai-api-key-row', '未设置'), findsOneWidget);
     expect(_rowValue('ai-status-row', '未配置'), findsOneWidget);
     expect(find.byKey(const ValueKey('ai-clear-key-row')), findsNothing);
@@ -204,7 +204,7 @@ void main() {
   testWidgets('连接测试：成功/失败明确提示，测试中防重复点击', (tester) async {
     final keys = MemoryAiKeyStore(initialKey: 'sk-test-conn-1234567890');
     final consentBackend = MemoryStorageBackend();
-    await consentBackend.write('{"aiConsentGiven":true}');
+    await consentBackend.write('{"aiConsentGiven.anthropic":true}');
     final testerFake = _ControllableTester();
     await tester.pumpWidget(
       DayGetApp(
@@ -277,7 +277,7 @@ void main() {
   testWidgets('AI 同意入口：可查看说明、撤回与重新同意，状态同步', (tester) async {
     final keys = MemoryAiKeyStore(initialKey: 'sk-test-consent-123456');
     final consentBackend = MemoryStorageBackend();
-    await consentBackend.write('{"aiConsentGiven":true}');
+    await consentBackend.write('{"aiConsentGiven.anthropic":true}');
     await tester.pumpWidget(
       DayGetApp(
         initialRoute: 'settings',
@@ -288,7 +288,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(_rowValue('ai-status-row', '已配置可用'), findsOneWidget);
-    expect(_rowValue('ai-consent-row', '已同意'), findsOneWidget);
+    expect(_rowValue('ai-consent-row', 'Anthropic · 已同意'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('ai-consent-row')));
     await tester.pumpAndSettle();
@@ -296,14 +296,14 @@ void main() {
     expect(find.textContaining('发送给 AI 服务'), findsOneWidget);
     await tester.tap(find.text('撤回同意'));
     await tester.pumpAndSettle();
-    expect(_rowValue('ai-consent-row', '未同意'), findsOneWidget);
+    expect(_rowValue('ai-consent-row', 'Anthropic · 未同意'), findsOneWidget);
     expect(_rowValue('ai-status-row', '未同意'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('ai-consent-row')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('同意'));
     await tester.pumpAndSettle();
-    expect(_rowValue('ai-consent-row', '已同意'), findsOneWidget);
+    expect(_rowValue('ai-consent-row', 'Anthropic · 已同意'), findsOneWidget);
     expect(_rowValue('ai-status-row', '已配置可用'), findsOneWidget);
   });
 
@@ -344,7 +344,7 @@ void main() {
   testWidgets('改服务商 / 模型 / Key 后对话 runtime 立即重建（无需重启）', (tester) async {
     final keys = MemoryAiKeyStore(initialKey: 'sk-test-runtime-123456');
     final consentBackend = MemoryStorageBackend();
-    await consentBackend.write('{"aiConsentGiven":true}');
+    await consentBackend.write('{"aiConsentGiven.anthropic":true}');
     final created = <({AiConfig config, String apiKey, _RecordingRuntime runtime})>[];
     await tester.pumpWidget(
       DayGetApp(

@@ -39,19 +39,21 @@ import UniformTypeIdentifiers
         result(FlutterError(code: "unavailable", message: nil, details: nil))
         return
       }
+      let args = call.arguments as? [String: Any]
+      // 按服务商分槽：slot 为空是旧版单槽（迁移用），其余为 ai_api_key.<slot>。
+      let slot = args?["slot"] as? String ?? ""
       switch call.method {
       case "readKey":
-        result(self.keychainRead())
+        result(self.keychainRead(slot: slot))
       case "writeKey":
-        let args = call.arguments as? [String: Any]
         let value = args?["value"] as? String ?? ""
         if value.isEmpty {
           result(FlutterError(code: "empty_key", message: nil, details: nil))
         } else {
-          self.keychainWrite(value, result: result)
+          self.keychainWrite(value, slot: slot, result: result)
         }
       case "clearKey":
-        self.keychainClear(result: result)
+        self.keychainClear(slot: slot, result: result)
       default:
         result(FlutterMethodNotImplemented)
       }
@@ -59,18 +61,21 @@ import UniformTypeIdentifiers
   }
 
   private let keychainService = Bundle.main.bundleIdentifier ?? "com.awesomeintelligence.dayget"
-  private let keychainAccount = "ai_api_key"
 
-  private func keychainBaseQuery() -> [String: Any] {
+  private func keychainAccount(slot: String) -> String {
+    slot.isEmpty ? "ai_api_key" : "ai_api_key.\(slot)"
+  }
+
+  private func keychainBaseQuery(slot: String) -> [String: Any] {
     [
       kSecClass as String: kSecClassGenericPassword,
       kSecAttrService as String: keychainService,
-      kSecAttrAccount as String: keychainAccount,
+      kSecAttrAccount as String: keychainAccount(slot: slot),
     ]
   }
 
-  private func keychainRead() -> String? {
-    var query = keychainBaseQuery()
+  private func keychainRead(slot: String) -> String? {
+    var query = keychainBaseQuery(slot: slot)
     query[kSecReturnData as String] = true
     query[kSecMatchLimit as String] = kSecMatchLimitOne
     var item: CFTypeRef?
@@ -80,12 +85,12 @@ import UniformTypeIdentifiers
     return String(data: data, encoding: .utf8)
   }
 
-  private func keychainWrite(_ value: String, result: @escaping FlutterResult) {
+  private func keychainWrite(_ value: String, slot: String, result: @escaping FlutterResult) {
     guard let data = value.data(using: .utf8) else {
       result(FlutterError(code: "encode_failed", message: nil, details: nil))
       return
     }
-    let query = keychainBaseQuery()
+    let query = keychainBaseQuery(slot: slot)
     let updateAttrs: [String: Any] = [kSecValueData as String: data]
     let updateStatus = SecItemUpdate(query as CFDictionary, updateAttrs as CFDictionary)
     if updateStatus == errSecSuccess {
@@ -107,8 +112,8 @@ import UniformTypeIdentifiers
     result(FlutterError(code: "keychain_write_failed", message: "OSStatus \(updateStatus)", details: nil))
   }
 
-  private func keychainClear(result: @escaping FlutterResult) {
-    let status = SecItemDelete(keychainBaseQuery() as CFDictionary)
+  private func keychainClear(slot: String, result: @escaping FlutterResult) {
+    let status = SecItemDelete(keychainBaseQuery(slot: slot) as CFDictionary)
     if status == errSecSuccess || status == errSecItemNotFound {
       result(nil)
     } else {

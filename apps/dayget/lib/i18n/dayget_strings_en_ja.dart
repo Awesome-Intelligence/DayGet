@@ -28,9 +28,18 @@ class _EnDayGetStrings extends DayGetStrings {
   @override
   String get consentTitle => 'Before using AI';
   @override
-  String get consentMessage =>
-      'What you type in the chat is sent to the AI service to generate replies. '
-      'If you decline, only AI chat is unavailable; local records are kept as usual.';
+  String consentMessageFor(String providerName) =>
+      'Your questions, highlighted sentences and imported text will be sent to '
+      '$providerName to generate replies. If you decline, only AI chat is '
+      'unavailable; local records are kept as usual. Switching providers '
+      'will ask for consent again.';
+  @override
+  String get referenceMaterialLabel => 'Reference';
+  @override
+  String referenceMaterialDetail(String name, int charCount) =>
+      '$name · $charCount chars';
+  @override
+  String get removeReferenceMaterial => 'Remove reference';
   @override
   String get consentAgree => 'Agree';
   @override
@@ -364,9 +373,10 @@ class _EnDayGetStrings extends DayGetStrings {
   @override
   String get aiConsentRowTitle => 'AI data consent';
   @override
-  String get aiConsentGiven => 'Agreed';
+  String aiConsentGivenFor(String providerName) => '$providerName · Agreed';
   @override
-  String get aiConsentNotGiven => 'Not agreed';
+  String aiConsentNotGivenFor(String providerName) =>
+      '$providerName · Not agreed';
   @override
   String get aiConsentDialogTitle => 'AI data use notice';
   @override
@@ -403,8 +413,17 @@ class _JaDayGetStrings extends DayGetStrings {
   @override
   String get consentTitle => 'AI を使う前に確認';
   @override
-  String get consentMessage =>
-      'チャットに入力した内容は回答生成のため AI サービスへ送信されます。拒否しても AI チャット以外はそのまま使え、ローカル記録は保持されます。';
+  String consentMessageFor(String providerName) =>
+      '質問、選択した文、インポートしたテキストは回答生成のため $providerName へ送信されます。'
+      '拒否しても AI チャット以外はそのまま使え、ローカル記録は保持されます。'
+      'プロバイダーを切り替えると再度同意を求めます。';
+  @override
+  String get referenceMaterialLabel => '参考資料';
+  @override
+  String referenceMaterialDetail(String name, int charCount) =>
+      '$name · $charCount 文字';
+  @override
+  String get removeReferenceMaterial => '参考資料を削除';
   @override
   String get consentAgree => '同意';
   @override
@@ -711,9 +730,9 @@ class _JaDayGetStrings extends DayGetStrings {
   @override
   String get aiConsentRowTitle => 'AI データ利用の同意';
   @override
-  String get aiConsentGiven => '同意済み';
+  String aiConsentGivenFor(String providerName) => '$providerName · 同意済み';
   @override
-  String get aiConsentNotGiven => '未同意';
+  String aiConsentNotGivenFor(String providerName) => '$providerName · 未同意';
   @override
   String get aiConsentDialogTitle => 'AI データ利用について';
   @override

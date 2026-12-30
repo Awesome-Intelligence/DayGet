@@ -25,8 +25,16 @@ class _ZhHantDayGetStrings extends _ZhDayGetStrings {
   @override
   String get consentTitle => '使用 AI 前請確認';
   @override
-  String get consentMessage =>
-      '你在對話裡輸入的內容會發送給 AI 服務，用於生成回覆。拒絕後僅 AI 對話不可用，本地記錄照常保留。';
+  String consentMessageFor(String providerName) =>
+      '你輸入的問題、劃選的句子和匯入的文本會發送給 $providerName，用於生成回覆。'
+      '拒絕後僅 AI 對話不可用，本地記錄照常保留；切換服務商後會重新徵求同意。';
+  @override
+  String get referenceMaterialLabel => '參考資料';
+  @override
+  String referenceMaterialDetail(String name, int charCount) =>
+      '$name · $charCount 字';
+  @override
+  String get removeReferenceMaterial => '移除參考資料';
   @override
   String get consentAgree => '同意';
   @override
@@ -306,9 +314,9 @@ class _ZhHantDayGetStrings extends _ZhDayGetStrings {
   @override
   String get aiConsentRowTitle => 'AI 資料使用同意';
   @override
-  String get aiConsentGiven => '已同意';
+  String aiConsentGivenFor(String providerName) => '$providerName · 已同意';
   @override
-  String get aiConsentNotGiven => '未同意';
+  String aiConsentNotGivenFor(String providerName) => '$providerName · 未同意';
   @override
   String get aiConsentDialogTitle => 'AI 資料使用說明';
   @override

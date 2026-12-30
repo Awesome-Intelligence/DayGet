@@ -65,8 +65,7 @@ class AiConfigController extends ChangeNotifier {
       // 配置读坏按默认。
     }
     try {
-      final key = (await _keyStore.readKey()).trim();
-      if (key.isNotEmpty) _apiKey = key;
+      _apiKey = await _readKeyFor(_config.provider);
     } catch (_) {
       // 安全存储不可用按未配置降级。
     }
@@ -82,11 +81,36 @@ class AiConfigController extends ChangeNotifier {
     }
   }
 
-  /// 切换服务商：模型重置为该服务商默认值（无默认值则待用户选择）。
+  /// 当前服务商的 key 槽位（按服务商分槽，互不串用）。
+  String get _slot => _config.provider.id;
+
+  /// 读某服务商槽位的 key；槽位为空时尝试迁移旧版单槽 key：
+  /// 旧 key 绑定到迁移时配置里的服务商（即调用方传入的 [provider]），
+  /// 迁移成功后清除旧槽，避免之后切到别的服务商又被带过去。
+  Future<String> _readKeyFor(ModelProvider provider) async {
+    final key = (await _keyStore.readKey(provider.id)).trim();
+    if (key.isNotEmpty) return key;
+    final legacy = (await _keyStore.readKey(AiKeyStore.legacySlot)).trim();
+    if (legacy.isEmpty) return '';
+    final migrated = await _keyStore.writeKey(provider.id, legacy);
+    if (migrated) {
+      await _keyStore.clearKey(AiKeyStore.legacySlot);
+      return legacy;
+    }
+    return '';
+  }
+
+  /// 切换服务商：模型重置为该服务商默认值（无默认值则待用户选择），
+  /// key 只加载该服务商槽位的（没有就是未配置，绝不沿用上一家的）。
   Future<void> setProvider(ModelProvider provider) async {
     if (!supportedAiProviders.contains(provider)) return;
     if (provider == _config.provider) return;
     _config = AiConfig(provider: provider, model: defaultAiModelFor(provider));
+    try {
+      _apiKey = (await _keyStore.readKey(provider.id)).trim();
+    } catch (_) {
+      _apiKey = '';
+    }
     await _saveConfig();
     _notify();
   }
@@ -105,7 +129,7 @@ class AiConfigController extends ChangeNotifier {
     if (key.isEmpty) return false;
     var ok = false;
     try {
-      ok = await _keyStore.writeKey(key);
+      ok = await _keyStore.writeKey(_slot, key);
     } catch (_) {
       ok = false;
     }
@@ -117,7 +141,7 @@ class AiConfigController extends ChangeNotifier {
 
   Future<void> clearKey() async {
     try {
-      await _keyStore.clearKey();
+      await _keyStore.clearKey(_slot);
     } catch (_) {
       // 清不掉也把内存态清空，UI 回到未配置。
     }

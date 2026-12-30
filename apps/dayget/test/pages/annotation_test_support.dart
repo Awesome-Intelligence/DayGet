@@ -76,7 +76,7 @@ Future<MemoryEntityStore> seedStore({DateTime? createdAt}) async {
 
 Future<MemoryStorageBackend> consented() async {
   final backend = MemoryStorageBackend();
-  await backend.write('{"aiConsentGiven":true}');
+  await backend.write('{"aiConsentGiven.anthropic":true}');
   return backend;
 }
 
