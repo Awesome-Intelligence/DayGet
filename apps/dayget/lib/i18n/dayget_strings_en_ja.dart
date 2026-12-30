@@ -399,6 +399,14 @@ class _EnDayGetStrings extends DayGetStrings {
   String get aiConsentRevoke => 'Withdraw consent';
   @override
   String get aiGoToSettings => 'Open Settings';
+  @override
+  String get aiSetupGuideTitle => 'Set up AI';
+  @override
+  String get aiSetupSteps =>
+      'Three steps: 1) pick a provider, 2) paste that provider\'s API key, 3) tap Connection test to confirm it works.';
+  @override
+  String aiKeySourceGuide(String providerName, String consoleHost) =>
+      'No $providerName API key yet? Create one at the official console $consoleHost, then paste it above. Your key stays in on-device secure storage and is never uploaded to our servers.';
 }
 
 class _JaDayGetStrings extends DayGetStrings {
@@ -767,4 +775,11 @@ class _JaDayGetStrings extends DayGetStrings {
   String get aiConsentRevoke => '同意を撤回';
   @override
   String get aiGoToSettings => '設定を開く';
+  @override
+  String get aiSetupGuideTitle => 'AI の初回設定';
+  @override
+  String get aiSetupSteps => '3 ステップ：① プロバイダーを選択 ② その API Key を貼り付け ③「接続テスト」で確認。';
+  @override
+  String aiKeySourceGuide(String providerName, String consoleHost) =>
+      '$providerName の API Key がまだない場合は、公式コンソール $consoleHost で作成して上に貼り付けてください。Key は端末の安全なストレージにのみ保存され、私たちのサーバーには送信されません。';
 }

@@ -335,4 +335,11 @@ class _ZhHantDayGetStrings extends _ZhDayGetStrings {
   String get aiConsentRevoke => '撤回同意';
   @override
   String get aiGoToSettings => '前往設定';
+  @override
+  String get aiSetupGuideTitle => '首次設定 AI';
+  @override
+  String get aiSetupSteps => '三步完成：① 選擇服務商 ② 貼上該服務商的 API Key ③ 點「連線測試」確認可用。';
+  @override
+  String aiKeySourceGuide(String providerName, String consoleHost) =>
+      '還沒有 $providerName 的 API Key？到官方控制台 $consoleHost 登入後建立，再貼到上方。Key 只保存在本機安全儲存，不會上傳到我們的伺服器。';
 }

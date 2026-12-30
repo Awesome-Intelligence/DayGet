@@ -211,6 +211,9 @@ abstract class DayGetStrings extends AppStrings {
   String get aiConsentDialogTitle;
   String get aiConsentRevoke;
   String get aiGoToSettings;
+  String get aiSetupGuideTitle;
+  String get aiSetupSteps;
+  String aiKeySourceGuide(String providerName, String consoleHost);
 }
 
 class _ZhDayGetStrings extends DayGetStrings {
@@ -576,4 +579,11 @@ class _ZhDayGetStrings extends DayGetStrings {
   String get aiConsentRevoke => '撤回同意';
   @override
   String get aiGoToSettings => '去设置';
+  @override
+  String get aiSetupGuideTitle => '首次配置 AI';
+  @override
+  String get aiSetupSteps => '三步完成：① 选择服务商 ② 粘贴该服务商的 API Key ③ 点「连接测试」确认可用。';
+  @override
+  String aiKeySourceGuide(String providerName, String consoleHost) =>
+      '还没有 $providerName 的 API Key？到官方控制台 $consoleHost 登录后创建，再粘贴到上方。Key 只保存在本机安全存储，不会上传到我们的服务器。';
 }
