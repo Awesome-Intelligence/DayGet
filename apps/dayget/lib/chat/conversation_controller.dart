@@ -191,6 +191,15 @@ class ConversationController extends ChangeNotifier {
   /// 记一条导入文档消息（作为对话上下文，可继续提问），并落盘。
   /// 返回落盘的消息；空内容不导入（由 [DocumentImporter] 先校验）。
   ConversationMessage addDocument(ImportedDocument document) {
+    // 新导入的文档成为当前参考资料，旧的自动退出（状态落盘，重启一致）。
+    for (var i = 0; i < _messages.length; i++) {
+      final m = _messages[i];
+      if (m.role == MessageRole.document && m.documentActive) {
+        final updated = m.copyWith(documentActive: false);
+        _messages[i] = updated;
+        unawaited(_safeSave(updated));
+      }
+    }
     final message = ConversationMessage(
       id: _nextId(),
       seq: _nextSeq++,
@@ -201,6 +210,7 @@ class ConversationController extends ChangeNotifier {
           document.notice ??
           '${document.format} · ${_strings.charCount(document.content.length)}',
       createdAt: DateTime.now(),
+      documentActive: true,
     );
     _messages.add(message);
     unawaited(_safeSave(message));
@@ -208,12 +218,30 @@ class ConversationController extends ChangeNotifier {
     return message;
   }
 
-  /// 最近一次导入的文档消息；没有返回 null。
-  ConversationMessage? latestDocument() {
+  /// 当前参考资料（会随提问一起发送的导入文档）；没有返回 null。
+  /// 旧数据多份文档都标 active 时取最新一份。
+  ConversationMessage? activeDocument() {
     for (var i = _messages.length - 1; i >= 0; i--) {
-      if (_messages[i].role == MessageRole.document) return _messages[i];
+      final m = _messages[i];
+      if (m.role == MessageRole.document && m.documentActive) return m;
     }
     return null;
+  }
+
+  /// 移除当前参考资料：之后的提问不再附带文档，状态落盘。
+  /// 文档消息本身保留在对话里，只是不再作为上下文发送。
+  void removeActiveDocument() {
+    var changed = false;
+    for (var i = 0; i < _messages.length; i++) {
+      final m = _messages[i];
+      if (m.role == MessageRole.document && m.documentActive) {
+        final updated = m.copyWith(documentActive: false);
+        _messages[i] = updated;
+        unawaited(_safeSave(updated));
+        changed = true;
+      }
+    }
+    if (changed) _notify();
   }
 
   /// 把已完成的历史消息转成模型可见的多轮上下文（旧 → 新）：
@@ -235,11 +263,11 @@ class ConversationController extends ChangeNotifier {
     return normalizeAgentHistory(turns);
   }
 
-  /// 导入的文档资料以最新一份为上下文拼进本轮请求（同时把此前完成的
+  /// 当前参考资料拼进本轮请求（同时把此前完成的
   /// 多轮对话作为 `history` 传给 kit-agent，追问能接上上文）；
   /// 界面上的用户消息仍只保存问题本身。
   String _withDocumentContext(String input) {
-    final doc = latestDocument();
+    final doc = activeDocument();
     if (doc == null) return input;
     final name = doc.attachmentName ?? _strings.importDocumentLabel;
     // i18n:allow: AI 请求提示词模板（发给模型的中文上下文，非界面展示）

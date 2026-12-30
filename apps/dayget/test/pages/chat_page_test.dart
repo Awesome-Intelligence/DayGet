@@ -9,7 +9,7 @@ import 'package:material_ui/material_ui.dart';
 
 /// 写入已同意的 consent 记录，省去每个测试都点同意弹窗。
 Future<void> seedConsented(MemoryStorageBackend backend) async {
-  await backend.write('{"aiConsentGiven":true}');
+  await backend.write('{"aiConsentGiven.anthropic":true}');
 }
 
 Future<void> sendText(WidgetTester tester, String text) async {

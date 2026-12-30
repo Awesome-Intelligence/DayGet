@@ -30,7 +30,7 @@ PickedDocument _doc(String name, String text) =>
 
 Future<MemoryStorageBackend> _consented() async {
   final backend = MemoryStorageBackend();
-  await backend.write('{"aiConsentGiven":true}');
+  await backend.write('{"aiConsentGiven.anthropic":true}');
   return backend;
 }
 

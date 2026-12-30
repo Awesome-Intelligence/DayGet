@@ -41,21 +41,24 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dayget/secure_store")
             .setMethodCallHandler { call, result ->
                 try {
+                    // 按服务商分槽：slot 为空是旧版单槽（迁移用）。
+                    val args = call.arguments as? Map<*, *>
+                    val slot = (args?.get("slot") as? String) ?: ""
+                    val alias = if (slot.isEmpty()) KEY_ALIAS else "$KEY_ALIAS.$slot"
                     when (call.method) {
-                        "readKey" -> result.success(readSecure(KEY_ALIAS))
+                        "readKey" -> result.success(readSecure(alias))
                         "writeKey" -> {
-                            val args = call.arguments as? Map<*, *>
                             val raw = args?.get("value")
                             val value: String = if (raw is String) raw else ""
                             if (value.isEmpty()) {
                                 result.error("empty_key", null, null)
                             } else {
-                                writeSecure(KEY_ALIAS, value)
+                                writeSecure(alias, value)
                                 result.success(null)
                             }
                         }
                         "clearKey" -> {
-                            clearSecure(KEY_ALIAS)
+                            clearSecure(alias)
                             result.success(null)
                         }
                         else -> result.notImplemented()

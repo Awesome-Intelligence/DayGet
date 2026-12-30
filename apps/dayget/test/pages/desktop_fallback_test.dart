@@ -11,9 +11,9 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   test('桌面无原生通道：安全存储读写/清除不抛错并按未配置降级', () async {
     const store = MethodChannelAiKeyStore();
-    expect(await store.readKey(), isEmpty);
+    expect(await store.readKey('anthropic'), isEmpty);
     expect(await store.writeKey('sk-fake-should-not-persist'), isFalse);
-    await store.clearKey();
+    await store.clearKey('anthropic');
   });
 
   test('桌面无原生通道：文件选择抛 DocumentPickerUnavailable（由对话页提示）', () async {

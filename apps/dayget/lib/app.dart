@@ -19,6 +19,7 @@ import 'package:kit_agent/kit_agent.dart'
         AgentRuntime,
         AiAvailabilityController,
         AiConsentController,
+        ModelProvider,
         createAgentRuntime;
 import 'package:material_ui/material_ui.dart';
 
@@ -150,10 +151,16 @@ class _DayGetAppState extends State<DayGetApp> {
     keyStorage: _aiKeyStore,
     connectionTester: _connectionTester,
   );
-  late final AiConsentController _consent = AiConsentController(
-    read: _storage.aiConsent.read,
-    write: _storage.aiConsent.write,
-  );
+  /// 同意按服务商隔离：换服务商 = 换数据接收方，必须重新征求同意。
+  /// 旧版泛称同意（`aiConsentGiven`）不迁移，用户会看到点明接收方的新文案再确认一次。
+  AiConsentController _newConsent(ModelProvider provider) =>
+      AiConsentController(
+        read: _storage.aiConsent.read,
+        write: _storage.aiConsent.write,
+        consentKey: 'aiConsentGiven.${provider.id}',
+      );
+  late AiConsentController _consent = _newConsent(_aiConfig.config.provider);
+  late String _consentProviderId = _aiConfig.config.provider.id;
   late AgentRuntime _runtime;
   late AiAvailabilityController _availability;
   late final ConversationController _chat;
@@ -208,6 +215,22 @@ class _DayGetAppState extends State<DayGetApp> {
   /// 设置页改了服务商 / 模型 / API Key：更新可用性状态并重建对话 runtime
   /// （不重启 app 生效；注入的替身运行时只换 skill 模型）。
   void _onAiConfigChanged() {
+    if (_aiConfig.config.provider.id != _consentProviderId) {
+      // 接收方变了：换一副按新服务商隔离的同意门与可用性控制器，
+      // 未对新服务商同意前 AI 不可用（设置页/对话页会看到未同意状态）。
+      final oldConsent = _consent;
+      final oldAvailability = _availability;
+      _consentProviderId = _aiConfig.config.provider.id;
+      _consent = _newConsent(_aiConfig.config.provider);
+      _availability = AiAvailabilityController(
+        consent: _consent,
+        configured: _isConfigured,
+      );
+      unawaited(_consent.load());
+      if (mounted) setState(() {});
+      oldAvailability.dispose();
+      oldConsent.dispose();
+    }
     _availability.update(configured: _isConfigured);
     final config = _aiConfig.config;
     final key = _effectiveKey;
@@ -489,6 +512,9 @@ class _DayGetShellState extends State<_DayGetShell> {
                       consent: widget.consent!,
                       availability: widget.availability!,
                       documentPicker: widget.documentPicker,
+                      aiProviderName:
+                          aiProviderLabels[widget.aiConfig?.config.provider] ??
+                          'AI',
                     )
                   else
                     const SizedBox.shrink(),

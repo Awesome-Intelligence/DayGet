@@ -601,7 +601,7 @@ void main() {
     expect(docMsg.role, MessageRole.document);
     expect(docMsg.attachmentName, 'notes.txt');
     expect(docMsg.attachmentNote, contains('txt · 20 字'));
-    expect(controller.latestDocument()?.id, docMsg.id);
+    expect(controller.activeDocument()?.id, docMsg.id);
 
     await controller.send('请总结资料');
     expect(runtime.inputs.length, 1);
@@ -620,11 +620,40 @@ void main() {
       runtime: FakeAgentRuntime(),
     );
     await reloaded.load();
-    final restoredDoc = reloaded.latestDocument();
+    final restoredDoc = reloaded.activeDocument();
     expect(restoredDoc, isNotNull);
     expect(restoredDoc!.attachmentName, 'notes.txt');
     expect(restoredDoc.text, '光合作用是植物利用光能合成有机物的过程。');
     expect(restoredDoc.attachmentNote, contains('txt · 20 字'));
+    controller.dispose();
+    reloaded.dispose();
+  });
+
+  test('移除参考资料后提问不再附带文档，重启后仍不附带', () async {
+    final store = newStore();
+    final runtime = FakeAgentRuntime(
+      replies: [const FakeReply.text('回答一'), const FakeReply.text('回答二')],
+    );
+    final controller = controllerOn(EntityStorePowered(store), runtime: runtime);
+    final outcome = DocumentImporter.importBytes(
+      name: 'notes.txt',
+      bytes: utf8.encode('光合作用是植物利用光能合成有机物的过程。'),
+    );
+    controller.addDocument(outcome.document!);
+    expect(controller.activeDocument(), isNotNull);
+
+    controller.removeActiveDocument();
+    expect(controller.activeDocument(), isNull);
+    await controller.send('天空为什么是蓝的？');
+    expect(runtime.inputs.single, '天空为什么是蓝的？');
+
+    await Future<void>.delayed(Duration.zero);
+    final reloaded = controllerOn(
+      EntityStorePowered(store),
+      runtime: FakeAgentRuntime(),
+    );
+    await reloaded.load();
+    expect(reloaded.activeDocument(), isNull);
     controller.dispose();
     reloaded.dispose();
   });

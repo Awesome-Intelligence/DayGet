@@ -124,7 +124,7 @@ void main() {
       expect(controller.hasKey, isFalse);
       expect(controller.maskedKey, '');
       expect(controller.isComplete, isFalse);
-      expect(keys.value, isNull);
+      expect(keys.valueFor('anthropic'), isNull);
 
       final restarted = _controller(config: configStore, keys: keys);
       await restarted.load();
@@ -142,7 +142,40 @@ void main() {
       keys.failWrites = true;
       expect(await controller.saveKey('sk-test-fail'), isFalse);
       expect(controller.hasKey, isFalse);
-      expect(keys.value, isNull);
+      expect(keys.valueFor('anthropic'), isNull);
+    });
+
+    test('切换服务商不串 key：各槽独立，未填的服务商为未配置', () async {
+      final keys = MemoryAiKeyStore();
+      final controller = _controller(keys: keys);
+      await controller.load();
+      await controller.saveKey('sk-anthropic-only');
+      expect(controller.hasKey, isTrue);
+
+      await controller.setProvider(ModelProvider.openAi);
+      expect(controller.hasKey, isFalse);
+      expect(controller.apiKeyForRuntime, isEmpty);
+      await controller.saveKey('sk-openai-only');
+
+      await controller.setProvider(ModelProvider.anthropic);
+      expect(controller.apiKeyForRuntime, 'sk-anthropic-only');
+      await controller.setProvider(ModelProvider.openAi);
+      expect(controller.apiKeyForRuntime, 'sk-openai-only');
+      expect(keys.valueFor('anthropic'), 'sk-anthropic-only');
+      expect(keys.valueFor('openai'), 'sk-openai-only');
+    });
+
+    test('旧版单槽 key 迁移绑定到迁移前服务商，之后不串', () async {
+      final keys = MemoryAiKeyStore(initialKey: 'sk-legacy');
+      final controller = _controller(keys: keys);
+      await controller.load();
+      // 默认服务商 anthropic：旧 key 迁入其槽位，旧槽清除。
+      expect(controller.apiKeyForRuntime, 'sk-legacy');
+      expect(keys.valueFor('anthropic'), 'sk-legacy');
+      expect(keys.valueFor(AiKeyStore.legacySlot), isNull);
+
+      await controller.setProvider(ModelProvider.gemini);
+      expect(controller.hasKey, isFalse);
     });
 
     test('切换服务商重置模型为默认；非法服务商忽略', () async {

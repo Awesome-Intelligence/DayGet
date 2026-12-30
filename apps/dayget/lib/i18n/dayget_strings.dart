@@ -43,7 +43,13 @@ abstract class DayGetStrings extends AppStrings {
 
   // 对话页
   String get consentTitle;
-  String get consentMessage;
+
+  /// 同意文案必须点明具体接收方（服务商名）与发送内容类型，
+  /// 不能只写泛称「AI 服务」。
+  String consentMessageFor(String providerName);
+  String get referenceMaterialLabel;
+  String referenceMaterialDetail(String name, int charCount);
+  String get removeReferenceMaterial;
   String get consentAgree;
   String get consentDeny;
   String explainQuotePrompt(String quote);
@@ -194,8 +200,8 @@ abstract class DayGetStrings extends AppStrings {
   String get aiNeedKeyFirst;
   String get aiNeedModelFirst;
   String get aiConsentRowTitle;
-  String get aiConsentGiven;
-  String get aiConsentNotGiven;
+  String aiConsentGivenFor(String providerName);
+  String aiConsentNotGivenFor(String providerName);
   String get aiConsentDialogTitle;
   String get aiConsentRevoke;
   String get aiGoToSettings;
@@ -229,8 +235,16 @@ class _ZhDayGetStrings extends DayGetStrings {
   @override
   String get consentTitle => '使用 AI 前请确认';
   @override
-  String get consentMessage =>
-      '你在对话里输入的内容会发送给 AI 服务，用于生成回复。拒绝后仅 AI 对话不可用，本地记录照常保留。';
+  String consentMessageFor(String providerName) =>
+      '你输入的问题、划选的句子和导入的文本会发送给 $providerName，用于生成回复。'
+      '拒绝后仅 AI 对话不可用，本地记录照常保留；切换服务商后会重新征求同意。';
+  @override
+  String get referenceMaterialLabel => '参考资料';
+  @override
+  String referenceMaterialDetail(String name, int charCount) =>
+      '$name · $charCount 字';
+  @override
+  String get removeReferenceMaterial => '移除参考资料';
   @override
   String get consentAgree => '同意';
   @override
@@ -535,9 +549,9 @@ class _ZhDayGetStrings extends DayGetStrings {
   @override
   String get aiConsentRowTitle => 'AI 数据使用同意';
   @override
-  String get aiConsentGiven => '已同意';
+  String aiConsentGivenFor(String providerName) => '$providerName · 已同意';
   @override
-  String get aiConsentNotGiven => '未同意';
+  String aiConsentNotGivenFor(String providerName) => '$providerName · 未同意';
   @override
   String get aiConsentDialogTitle => 'AI 数据使用说明';
   @override

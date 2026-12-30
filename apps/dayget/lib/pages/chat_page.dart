@@ -40,6 +40,7 @@ class ChatPage extends StatefulWidget {
     required this.consent,
     required this.availability,
     this.documentPicker,
+    this.aiProviderName = 'AI',
   });
 
   final ConversationController controller;
@@ -48,6 +49,9 @@ class ChatPage extends StatefulWidget {
 
   /// 文件选择器；null 用平台通道实现。
   final DocumentPicker? documentPicker;
+
+  /// 当前服务商显示名（同意弹窗点明数据接收方用）。
+  final String aiProviderName;
 
   @override
   State<ChatPage> createState() => ChatPageState();
@@ -81,6 +85,14 @@ class ChatPageState extends State<ChatPage> {
       oldWidget.availability.removeListener(_handleAvailabilityChanged);
       widget.availability.addListener(_handleAvailabilityChanged);
     }
+    if (oldWidget.consent != widget.consent) {
+      // 换服务商后同意门被替换：重新订阅新门的弹窗流。
+      unawaited(_consentSub?.cancel());
+      unawaited(widget.consent.load());
+      _consentSub = widget.consent.gate.presentationStream.listen((presented) {
+        if (presented && mounted) unawaited(_presentConsentDialog());
+      });
+    }
   }
 
   @override
@@ -104,7 +116,7 @@ class ChatPageState extends State<ChatPage> {
     final agreed = await ConfirmDialog.show(
       context,
       title: s.consentTitle,
-      message: s.consentMessage,
+      message: s.consentMessageFor(widget.aiProviderName),
       confirmText: s.consentAgree,
       dismissText: s.consentDeny,
     );
@@ -365,6 +377,33 @@ class ChatPageState extends State<ChatPage> {
                         ),
                       ),
               ),
+              if (widget.controller.activeDocument() != null)
+                Padding(
+                  padding: themedInsets(
+                    context,
+                    const EdgeInsets.fromLTRB(16, 0, 16, 4),
+                  ),
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: InputChip(
+                      key: const ValueKey('active-reference-chip'),
+                      avatar: const Icon(Icons.description_outlined, size: 16),
+                      label: Text(
+                        s.referenceMaterialDetail(
+                          widget.controller.activeDocument()!.attachmentName ??
+                              s.referenceMaterialLabel,
+                          widget.controller.activeDocument()!.text.length,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      deleteIcon: const Icon(Icons.close, size: 16),
+                      deleteButtonTooltipMessage: s.removeReferenceMaterial,
+                      onDeleted: busy
+                          ? null
+                          : widget.controller.removeActiveDocument,
+                    ),
+                  ),
+                ),
               SafeArea(
                 top: false,
                 child: Padding(

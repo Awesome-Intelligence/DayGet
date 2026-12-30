@@ -21,6 +21,7 @@ class ConversationMessage {
     this.answers = const <AnnotationAnswer>[],
     this.attachmentName,
     this.attachmentNote,
+    this.documentActive = false,
     this.createdAt,
     this.readAnnotationIds = const <String>{},
   });
@@ -54,6 +55,11 @@ class ConversationMessage {
   /// 导入文档的截断/字数提示。
   final String? attachmentNote;
 
+  /// 导入文档是否为当前参考资料（会随提问一起发送）。
+  /// 用户移除后置 false 并落盘，重启后不再附带；旧数据无此字段时
+  /// 由仓库解码按「最新一份文档为当前参考资料」兼容。
+  final bool documentActive;
+
   /// 消息创建时间（标注清单按日/来源分组用）；旧数据可能缺失。
   final DateTime? createdAt;
 
@@ -81,6 +87,7 @@ class ConversationMessage {
     List<AnnotationAnswer>? answers,
     String? attachmentName,
     String? attachmentNote,
+    bool? documentActive,
     DateTime? createdAt,
     Set<String>? readAnnotationIds,
   }) {
@@ -95,6 +102,7 @@ class ConversationMessage {
       answers: answers ?? this.answers,
       attachmentName: attachmentName ?? this.attachmentName,
       attachmentNote: attachmentNote ?? this.attachmentNote,
+      documentActive: documentActive ?? this.documentActive,
       createdAt: createdAt ?? this.createdAt,
       readAnnotationIds: readAnnotationIds ?? this.readAnnotationIds,
     );
