@@ -138,6 +138,34 @@ void main() {
     );
   });
 
+  testWidgets('标注清单：批问失败显示失败原因并可重试成功', (tester) async {
+    final store = await seedStore();
+    final runtime = FakeAgentRuntime(
+      replies: [
+        const FakeReply.failure('网络断开'),
+        const FakeReply.text(
+          '[{"annotationId":"a1","answer":"重试答案一"},'
+          '{"annotationId":"a2","answer":"失败后重试答案二"}]',
+        ),
+      ],
+    );
+    await pumpSeeded(tester, store: store, runtime: runtime);
+    await openList(tester);
+    await tester.tap(find.byKey(const ValueKey('annotation-list-item-a2')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('list-retry-a2')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('批问失败：网络断开'), findsOneWidget);
+    expect(find.byKey(const ValueKey('list-retry-a2')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('list-retry-a2')));
+    await tester.pumpAndSettle();
+    expect(runtime.inputs.length, 2);
+    expect(find.text('失败后重试答案二'), findsOneWidget);
+    expect(find.textContaining('批问失败'), findsNothing);
+  });
+
   testWidgets('标注清单：按日期与对话来源分组', (tester) async {
     final store = MemoryEntityStore(const JsonCodec());
     Future<void> seedMessage(
