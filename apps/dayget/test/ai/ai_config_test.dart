@@ -317,4 +317,12 @@ void main() {
       );
     });
   });
+  group('配 key 引导预设', () {
+    test('每个支持的服务商都有模型预设与官方控制台域名', () {
+      for (final provider in supportedAiProviders) {
+        expect(aiModelOptionsFor(provider), isNotEmpty);
+        expect(aiKeyConsoleHosts[provider], isNotEmpty);
+      }
+    });
+  });
 }

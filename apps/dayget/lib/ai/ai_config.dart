@@ -29,6 +29,30 @@ const List<String> anthropicModelOptions = [
   'claude-fable-5-2',
 ];
 
+/// OpenAI 常用模型预设（仍保留「自定义…」手填入口）。
+const List<String> openAiModelOptions = ['gpt-5', 'gpt-5-mini', 'gpt-4.1', 'gpt-4o-mini'];
+
+/// Gemini 常用模型预设（仍保留「自定义…」手填入口）。
+const List<String> geminiModelOptions = [
+  'gemini-2.5-flash',
+  'gemini-2.5-pro',
+  'gemini-2.0-flash',
+];
+
+/// 每个服务商的模型预设；未知服务商回退 Anthropic 预设。
+List<String> aiModelOptionsFor(ModelProvider provider) => switch (provider) {
+  ModelProvider.openAi => openAiModelOptions,
+  ModelProvider.gemini => geminiModelOptions,
+  _ => anthropicModelOptions,
+};
+
+/// 各服务商官方 API Key 控制台域名（引导文案展示，用户自行前往创建）。
+const Map<ModelProvider, String> aiKeyConsoleHosts = {
+  ModelProvider.anthropic: 'console.anthropic.com',
+  ModelProvider.openAi: 'platform.openai.com/api-keys',
+  ModelProvider.gemini: 'aistudio.google.com/apikey',
+};
+
 /// 每个服务商切换时的默认模型：底座给了默认值就用它（Anthropic），
 /// 没给默认值的（OpenAI / Gemini）留空让用户显式选择，不猜。
 String defaultAiModelFor(ModelProvider provider) =>

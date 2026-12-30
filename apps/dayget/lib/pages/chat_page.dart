@@ -303,9 +303,13 @@ class ChatPageState extends State<ChatPage> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       AppNotice(
-                        message: strings.aiUnavailableMessage(
-                          availability.reason,
-                        ),
+                        message:
+                            availability.reason ==
+                                AiAvailabilityReason.notConfigured
+                            ? s.aiSetupSteps
+                            : strings.aiUnavailableMessage(
+                                availability.reason,
+                              ),
                         severity:
                             availability.reason ==
                                 AiAvailabilityReason.notConfigured

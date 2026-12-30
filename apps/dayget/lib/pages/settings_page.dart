@@ -164,25 +164,22 @@ class _SettingsPageState extends State<SettingsPage> {
     final ai = widget.aiConfig;
     if (ai == null) return;
     final s = DayGetStrings.of(context);
-    if (ai.config.provider == ModelProvider.anthropic) {
-      final options = [...anthropicModelOptions, s.aiModelCustom];
-      var selected = anthropicModelOptions.indexOf(ai.config.model);
-      if (selected < 0) selected = anthropicModelOptions.length;
-      final picked = await SelectDialog.show(
-        context,
-        title: s.aiModelTitle,
-        options: options,
-        selectedIndex: selected,
-      );
-      if (!context.mounted || picked == null) return;
-      if (picked >= anthropicModelOptions.length) {
-        await _inputModel(context, initial: ai.config.model);
-      } else {
-        await ai.setModel(anthropicModelOptions[picked]);
-      }
-      return;
+    final presets = aiModelOptionsFor(ai.config.provider);
+    final options = [...presets, s.aiModelCustom];
+    var selected = presets.indexOf(ai.config.model);
+    if (selected < 0) selected = presets.length;
+    final picked = await SelectDialog.show(
+      context,
+      title: s.aiModelTitle,
+      options: options,
+      selectedIndex: selected,
+    );
+    if (!context.mounted || picked == null) return;
+    if (picked >= presets.length) {
+      await _inputModel(context, initial: ai.config.model);
+    } else {
+      await ai.setModel(presets[picked]);
     }
-    await _inputModel(context, initial: ai.config.model);
   }
 
   Future<void> _inputModel(BuildContext context, {required String initial}) async {
@@ -472,6 +469,44 @@ class _SettingsPageState extends State<SettingsPage> {
                               ),
                             ],
                           ),
+                          if (!ai.isComplete)
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    s.aiSetupGuideTitle,
+                                    style: tokens.textTheme.titleSmall,
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    s.aiSetupSteps,
+                                    style: tokens.textTheme.bodySmall
+                                        ?.copyWith(
+                                          color: tokens
+                                              .colorScheme
+                                              .onSurfaceVariant,
+                                        ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    s.aiKeySourceGuide(
+                                      aiProviderLabels[ai.config.provider] ??
+                                          ai.config.provider.id,
+                                      aiKeyConsoleHosts[ai.config.provider] ??
+                                          '',
+                                    ),
+                                    style: tokens.textTheme.bodySmall
+                                        ?.copyWith(
+                                          color: tokens
+                                              .colorScheme
+                                              .onSurfaceVariant,
+                                        ),
+                                  ),
+                                ],
+                              ),
+                            ),
                           if (widget.desktopKeyStorageNotice)
                             Padding(
                               padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
