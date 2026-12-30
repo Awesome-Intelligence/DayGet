@@ -342,4 +342,8 @@ class _ZhHantDayGetStrings extends _ZhDayGetStrings {
   @override
   String aiKeySourceGuide(String providerName, String consoleHost) =>
       '還沒有 $providerName 的 API Key？到官方控制台 $consoleHost 登入後建立，再貼到上方。Key 只保存在本機安全儲存，不會上傳到我們的伺服器。';
+  @override
+  String get storageLoadFailed => '歷史記錄讀取失敗，原檔案未被覆蓋；新對話仍可正常使用。如需恢復，請聯絡支援並保留應用資料。';
+  @override
+  String get storageMemoryNotice => '目前無法存取本機儲存，本次記錄不會保存，重新啟動應用後將遺失。';
 }

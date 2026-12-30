@@ -25,6 +25,7 @@ class DayGetStorage {
     required this.chatMessages,
     required this.aiConsent,
     this.aiConfig,
+    this.persistent = true,
   });
 
   final EntityStore chatMessages;
@@ -33,11 +34,15 @@ class DayGetStorage {
   /// AI 服务商 / 模型配置；null 时入口退化为内存实现。
   final StorageBackend? aiConfig;
 
+  /// 是否落盘持久化；false = 内存降级（重启即丢），设置页须明示。
+  final bool persistent;
+
   /// 内存实现：测试 / 拿不到私有目录时的降级。
   factory DayGetStorage.memory() => DayGetStorage(
         chatMessages: MemoryEntityStore(const JsonCodec()),
         aiConsent: MemoryStorageBackend(),
         aiConfig: MemoryStorageBackend(),
+        persistent: false,
       );
 }
 

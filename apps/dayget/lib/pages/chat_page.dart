@@ -290,6 +290,17 @@ class ChatPageState extends State<ChatPage> {
                       )
                     : null,
               ),
+              if (widget.controller.loadFailed)
+                Padding(
+                  padding: themedInsets(
+                    context,
+                    const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                  ),
+                  child: AppNotice(
+                    message: s.storageLoadFailed,
+                    severity: NoticeSeverity.warning,
+                  ),
+                ),
               if (showBanner)
                 Padding(
                   padding: themedInsets(
