@@ -139,6 +139,12 @@ abstract class DayGetStrings extends AppStrings {
 
   // 对话控制器系统消息 / 批问结果
   String get aiEmptyReply;
+  String get aiErrorAuth;
+  String get aiErrorRateLimit;
+  String get aiErrorNetwork;
+  String get aiErrorServer;
+  String get aiErrorGeneric;
+  String get stopGenerating;
   String get busyRetry;
   String get messageNotFound;
   String get messageNotAnnotatable;
@@ -421,6 +427,18 @@ class _ZhDayGetStrings extends DayGetStrings {
 
   @override
   String get aiEmptyReply => 'AI 没有返回内容，请重试';
+  @override
+  String get aiErrorAuth => 'API Key 无效或没有权限，请到设置检查后重试';
+  @override
+  String get aiErrorRateLimit => '请求太频繁或额度不足，请稍后再试';
+  @override
+  String get aiErrorNetwork => '网络连接失败，请检查网络后重试';
+  @override
+  String get aiErrorServer => 'AI 服务暂时不可用，请稍后再试';
+  @override
+  String get aiErrorGeneric => '发送失败，请重试';
+  @override
+  String get stopGenerating => '停止生成';
   @override
   String get busyRetry => '当前正忙，请稍后再试';
   @override

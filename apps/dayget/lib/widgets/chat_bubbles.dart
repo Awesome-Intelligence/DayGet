@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:kit/kit_ui.dart'
     show
         AppNotice,
@@ -99,7 +101,23 @@ class ChatBubble extends StatelessWidget {
           ),
         );
       case MessageRole.error:
-        return AppNotice(message: message.text, severity: NoticeSeverity.error);
+        final s = DayGetStrings.of(context);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AppNotice(message: message.text, severity: NoticeSeverity.error),
+            if (controller != null && !controller!.busy)
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: SmallSecondaryButton(
+                  key: const ValueKey('retry-failed-button'),
+                  text: s.retryAction,
+                  onPressed: () =>
+                      unawaited(controller!.retryLastFailed()),
+                ),
+              ),
+          ],
+        );
       case MessageRole.document:
         return DocumentMessageCard(message: message);
     }

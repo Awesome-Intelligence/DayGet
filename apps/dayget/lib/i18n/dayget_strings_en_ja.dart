@@ -236,6 +236,22 @@ class _EnDayGetStrings extends DayGetStrings {
   @override
   String get aiEmptyReply => 'AI returned no content. Please try again.';
   @override
+  String get aiErrorAuth =>
+      'The API key is invalid or lacks permission. Check Settings and try again.';
+  @override
+  String get aiErrorRateLimit =>
+      'Too many requests or quota exceeded. Please try again later.';
+  @override
+  String get aiErrorNetwork =>
+      'Network connection failed. Check your connection and try again.';
+  @override
+  String get aiErrorServer =>
+      'The AI service is temporarily unavailable. Please try again later.';
+  @override
+  String get aiErrorGeneric => 'Sending failed. Please try again.';
+  @override
+  String get stopGenerating => 'Stop generating';
+  @override
   String get busyRetry => 'Busy right now. Please try again later.';
   @override
   String get messageNotFound => 'Message not found';
@@ -601,6 +617,18 @@ class _JaDayGetStrings extends DayGetStrings {
 
   @override
   String get aiEmptyReply => 'AI が内容を返しませんでした。もう一度お試しください';
+  @override
+  String get aiErrorAuth => 'API Key が無効か権限がありません。設定を確認して再試行してください';
+  @override
+  String get aiErrorRateLimit => 'リクエストが多すぎるか上限に達しました。しばらくしてから再試行してください';
+  @override
+  String get aiErrorNetwork => 'ネットワーク接続に失敗しました。接続を確認して再試行してください';
+  @override
+  String get aiErrorServer => 'AI サービスが一時的に利用できません。しばらくしてから再試行してください';
+  @override
+  String get aiErrorGeneric => '送信に失敗しました。再試行してください';
+  @override
+  String get stopGenerating => '生成を停止';
   @override
   String get busyRetry => '現在処理中です。しばらくしてからお試しください';
   @override

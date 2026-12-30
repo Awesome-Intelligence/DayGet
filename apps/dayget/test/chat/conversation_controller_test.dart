@@ -109,7 +109,7 @@ void main() {
     expect(controller.messages.length, 2);
     expect(controller.messages[0].role, MessageRole.user);
     expect(controller.messages[1].role, MessageRole.error);
-    expect(controller.messages[1].text, '网络断开，请稍后重试');
+    expect(controller.messages[1].text, '网络连接失败，请检查网络后重试');
     expect(
       controller.messages.where((m) => m.role == MessageRole.assistant),
       isEmpty,
@@ -128,6 +128,45 @@ void main() {
     await controller.send('你好');
     expect(controller.messages.last.role, MessageRole.error);
     expect(controller.messages.last.text, 'AI 没有返回内容，请重试');
+    controller.dispose();
+  });
+
+  test('失败后重试：不重复落用户消息，成功后错误消息消失', () async {
+    final store = newStore();
+    final runtime = FakeAgentRuntime(
+      replies: [
+        const FakeReply.failure('429 Too Many Requests'),
+        const FakeReply.text('重试成功'),
+      ],
+    );
+    final controller = controllerOn(EntityStorePowered(store), runtime: runtime);
+    await controller.send('你好');
+    expect(controller.messages.last.role, MessageRole.error);
+    expect(controller.messages.last.text, contains('请求太频繁'));
+
+    await controller.retryLastFailed();
+    expect(controller.messages.where((m) => m.role == MessageRole.user).length, 1);
+    expect(controller.messages.where((m) => m.role == MessageRole.error), isEmpty);
+    expect(controller.messages.last.text, '重试成功');
+    expect(runtime.inputs, ['你好', '你好']);
+    controller.dispose();
+  });
+
+  test('停止生成：已生成部分保留为完成消息', () async {
+    final store = newStore();
+    final runtime = _GatedRuntime();
+    final controller = controllerOn(EntityStorePowered(store), runtime: runtime);
+    final sending = controller.send('你好');
+    await Future<void>.delayed(Duration.zero);
+    runtime.events.add(const AgentEventText('半截回复'));
+    await Future<void>.delayed(Duration.zero);
+
+    controller.stopGenerating();
+    await sending;
+    expect(controller.busy, isFalse);
+    expect(controller.messages.last.role, MessageRole.assistant);
+    expect(controller.messages.last.complete, isTrue);
+    expect(controller.messages.last.text, '半截回复');
     controller.dispose();
   });
 
@@ -528,7 +567,7 @@ void main() {
     final outcome = await controller.askBatch(reply.id);
     expect(outcome.ok, isFalse);
     expect(outcome.error, contains('批问失败'));
-    expect(outcome.error, contains('429'));
+    expect(outcome.error, contains('请求太频繁'));
     expect(outcome.error, contains('已保留'));
     expect(runtime.inputs.length, 2, reason: '失败后不静默重试');
     final updated = controller.messages.last;
@@ -536,7 +575,7 @@ void main() {
     expect(updated.annotations.single.question, '问题一');
     expect(updated.annotations.single.answerId, isNull);
     expect(updated.answers, isEmpty);
-    expect(controller.batchErrorFor(reply.id), contains('429'));
+    expect(controller.batchErrorFor(reply.id), contains('请求太频繁'));
     controller.dispose();
   });
 
