@@ -215,6 +215,8 @@ abstract class DayGetStrings extends AppStrings {
   String get aiSetupSteps;
   String aiKeySourceGuide(String providerName, String consoleHost);
   String get storageLoadFailed;
+  String get aiBaseUrlTitle;
+  String get aiBaseUrlNotSet;
   String get storageMemoryNotice;
 }
 
@@ -592,4 +594,8 @@ class _ZhDayGetStrings extends DayGetStrings {
   String get storageLoadFailed => '历史记录读取失败，原文件未被覆盖；新对话仍可正常使用。如需恢复，请联系支持并保留应用数据。';
   @override
   String get storageMemoryNotice => '当前无法访问本地存储，本次记录不会保存，重启应用后将丢失。';
+  @override
+  String get aiBaseUrlTitle => '端点地址';
+  @override
+  String get aiBaseUrlNotSet => '未填写';
 }

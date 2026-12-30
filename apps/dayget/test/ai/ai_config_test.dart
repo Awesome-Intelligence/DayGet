@@ -55,10 +55,11 @@ void main() {
 
   group('AiConfig 序列化', () {
     test('往返保留服务商与模型', () {
-      for (final provider in supportedAiProviders) {
+      for (final preset in providerCatalog) {
         final config = AiConfig(
-          provider: provider,
-          model: defaultAiModelFor(provider).isEmpty ? 'some-model' : defaultAiModelFor(provider),
+          presetId: preset.id,
+          model: preset.defaultModel.isEmpty ? 'some-model' : preset.defaultModel,
+          baseUrl: preset.isCustomEndpoint ? 'https://host/v1' : '',
         );
         final decoded = AiConfig.fromJson(jsonDecode(jsonEncode(config.toJson())));
         expect(decoded, config);
@@ -83,9 +84,9 @@ void main() {
       final first = _controller(config: configStore, keys: keys);
       await first.load();
 
-      await first.setProvider(ModelProvider.openAi);
+      await first.setPreset(providerPresetById('openai')!);
       expect(first.config.provider, ModelProvider.openAi);
-      expect(first.config.model, isEmpty);
+      expect(first.config.model, 'gpt-5');
       expect(first.isComplete, isFalse);
 
       await first.setModel('gpt-test-model');
@@ -152,14 +153,14 @@ void main() {
       await controller.saveKey('sk-anthropic-only');
       expect(controller.hasKey, isTrue);
 
-      await controller.setProvider(ModelProvider.openAi);
+      await controller.setPreset(providerPresetById('openai')!);
       expect(controller.hasKey, isFalse);
       expect(controller.apiKeyForRuntime, isEmpty);
       await controller.saveKey('sk-openai-only');
 
-      await controller.setProvider(ModelProvider.anthropic);
+      await controller.setPreset(providerPresetById('anthropic')!);
       expect(controller.apiKeyForRuntime, 'sk-anthropic-only');
-      await controller.setProvider(ModelProvider.openAi);
+      await controller.setPreset(providerPresetById('openai')!);
       expect(controller.apiKeyForRuntime, 'sk-openai-only');
       expect(keys.valueFor('anthropic'), 'sk-anthropic-only');
       expect(keys.valueFor('openai'), 'sk-openai-only');
@@ -174,19 +175,17 @@ void main() {
       expect(keys.valueFor('anthropic'), 'sk-legacy');
       expect(keys.valueFor(AiKeyStore.legacySlot), isNull);
 
-      await controller.setProvider(ModelProvider.gemini);
+      await controller.setPreset(providerPresetById('gemini')!);
       expect(controller.hasKey, isFalse);
     });
 
-    test('切换服务商重置模型为默认；非法服务商忽略', () async {
+    test('切换服务商重置模型为目录默认', () async {
       final controller = _controller();
       await controller.load();
       expect(controller.config.model, defaultModelId);
-      await controller.setProvider(ModelProvider.gemini);
+      await controller.setPreset(providerPresetById('gemini')!);
       expect(controller.config.provider, ModelProvider.gemini);
-      expect(controller.config.model, isEmpty);
-      await controller.setProvider(ModelProvider.bedrock);
-      expect(controller.config.provider, ModelProvider.gemini);
+      expect(controller.config.model, 'gemini-2.5-flash');
     });
   });
 
@@ -319,9 +318,9 @@ void main() {
   });
   group('配 key 引导预设', () {
     test('每个支持的服务商都有模型预设与官方控制台域名', () {
-      for (final provider in supportedAiProviders) {
-        expect(aiModelOptionsFor(provider), isNotEmpty);
-        expect(aiKeyConsoleHosts[provider], isNotEmpty);
+      for (final preset in providerCatalog.where((p) => !p.isCustomEndpoint)) {
+        expect(preset.models, isNotEmpty);
+        expect(preset.consoleHost, isNotEmpty);
       }
     });
   });

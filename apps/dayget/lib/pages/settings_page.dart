@@ -16,7 +16,7 @@ import 'package:kit/kit_ui.dart'
         showAppNotice,
         themedInsets;
 import 'package:kit_agent/kit_agent.dart'
-    show AiAvailability, AiAvailabilityController, AiAvailabilityReason, AiConsentController, ModelProvider;
+    show AiAvailability, AiAvailabilityController, AiAvailabilityReason, AiConsentController, providerCatalog;
 import 'package:material_ui/material_ui.dart';
 
 import '../ai/ai_config.dart';
@@ -146,27 +146,27 @@ class _SettingsPageState extends State<SettingsPage> {
     final ai = widget.aiConfig;
     if (ai == null) return;
     final s = DayGetStrings.of(context);
-    final options = [
-      for (final provider in supportedAiProviders) aiProviderLabels[provider]!,
-    ];
-    final selected = supportedAiProviders.indexOf(ai.config.provider);
+    final selected = providerCatalog.indexWhere(
+      (preset) => preset.id == ai.config.presetId,
+    );
     final picked = await SelectDialog.show(
       context,
       title: s.aiProviderTitle,
-      options: options,
+      options: [for (final preset in providerCatalog) preset.label],
       selectedIndex: selected < 0 ? 0 : selected,
+      immediate: true,
     );
-    if (picked == null || picked < 0 || picked >= supportedAiProviders.length) {
+    if (picked == null || picked < 0 || picked >= providerCatalog.length) {
       return;
     }
-    await ai.setProvider(supportedAiProviders[picked]);
+    await ai.setPreset(providerCatalog[picked]);
   }
 
   Future<void> _pickModel(BuildContext context) async {
     final ai = widget.aiConfig;
     if (ai == null) return;
     final s = DayGetStrings.of(context);
-    final presets = aiModelOptionsFor(ai.config.provider);
+    final presets = ai.config.preset.models;
     final options = [...presets, s.aiModelCustom];
     var selected = presets.indexOf(ai.config.model);
     if (selected < 0) selected = presets.length;
@@ -175,6 +175,7 @@ class _SettingsPageState extends State<SettingsPage> {
       title: s.aiModelTitle,
       options: options,
       selectedIndex: selected,
+      immediate: true,
     );
     if (!context.mounted || picked == null) return;
     if (picked >= presets.length) {
@@ -199,6 +200,23 @@ class _SettingsPageState extends State<SettingsPage> {
     );
     if (text == null || !context.mounted) return;
     await ai.setModel(text);
+  }
+
+  Future<void> _editBaseUrl(BuildContext context) async {
+    final ai = widget.aiConfig;
+    if (ai == null) return;
+    final s = DayGetStrings.of(context);
+    final strings = KitStringsScope.of(context);
+    final text = await InputDialog.show(
+      context,
+      title: s.aiBaseUrlTitle,
+      hint: 'https://host/v1',
+      initialValue: ai.config.baseUrl,
+      confirmText: strings.save,
+      dismissText: strings.cancel,
+    );
+    if (!context.mounted || text == null) return;
+    await ai.setBaseUrl(text);
   }
 
   Future<void> _editKey(BuildContext context) async {
@@ -267,7 +285,7 @@ class _SettingsPageState extends State<SettingsPage> {
       context,
       title: s.aiConsentDialogTitle,
       message: s.consentMessageFor(
-        aiProviderLabels[widget.aiConfig?.config.provider] ?? 'AI',
+        widget.aiConfig?.config.providerLabel ?? 'AI',
       ),
       confirmText: consented ? s.aiConsentRevoke : s.consentAgree,
       dismissText: strings.cancel,
@@ -411,8 +429,7 @@ class _SettingsPageState extends State<SettingsPage> {
                                 icon: Icons.cloud_outlined,
                                 title: s.aiProviderTitle,
                                 value:
-                                    aiProviderLabels[ai.config.provider] ??
-                                    ai.config.provider.id,
+                                    ai.config.providerLabel,
                                 onClick: () => _pickProvider(context),
                               ),
                               AppSettingsRow(
@@ -424,6 +441,16 @@ class _SettingsPageState extends State<SettingsPage> {
                                     : ai.config.model,
                                 onClick: () => _pickModel(context),
                               ),
+                              if (ai.config.preset.isCustomEndpoint)
+                                AppSettingsRow(
+                                  key: const ValueKey('ai-base-url-row'),
+                                  icon: Icons.link_outlined,
+                                  title: s.aiBaseUrlTitle,
+                                  value: ai.config.baseUrl.isEmpty
+                                      ? s.aiBaseUrlNotSet
+                                      : ai.config.baseUrl,
+                                  onClick: () => _editBaseUrl(context),
+                                ),
                               AppSettingsRow(
                                 key: const ValueKey('ai-api-key-row'),
                                 icon: Icons.vpn_key_outlined,
@@ -460,12 +487,10 @@ class _SettingsPageState extends State<SettingsPage> {
                                 title: s.aiConsentRowTitle,
                                 value: consent.hasConsented
                                     ? s.aiConsentGivenFor(
-                                        aiProviderLabels[ai.config.provider] ??
-                                            ai.config.provider.id,
+                                        ai.config.providerLabel,
                                       )
                                     : s.aiConsentNotGivenFor(
-                                        aiProviderLabels[ai.config.provider] ??
-                                            ai.config.provider.id,
+                                        ai.config.providerLabel,
                                       ),
                                 onClick: () => _toggleConsent(context),
                               ),
@@ -494,10 +519,8 @@ class _SettingsPageState extends State<SettingsPage> {
                                   const SizedBox(height: 4),
                                   Text(
                                     s.aiKeySourceGuide(
-                                      aiProviderLabels[ai.config.provider] ??
-                                          ai.config.provider.id,
-                                      aiKeyConsoleHosts[ai.config.provider] ??
-                                          '',
+                                      ai.config.providerLabel,
+                                      ai.config.preset.consoleHost,
                                     ),
                                     style: tokens.textTheme.bodySmall
                                         ?.copyWith(

@@ -4,7 +4,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:kit/kit.dart' show StorageBackend;
-import 'package:kit_agent/kit_agent.dart' show ModelProvider;
+import 'package:kit_agent/kit_agent.dart' show ProviderPreset;
 
 import 'ai_config.dart';
 import 'ai_connection_tester.dart';
@@ -50,7 +50,7 @@ class AiConfigController extends ChangeNotifier {
   String get apiKeyForRuntime => _apiKey;
 
   /// 配置是否完整（有 key 且模型非空）。
-  bool get isComplete => _apiKey.isNotEmpty && _config.model.trim().isNotEmpty;
+  bool get isComplete => _apiKey.isNotEmpty && _config.isComplete;
 
   /// 读配置 + 读安全存储里的 key（幂等）。
   Future<void> load() => _loading ??= _load();
@@ -65,7 +65,7 @@ class AiConfigController extends ChangeNotifier {
       // 配置读坏按默认。
     }
     try {
-      _apiKey = await _readKeyFor(_config.provider);
+      _apiKey = await _readKeyFor(_config.presetId);
     } catch (_) {
       // 安全存储不可用按未配置降级。
     }
@@ -82,17 +82,17 @@ class AiConfigController extends ChangeNotifier {
   }
 
   /// 当前服务商的 key 槽位（按服务商分槽，互不串用）。
-  String get _slot => _config.provider.id;
+  String get _slot => _config.presetId;
 
   /// 读某服务商槽位的 key；槽位为空时尝试迁移旧版单槽 key：
   /// 旧 key 绑定到迁移时配置里的服务商（即调用方传入的 [provider]），
   /// 迁移成功后清除旧槽，避免之后切到别的服务商又被带过去。
-  Future<String> _readKeyFor(ModelProvider provider) async {
-    final key = (await _keyStore.readKey(provider.id)).trim();
+  Future<String> _readKeyFor(String presetId) async {
+    final key = (await _keyStore.readKey(presetId)).trim();
     if (key.isNotEmpty) return key;
     final legacy = (await _keyStore.readKey(AiKeyStore.legacySlot)).trim();
     if (legacy.isEmpty) return '';
-    final migrated = await _keyStore.writeKey(provider.id, legacy);
+    final migrated = await _keyStore.writeKey(presetId, legacy);
     if (migrated) {
       await _keyStore.clearKey(AiKeyStore.legacySlot);
       return legacy;
@@ -102,15 +102,22 @@ class AiConfigController extends ChangeNotifier {
 
   /// 切换服务商：模型重置为该服务商默认值（无默认值则待用户选择），
   /// key 只加载该服务商槽位的（没有就是未配置，绝不沿用上一家的）。
-  Future<void> setProvider(ModelProvider provider) async {
-    if (!supportedAiProviders.contains(provider)) return;
-    if (provider == _config.provider) return;
-    _config = AiConfig(provider: provider, model: defaultAiModelFor(provider));
+  Future<void> setPreset(ProviderPreset preset) async {
+    if (preset.id == _config.presetId) return;
+    _config = AiConfig(presetId: preset.id, model: preset.defaultModel);
     try {
-      _apiKey = (await _keyStore.readKey(provider.id)).trim();
+      _apiKey = (await _keyStore.readKey(preset.id)).trim();
     } catch (_) {
       _apiKey = '';
     }
+    await _saveConfig();
+    _notify();
+  }
+
+  Future<void> setBaseUrl(String baseUrl) async {
+    final trimmed = baseUrl.trim();
+    if (trimmed == _config.baseUrl) return;
+    _config = _config.copyWith(baseUrl: trimmed);
     await _saveConfig();
     _notify();
   }
@@ -160,6 +167,7 @@ class AiConfigController extends ChangeNotifier {
       return await _tester.test(
         AiConnectionRequest(
           provider: _config.provider,
+          baseUrl: _config.effectiveBaseUrl,
           apiKey: _apiKey,
           model: _config.model,
         ),
