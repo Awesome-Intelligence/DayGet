@@ -70,6 +70,7 @@ class ConversationController extends ChangeNotifier {
   final List<ConversationMessage> _messages = <ConversationMessage>[];
   Future<void>? _loading;
   bool _loaded = false;
+  bool _loadFailed = false;
   bool _disposed = false;
   int _nextSeq = 1;
   bool _busy = false;
@@ -125,6 +126,9 @@ class ConversationController extends ChangeNotifier {
   /// 历史是否已从存储恢复完成。
   bool get loaded => _loaded;
 
+  /// 历史读取失败（存储损坏等）：界面须提示，原文件未被覆盖。
+  bool get loadFailed => _loadFailed;
+
   static int _idCounter = 0;
 
   static String _defaultIdGenerator() =>
@@ -155,7 +159,8 @@ class ConversationController extends ChangeNotifier {
         }
       }
     } catch (_) {
-      // 存储读坏了当没有历史：对话照常可用。
+      // 存储读坏：不覆盖原文件，对话照常可用，但必须让用户看见（界面横幅）。
+      _loadFailed = true;
     }
     _loaded = true;
     _notify();

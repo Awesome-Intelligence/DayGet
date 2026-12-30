@@ -38,8 +38,12 @@ import 'pages/home_page.dart';
 import 'pages/settings_page.dart';
 import 'shell/dayget_shell_scope.dart';
 
-/// 当前版本号（空壳期写常量；接 package_info_plus 之前它就是 App 版本）。
-const String appVersion = '1.0.0';
+/// 当前版本号：构建时用 `--dart-define=APP_VERSION=x.y.z` 注入（与 pubspec
+/// version 同步，单一来源）；未注入时回退当前发布版本。
+const String appVersion = String.fromEnvironment(
+  'APP_VERSION',
+  defaultValue: '1.0.0',
+);
 
 /// 截图/验收用的小钩子：默认落首页；
 /// `--dart-define=INITIAL_ROUTE=settings` 启动直达设置页，
@@ -276,6 +280,7 @@ class _DayGetAppState extends State<DayGetApp> {
       aiConfig: _aiConfig,
       documentPicker: widget.documentPicker,
       desktopKeyStorageNotice: _desktopKeyNotice,
+      storageMemoryNotice: !_storage.persistent,
     );
   }
 }
@@ -300,6 +305,7 @@ class DayGetAppShell extends StatelessWidget {
     this.aiConfig,
     this.documentPicker,
     this.desktopKeyStorageNotice = false,
+    this.storageMemoryNotice = false,
   });
 
   final String title;
@@ -321,6 +327,7 @@ class DayGetAppShell extends StatelessWidget {
 
   /// 桌面端安全存储未接入（key 仅内存暂存）时在设置页展示提示。
   final bool desktopKeyStorageNotice;
+  final bool storageMemoryNotice;
 
   @override
   Widget build(BuildContext context) {
@@ -336,6 +343,7 @@ class DayGetAppShell extends StatelessWidget {
       aiConfig: aiConfig,
       documentPicker: documentPicker,
       desktopKeyStorageNotice: desktopKeyStorageNotice,
+      storageMemoryNotice: storageMemoryNotice,
     );
   }
 }
@@ -357,6 +365,7 @@ class _DayGetShell extends StatefulWidget {
     this.documentPicker,
     this.aiConfig,
     required this.desktopKeyStorageNotice,
+    required this.storageMemoryNotice,
   });
 
   final ValueNotifier<AppSettings> settings;
@@ -370,6 +379,7 @@ class _DayGetShell extends StatefulWidget {
   final AiConfigController? aiConfig;
   final DocumentPicker? documentPicker;
   final bool desktopKeyStorageNotice;
+  final bool storageMemoryNotice;
 
   @override
   State<_DayGetShell> createState() => _DayGetShellState();
@@ -528,6 +538,7 @@ class _DayGetShellState extends State<_DayGetShell> {
                     consent: widget.consent,
                     availability: widget.availability,
                     desktopKeyStorageNotice: widget.desktopKeyStorageNotice,
+                    storageMemoryNotice: widget.storageMemoryNotice,
                   ),
                 ],
               ),

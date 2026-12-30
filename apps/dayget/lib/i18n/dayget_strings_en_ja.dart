@@ -407,6 +407,12 @@ class _EnDayGetStrings extends DayGetStrings {
   @override
   String aiKeySourceGuide(String providerName, String consoleHost) =>
       'No $providerName API key yet? Create one at the official console $consoleHost, then paste it above. Your key stays in on-device secure storage and is never uploaded to our servers.';
+  @override
+  String get storageLoadFailed =>
+      'Your history could not be read. The original files were left untouched and new chats still work. Keep the app data if you need help recovering it.';
+  @override
+  String get storageMemoryNotice =>
+      'Local storage is unavailable, so this session will not be saved and will be lost on restart.';
 }
 
 class _JaDayGetStrings extends DayGetStrings {
@@ -782,4 +788,8 @@ class _JaDayGetStrings extends DayGetStrings {
   @override
   String aiKeySourceGuide(String providerName, String consoleHost) =>
       '$providerName の API Key がまだない場合は、公式コンソール $consoleHost で作成して上に貼り付けてください。Key は端末の安全なストレージにのみ保存され、私たちのサーバーには送信されません。';
+  @override
+  String get storageLoadFailed => '履歴を読み込めませんでした。元のファイルは上書きされておらず、新しい会話は利用できます。復旧が必要な場合はアプリデータを保持してください。';
+  @override
+  String get storageMemoryNotice => 'ローカルストレージにアクセスできないため、このセッションは保存されず、再起動で失われます。';
 }
