@@ -65,7 +65,8 @@ void main() {
     final questionText = tester.widget<Text>(find.text('什么是光合作用？'));
     expect(questionText.style?.fontWeight, FontWeight.w600);
     final answerText = tester.widget<Text>(find.text('光合作用是…'));
-    expect(answerText.style?.color, isNot(questionText.style?.color));
+    expect(answerText.style?.fontWeight, FontWeight.w600);
+    expect(find.byKey(const ValueKey('answer-disclaimer')), findsOneWidget);
     expect(find.byKey(const ValueKey('list-jump-a1')), findsOneWidget);
 
     // 点「定位原文」→ 回到对话原文并展开该标注。
@@ -204,5 +205,198 @@ void main() {
     await openList(tester);
     expect(find.text('今天 · 对话 #1'), findsOneWidget);
     expect(find.text('昨天 · 对话 #2'), findsOneWidget);
+  });
+  testWidgets('标注清单：分组标题用对话主题，无主题才回退对话 #seq', (tester) async {
+    final store = MemoryEntityStore(const JsonCodec());
+    final now = DateTime.now();
+    const text = '回答正文。';
+    final doc = AnswerDocument.parse(text, messageId: 'm10');
+    final ann = Annotation.create(
+      id: 'm10-a',
+      messageId: 'm10',
+      documentText: doc.plainText,
+      start: 0,
+      end: 2,
+      question: '问题？',
+    );
+    await ConversationRepository(store).save(
+      ConversationMessage(
+        id: 'u10',
+        seq: 1,
+        role: MessageRole.user,
+        text: '劳动合同试用期怎么算？',
+        createdAt: now,
+      ),
+    );
+    await ConversationRepository(store).save(
+      ConversationMessage(
+        id: 'm10',
+        seq: 2,
+        role: MessageRole.assistant,
+        text: text,
+        document: doc,
+        annotations: [ann],
+        createdAt: now,
+      ),
+    );
+    await pumpSeeded(tester, store: store);
+    await openList(tester);
+    expect(find.text('今天 · 劳动合同试用期怎么算？'), findsOneWidget);
+    expect(find.text('今天 · 对话 #2'), findsNothing);
+  });
+
+  testWidgets('标注清单：未回答/未读小圆点折叠可见，展开已读后未读消失', (tester) async {
+    final store = await seedStore();
+    await pumpSeeded(tester, store: store);
+    await openList(tester);
+    expect(find.byKey(const ValueKey('list-dot-unread-a1')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('list-dot-unanswered-a2')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('list-dot-unread-a3')), findsNothing);
+    expect(find.byKey(const ValueKey('list-dot-unanswered-a3')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('annotation-list-item-a1')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('list-dot-unread-a1')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('list-dot-unanswered-a2')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('标注清单：首次删除轻提示 + 长按菜单删除（二次确认）', (tester) async {
+    final store = await seedStore();
+    await pumpSeeded(tester, store: store);
+    await openList(tester);
+    expect(find.byKey(const ValueKey('list-delete-hint')), findsOneWidget);
+    expect(find.text('左滑或长按标注可删除'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('list-delete-hint-dismiss')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('list-delete-hint')), findsNothing);
+
+    await tester.longPress(
+      find.byKey(const ValueKey('annotation-list-item-a2')),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('list-longpress-delete-a2')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('list-longpress-cancel-a2')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey('list-longpress-delete-a2')));
+    await tester.pumpAndSettle();
+    expect(find.text('删除这条标注？'), findsOneWidget);
+    await tester.tap(find.text('删除').last);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('annotation-list-item-a2')), findsNothing);
+  });
+
+  testWidgets('标注清单：复习小结统计 + 只看未答筛选', (tester) async {
+    final store = await seedStore();
+    await pumpSeeded(tester, store: store);
+    await openList(tester);
+    final listScrollable = find
+        .descendant(
+          of: find.byType(AnnotationListPage),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('list-review-summary')),
+      100,
+      scrollable: listScrollable,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('复习小结'), findsOneWidget);
+    expect(find.text('共 4 条标注：1 条已答 · 2 条未答 · 1 条纯高亮'), findsOneWidget);
+
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('list-review-filter')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('list-review-filter')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('annotation-list-item-a2')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('annotation-list-item-a4')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('annotation-list-item-a1')), findsNothing);
+    expect(find.byKey(const ValueKey('annotation-list-item-a3')), findsNothing);
+
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('list-review-filter')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('list-review-filter')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('annotation-list-item-a1')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('标注清单：纯高亮带前后文上下文，展开/定位/收起动作分开', (tester) async {
+    final store = await seedStore();
+    await pumpSeeded(tester, store: store);
+    await openList(tester);
+    await tester.tap(find.byKey(const ValueKey('annotation-list-item-a3')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('annotation-context-a3')), findsOneWidget);
+    final contextWidget = tester.widget<Text>(
+      find.byKey(const ValueKey('annotation-context-a3')),
+    );
+    final plain = contextWidget.textSpan!.toPlainText(
+      includeSemanticsLabels: false,
+    );
+    expect(plain, contains('光合作用是植物利用光能合成有机物的过程。'));
+    expect(plain, contains('释放能量'));
+    expect(find.byKey(const ValueKey('list-jump-a3')), findsOneWidget);
+    expect(find.byKey(const ValueKey('list-collapse-a3')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('list-collapse-a3')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('annotation-context-a3')), findsNothing);
+  });
+
+  testWidgets('标注清单：回答展示分层（结论/依据/仅供参考）', (tester) async {
+    final store = MemoryEntityStore(const JsonCodec());
+    const text = '光合作用是植物合成有机物的过程。';
+    final doc = AnswerDocument.parse(text, messageId: 'm30');
+    final ann = Annotation.create(
+      id: 'm30-a',
+      messageId: 'm30',
+      documentText: doc.plainText,
+      start: 0,
+      end: 4,
+      question: '是什么？',
+    ).withAnswer('ans30');
+    await ConversationRepository(store).save(
+      ConversationMessage(
+        id: 'm30',
+        seq: 1,
+        role: MessageRole.assistant,
+        text: text,
+        document: doc,
+        annotations: [ann],
+        answers: const [AnnotationAnswer(id: 'ans30', text: '结论一句话。依据在这里。')],
+      ),
+    );
+    await pumpSeeded(tester, store: store);
+    await openList(tester);
+    await tester.tap(find.byKey(const ValueKey('annotation-list-item-m30-a')));
+    await tester.pumpAndSettle();
+    expect(find.text('结论一句话。'), findsOneWidget);
+    expect(find.text('依据'), findsOneWidget);
+    expect(find.text('依据在这里。'), findsOneWidget);
+    expect(find.byKey(const ValueKey('answer-disclaimer')), findsOneWidget);
   });
 }

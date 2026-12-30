@@ -104,21 +104,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(ChatPage), findsOneWidget);
     expect(_sidebar(tester).selectedIndex, 1);
+    // 对话第一屏顶部只留导入，不再重复侧边栏/返回入口（底部导航直达）。
+    expect(find.byTooltip('侧边栏'), findsNothing);
 
-    await tester.tap(find.byTooltip('侧边栏'));
-    await tester.pumpAndSettle();
-    await tester.tap(
-      find.descendant(of: find.byType(KitSidebar), matching: find.text('设置')),
-    );
+    await tester.tap(find.text('设置'));
     await tester.pumpAndSettle();
     expect(find.byType(SettingsPage), findsOneWidget);
     expect(_sidebar(tester).selectedIndex, 3);
 
-    await tester.tap(find.byTooltip('侧边栏'));
-    await tester.pumpAndSettle();
-    await tester.tap(
-      find.descendant(of: find.byType(KitSidebar), matching: find.text('标注清单')),
-    );
+    await tester.tap(find.text('标注清单'));
     await tester.pumpAndSettle();
     expect(_sidebar(tester).selectedIndex, 2);
   });

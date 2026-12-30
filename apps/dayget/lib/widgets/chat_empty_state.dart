@@ -1,0 +1,409 @@
+import 'dart:async';
+
+import 'package:kit/kit_ui.dart'
+    show
+        AnswerChip,
+        KitTheme,
+        TextActionButton,
+        showAppNotice,
+        themedInsets,
+        themedSpace;
+import 'package:material_ui/material_ui.dart';
+
+import '../chat/annotation.dart';
+import '../chat/answer_document.dart';
+import '../chat/conversation_message.dart';
+import '../i18n/dayget_strings.dart';
+import 'annotation_common.dart';
+import 'annotation_composer.dart';
+import 'annotatable_text.dart';
+
+/// 第一屏空状态：去重标题（顶栏已是「AI 对话」，这里放大动作「划线提问」，
+/// 副标题作核心信息）+ 可动手示例回答（示例回答默认两行可展开，呼吸感更足）
+/// + 现成问题 chip 点一下开始。
+class ChatEmptyState extends StatelessWidget {
+  const ChatEmptyState({
+    super.key,
+    required this.busy,
+    required this.onAsk,
+    required this.onAskPreset,
+    this.questioning = false,
+    this.onQuestioningChanged,
+  });
+
+  final bool busy;
+  final Future<void> Function(String quote, String question) onAsk;
+  final Future<void> Function(String question) onAskPreset;
+
+  /// 提问中：滚动区底部多留余量，让划选句能滚到提问框上方居中。
+  final bool questioning;
+  final ValueChanged<bool>? onQuestioningChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = KitTheme.of(context);
+    final s = DayGetStrings.of(context);
+    return SingleChildScrollView(
+      padding: themedInsets(
+        context,
+        EdgeInsets.fromLTRB(16, 12, 16, questioning ? 320 : 16),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (busy) ...[
+            Text(
+              s.emptyChatBusy,
+              textAlign: TextAlign.center,
+              style: tokens.textTheme.titleMedium,
+            ),
+          ] else ...[
+            Text(
+              s.emptyChatTitle,
+              textAlign: TextAlign.center,
+              style: tokens.textTheme.headlineSmall?.copyWith(
+                fontWeight: FontWeight.w700,
+                color: tokens.colorScheme.onSurface,
+              ),
+            ),
+            SizedBox(height: themedSpace(context, 4)),
+            Text(
+              s.emptyChatSubtitle,
+              textAlign: TextAlign.center,
+              style: tokens.textTheme.bodyMedium?.copyWith(
+                color: tokens.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+          SizedBox(height: themedSpace(context, 16)),
+          _ExampleAnswer(
+            strings: s,
+            onAsk: onAsk,
+            onQuestioningChanged: onQuestioningChanged,
+          ),
+          SizedBox(height: themedSpace(context, 16)),
+          Text(
+            s.examplePresetsLabel,
+            style: tokens.textTheme.labelMedium?.copyWith(
+              color: tokens.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          SizedBox(height: themedSpace(context, 8)),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (var i = 0; i < s.emptyChatPresets.length; i++)
+                AnswerChip(
+                  key: ValueKey('preset-chip-$i'),
+                  text: s.emptyChatPresets[i],
+                  onTap: busy
+                      ? () {}
+                      : () => unawaited(onAskPreset(s.emptyChatPresets[i])),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ExampleAnswer extends StatefulWidget {
+  const _ExampleAnswer({
+    required this.strings,
+    required this.onAsk,
+    this.onQuestioningChanged,
+  });
+
+  final DayGetStrings strings;
+  final Future<void> Function(String quote, String question) onAsk;
+  final ValueChanged<bool>? onQuestioningChanged;
+
+  @override
+  State<_ExampleAnswer> createState() => _ExampleAnswerState();
+}
+
+class _ExampleAnswerState extends State<_ExampleAnswer>
+    with WidgetsBindingObserver {
+  final GlobalKey<AnnotatableTextState> _textKey =
+      GlobalKey<AnnotatableTextState>();
+  late AnswerDocument _document;
+  late Annotation _annotation;
+  late ConversationMessage _message;
+  AnnotationRange? _pendingRange;
+  bool _composerOpen = false;
+  bool _demoExpanded = true;
+  bool _answerExpanded = false;
+  double _sheetHeight = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _buildExample();
+  }
+
+  @override
+  void didUpdateWidget(_ExampleAnswer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.strings != widget.strings) {
+      _buildExample();
+    }
+  }
+
+  @override
+  void didChangeMetrics() {
+    if (_pendingRange != null) _scheduleReveal();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  void _buildExample() {
+    final s = widget.strings;
+    _document = AnswerDocument.parse(
+      s.exampleAnswerMarkdown,
+      messageId: 'example',
+    );
+    final start = _document.plainText.indexOf(s.exampleHighlightSentence);
+    final end = start + s.exampleHighlightSentence.length;
+    _annotation = Annotation.create(
+      id: 'example-a1',
+      messageId: 'example',
+      documentText: _document.plainText,
+      start: start,
+      end: end,
+      question: s.exampleQuestion,
+    ).withAnswer('example-ans');
+    _message = ConversationMessage(
+      id: 'example',
+      seq: 0,
+      role: MessageRole.assistant,
+      text: s.exampleAnswerMarkdown,
+      document: _document,
+      annotations: [_annotation],
+      answers: [
+        AnnotationAnswer(id: 'example-ans', text: s.exampleAnswerShort),
+      ],
+    );
+  }
+
+  void _scheduleReveal() {
+    if (_pendingRange == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _pendingRange == null) return;
+      unawaited(
+        _textKey.currentState?.revealRange(
+              _pendingRange!,
+              bottomObstruction: _sheetHeight,
+            ) ??
+            Future<void>.value(),
+      );
+    });
+  }
+
+  Future<void> _openComposer(AnnotationRange range) async {
+    if (_composerOpen || !mounted) return;
+    final text = _document.plainText;
+    if (!range.isValid || range.start < 0 || range.end > text.length) return;
+    _composerOpen = true;
+    widget.onQuestioningChanged?.call(true);
+    setState(() => _pendingRange = range);
+    // 折叠系统选区：待确认范围改由选区态 span 渲染，避免系统选区高亮残留/互相打架。
+    _textKey.currentState?.clearSelection();
+    _scheduleReveal();
+    if (!mounted) {
+      _composerOpen = false;
+      return;
+    }
+    final quote = text.substring(range.start, range.end);
+    final result = await showAnnotationComposer(
+      context,
+      quote: quote,
+      allowHighlightOnly: false,
+      onSheetHeightChanged: (height) {
+        _sheetHeight = height;
+        _scheduleReveal();
+      },
+    );
+    if (!mounted) {
+      _composerOpen = false;
+      return;
+    }
+    _composerOpen = false;
+    _sheetHeight = 0;
+    widget.onQuestioningChanged?.call(false);
+    setState(() => _pendingRange = null);
+    _textKey.currentState?.clearSelection();
+    if (result == null) return;
+    switch (result.action) {
+      case AnnotationComposerAction.cancel:
+        return;
+      case AnnotationComposerAction.reselect:
+        showAppNotice(
+          context,
+          message: DayGetStrings.of(context).exampleReselectNotice,
+        );
+        return;
+      case AnnotationComposerAction.highlightOnly:
+        return;
+      case AnnotationComposerAction.ask:
+        await widget.onAsk(quote, result.question ?? '');
+        return;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = KitTheme.of(context);
+    final scheme = tokens.colorScheme;
+    final s = widget.strings;
+    return Container(
+      key: const ValueKey('example-answer'),
+      padding: themedInsets(
+        context,
+        const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      ),
+      decoration: BoxDecoration(
+        color: tokens.extras.surfaceVariant,
+        borderRadius: const BorderRadius.only(
+          topLeft: Radius.circular(22),
+          topRight: Radius.circular(22),
+          bottomLeft: Radius.circular(6),
+          bottomRight: Radius.circular(22),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.lightbulb_outline,
+                size: 16,
+                color: scheme.onSurfaceVariant,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                s.exampleAnswerLabel,
+                style: tokens.textTheme.labelMedium?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+          SizedBox(height: themedSpace(context, 8)),
+          AnnotatableText(
+            key: _textKey,
+            document: _document,
+            annotations: [_annotation],
+            pendingRange: _pendingRange,
+            onSelectionSettled: (range) => unawaited(_openComposer(range)),
+            onAskRequested: (range) => unawaited(_openComposer(range)),
+            onAnnotationTap: (_) =>
+                setState(() => _demoExpanded = !_demoExpanded),
+          ),
+          // 提示紧贴高亮句下方、箭头向上指向高亮句，消除「划哪一句」歧义。
+          SizedBox(height: themedSpace(context, 4)),
+          Row(
+            children: [
+              Icon(Icons.arrow_upward, size: 14, color: scheme.primary),
+              const SizedBox(width: 4),
+              Text(
+                s.exampleTapHint,
+                style: tokens.textTheme.labelMedium?.copyWith(
+                  color: scheme.primary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+          if (_demoExpanded) ...[
+            SizedBox(height: themedSpace(context, 10)),
+            Container(
+              key: const ValueKey('example-badge'),
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: scheme.primary.withValues(
+                  alpha: tokens.isDark ? 0.18 : 0.08,
+                ),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      AnnotationTagBadge(hasQuestion: true),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          s.exampleQuestion,
+                          style: tokens.textTheme.bodyMedium?.copyWith(
+                            color: scheme.onSurface,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    _message.answerFor(_annotation)?.text ??
+                        s.exampleAnswerShort,
+                    key: const ValueKey('example-answer-text'),
+                    maxLines: _answerExpanded ? null : 2,
+                    overflow: _answerExpanded
+                        ? TextOverflow.visible
+                        : TextOverflow.ellipsis,
+                    style: tokens.textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                  TextActionButton(
+                    key: const ValueKey('example-answer-toggle'),
+                    text: _answerExpanded ? s.collapseAction : s.expandAction,
+                    icon: _answerExpanded
+                        ? Icons.expand_less
+                        : Icons.expand_more,
+                    onPressed: () =>
+                        setState(() => _answerExpanded = !_answerExpanded),
+                  ),
+                  Row(
+                    key: const ValueKey('example-disclaimer'),
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(top: 1),
+                        child: Icon(
+                          Icons.info_outline,
+                          size: 12,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Text(
+                          s.answerDisclaimer,
+                          style: tokens.textTheme.labelSmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}

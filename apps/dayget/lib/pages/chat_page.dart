@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:kit/kit_ui.dart'
     show
-        AnswerChip,
         AppNotice,
         ComposerField,
         ConfirmDialog,
@@ -21,18 +20,14 @@ import 'package:kit_agent/kit_agent.dart'
     show AiAvailabilityController, AiAvailabilityReason, AiConsentController;
 import 'package:material_ui/material_ui.dart';
 
-import '../chat/annotation.dart';
-import '../chat/answer_document.dart';
 import '../chat/conversation_controller.dart';
-import '../chat/conversation_message.dart';
 import '../chat/document_import.dart';
 import '../chat/document_picker.dart';
 import '../i18n/dayget_strings.dart';
 import '../shell/dayget_shell_scope.dart';
-import '../widgets/annotation_common.dart';
 import '../widgets/annotation_composer.dart';
-import '../widgets/annotatable_text.dart';
 import '../widgets/chat_bubbles.dart';
+import '../widgets/chat_empty_state.dart';
 import '../widgets/shell_controls.dart';
 import 'annotation_list_page.dart';
 
@@ -69,6 +64,7 @@ class ChatPageState extends State<ChatPage> {
   bool _consentDialogOpen = false;
   String? _focusMessageId;
   String? _focusAnnotationId;
+  bool _questioning = false;
 
   @override
   void initState() {
@@ -184,6 +180,19 @@ class ChatPageState extends State<ChatPage> {
     await widget.controller.send(question);
   }
 
+  /// 就近展开卡片底部「继续问这句」：弹出追问浮层，带引用句作为上下文发送。
+  Future<void> _continueAsk(String quote) async {
+    if (widget.controller.busy) return;
+    final question = await showFollowUpComposer(context, quote: quote);
+    if (!mounted || question == null || question.trim().isEmpty) return;
+    await _sendExampleQuestion(quote, question);
+  }
+
+  void _setQuestioning(bool value) {
+    if (!mounted || _questioning == value) return;
+    setState(() => _questioning = value);
+  }
+
   /// 导入 txt / md 文件为对话上下文（PDF 等不支持的格式明确提示，不假装成功）。
   /// 供顶栏导入按钮与侧边栏「导入」入口共用。
   Future<void> importDocument() => _importDocument();
@@ -277,22 +286,27 @@ class ChatPageState extends State<ChatPage> {
           final showBanner = !availability.isAvailable;
           final busy = widget.controller.busy;
           final hasAnnotations = widget.controller.hasAnyAnnotation;
+          // 第一屏顶部只留「导入（带文字）」：底部导航已有全套入口，
+          // 不再重复摆侧边栏/返回图标；提问状态下顶部收敛，避免抢注意力。
+          final firstScreen = messages.isEmpty;
+          final showLeading = !firstScreen && !_questioning;
+          final showActions = !_questioning;
           return Column(
             children: [
               Header(
                 title: s.chatTitle,
-                leading1: sidebar ?? back,
-                leading2: sidebar == null ? null : back,
-                // 导入带文字标签（第一屏不再只有一个不知所云的回形针）；
-                // 标注清单等有标注后才出现，避免第一屏空入口。
-                action1: TextActionButton(
-                  key: const ValueKey('import-file-button'),
-                  text: s.importFileShort,
-                  icon: Icons.attach_file,
-                  enabled: !busy,
-                  onPressed: _importDocument,
-                ),
-                action2: hasAnnotations
+                leading1: showLeading ? (sidebar ?? back) : null,
+                leading2: showLeading && sidebar != null ? back : null,
+                action1: showActions
+                    ? TextActionButton(
+                        key: const ValueKey('import-file-button'),
+                        text: s.importFileShort,
+                        icon: Icons.attach_file,
+                        enabled: !busy,
+                        onPressed: _importDocument,
+                      )
+                    : null,
+                action2: showActions && hasAnnotations
                     ? IconButton(
                         key: const ValueKey('open-annotation-list'),
                         onPressed: busy ? null : _openAnnotationList,
@@ -335,10 +349,12 @@ class ChatPageState extends State<ChatPage> {
                 ),
               Expanded(
                 child: messages.isEmpty
-                    ? _EmptyChat(
+                    ? ChatEmptyState(
                         busy: busy,
+                        questioning: _questioning,
                         onAsk: _sendExampleQuestion,
                         onAskPreset: _sendPreset,
+                        onQuestioningChanged: _setQuestioning,
                       )
                     : GestureDetector(
                         behavior: HitTestBehavior.translucent,
@@ -347,9 +363,16 @@ class ChatPageState extends State<ChatPage> {
                             FocusManager.instance.primaryFocus?.unfocus(),
                         child: SingleChildScrollView(
                           controller: _scroll,
+                          // 提问中额外留底部滚动余量：保证任意划选句都能滚到
+                          // 提问框上方可见区居中，不被键盘/浮层切掉下半截。
                           padding: themedInsets(
                             context,
-                            const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                            EdgeInsets.fromLTRB(
+                              16,
+                              8,
+                              16,
+                              _questioning ? 320 : 12,
+                            ),
                           ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -369,6 +392,8 @@ class ChatPageState extends State<ChatPage> {
                                         message.id == _focusMessageId
                                         ? _focusAnnotationId
                                         : null,
+                                    onContinueAsk: _continueAsk,
+                                    onQuestioningChanged: _setQuestioning,
                                   ),
                                 ),
                             ],
@@ -420,308 +445,6 @@ class ChatPageState extends State<ChatPage> {
             ],
           );
         },
-      ),
-    );
-  }
-}
-
-/// 第一屏空状态：去重标题（顶栏已是「AI 对话」，这里放大动作「划线提问」，
-/// 副标题作核心信息）+ 可动手示例回答 + 现成问题 chip 点一下开始。
-class _EmptyChat extends StatelessWidget {
-  const _EmptyChat({
-    required this.busy,
-    required this.onAsk,
-    required this.onAskPreset,
-  });
-
-  final bool busy;
-  final Future<void> Function(String quote, String question) onAsk;
-  final Future<void> Function(String question) onAskPreset;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = KitTheme.of(context);
-    final s = DayGetStrings.of(context);
-    return SingleChildScrollView(
-      padding: themedInsets(context, const EdgeInsets.fromLTRB(16, 12, 16, 16)),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (busy) ...[
-            Text(
-              s.emptyChatBusy,
-              textAlign: TextAlign.center,
-              style: tokens.textTheme.titleMedium,
-            ),
-          ] else ...[
-            Text(
-              s.emptyChatTitle,
-              textAlign: TextAlign.center,
-              style: tokens.textTheme.headlineSmall?.copyWith(
-                fontWeight: FontWeight.w700,
-                color: tokens.colorScheme.onSurface,
-              ),
-            ),
-            SizedBox(height: themedSpace(context, 4)),
-            Text(
-              s.emptyChatSubtitle,
-              textAlign: TextAlign.center,
-              style: tokens.textTheme.bodyMedium?.copyWith(
-                color: tokens.colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ],
-          SizedBox(height: themedSpace(context, 16)),
-          _ExampleAnswer(strings: s, onAsk: onAsk),
-          SizedBox(height: themedSpace(context, 16)),
-          Text(
-            s.examplePresetsLabel,
-            style: tokens.textTheme.labelMedium?.copyWith(
-              color: tokens.colorScheme.onSurfaceVariant,
-            ),
-          ),
-          SizedBox(height: themedSpace(context, 8)),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (var i = 0; i < s.emptyChatPresets.length; i++)
-                AnswerChip(
-                  key: ValueKey('preset-chip-$i'),
-                  text: s.emptyChatPresets[i],
-                  onTap: busy
-                      ? () {}
-                      : () => unawaited(onAskPreset(s.emptyChatPresets[i])),
-                ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ExampleAnswer extends StatefulWidget {
-  const _ExampleAnswer({required this.strings, required this.onAsk});
-
-  final DayGetStrings strings;
-  final Future<void> Function(String quote, String question) onAsk;
-
-  @override
-  State<_ExampleAnswer> createState() => _ExampleAnswerState();
-}
-
-class _ExampleAnswerState extends State<_ExampleAnswer> {
-  final GlobalKey<AnnotatableTextState> _textKey =
-      GlobalKey<AnnotatableTextState>();
-  late AnswerDocument _document;
-  late Annotation _annotation;
-  late ConversationMessage _message;
-  AnnotationRange? _pendingRange;
-  bool _composerOpen = false;
-  bool _demoExpanded = true;
-
-  @override
-  void initState() {
-    super.initState();
-    _buildExample();
-  }
-
-  @override
-  void didUpdateWidget(_ExampleAnswer oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.strings != widget.strings) {
-      _buildExample();
-    }
-  }
-
-  void _buildExample() {
-    final s = widget.strings;
-    _document = AnswerDocument.parse(
-      s.exampleAnswerMarkdown,
-      messageId: 'example',
-    );
-    final start = _document.plainText.indexOf(s.exampleHighlightSentence);
-    final end = start + s.exampleHighlightSentence.length;
-    _annotation = Annotation.create(
-      id: 'example-a1',
-      messageId: 'example',
-      documentText: _document.plainText,
-      start: start,
-      end: end,
-      question: s.exampleQuestion,
-    ).withAnswer('example-ans');
-    _message = ConversationMessage(
-      id: 'example',
-      seq: 0,
-      role: MessageRole.assistant,
-      text: s.exampleAnswerMarkdown,
-      document: _document,
-      annotations: [_annotation],
-      answers: [
-        AnnotationAnswer(id: 'example-ans', text: s.exampleAnswerShort),
-      ],
-    );
-  }
-
-  Future<void> _openComposer(AnnotationRange range) async {
-    if (_composerOpen || !mounted) return;
-    final text = _document.plainText;
-    if (!range.isValid || range.start < 0 || range.end > text.length) return;
-    _composerOpen = true;
-    setState(() => _pendingRange = range);
-    final textContext = _textKey.currentContext;
-    if (textContext != null) {
-      await Scrollable.ensureVisible(
-        textContext,
-        alignment: 0.04,
-        duration: const Duration(milliseconds: 180),
-      );
-    }
-    if (!mounted) {
-      _composerOpen = false;
-      return;
-    }
-    final quote = text.substring(range.start, range.end);
-    final result = await showAnnotationComposer(
-      context,
-      quote: quote,
-      allowHighlightOnly: false,
-    );
-    if (!mounted) {
-      _composerOpen = false;
-      return;
-    }
-    _composerOpen = false;
-    setState(() => _pendingRange = null);
-    _textKey.currentState?.clearSelection();
-    if (result == null) return;
-    switch (result.action) {
-      case AnnotationComposerAction.cancel:
-        return;
-      case AnnotationComposerAction.reselect:
-        showAppNotice(
-          context,
-          message: DayGetStrings.of(context).exampleReselectNotice,
-        );
-        return;
-      case AnnotationComposerAction.highlightOnly:
-        return;
-      case AnnotationComposerAction.ask:
-        await widget.onAsk(quote, result.question ?? '');
-        return;
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = KitTheme.of(context);
-    final scheme = tokens.colorScheme;
-    final s = widget.strings;
-    return Container(
-      key: const ValueKey('example-answer'),
-      padding: themedInsets(
-        context,
-        const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      ),
-      decoration: BoxDecoration(
-        color: tokens.extras.surfaceVariant,
-        borderRadius: const BorderRadius.only(
-          topLeft: Radius.circular(22),
-          topRight: Radius.circular(22),
-          bottomLeft: Radius.circular(6),
-          bottomRight: Radius.circular(22),
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Icon(
-                Icons.lightbulb_outline,
-                size: 16,
-                color: scheme.onSurfaceVariant,
-              ),
-              const SizedBox(width: 6),
-              Text(
-                s.exampleAnswerLabel,
-                style: tokens.textTheme.labelMedium?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-            ],
-          ),
-          SizedBox(height: themedSpace(context, 8)),
-          AnnotatableText(
-            key: _textKey,
-            document: _document,
-            annotations: [_annotation],
-            pendingRange: _pendingRange,
-            onSelectionSettled: (range) => unawaited(_openComposer(range)),
-            onAskRequested: (range) => unawaited(_openComposer(range)),
-            onAnnotationTap: (_) =>
-                setState(() => _demoExpanded = !_demoExpanded),
-          ),
-          // 提示紧贴高亮句下方、箭头向上指向高亮句，消除「划哪一句」歧义。
-          SizedBox(height: themedSpace(context, 4)),
-          Row(
-            children: [
-              Icon(Icons.arrow_upward, size: 14, color: scheme.primary),
-              const SizedBox(width: 4),
-              Text(
-                s.exampleTapHint,
-                style: tokens.textTheme.labelMedium?.copyWith(
-                  color: scheme.primary,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-          ),
-          if (_demoExpanded) ...[
-            SizedBox(height: themedSpace(context, 10)),
-            Container(
-              key: const ValueKey('example-badge'),
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: scheme.primary.withValues(
-                  alpha: tokens.isDark ? 0.18 : 0.08,
-                ),
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      AnnotationTagBadge(hasQuestion: true),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          s.exampleQuestion,
-                          style: tokens.textTheme.bodyMedium?.copyWith(
-                            color: scheme.onSurface,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    _message.answerFor(_annotation)?.text ??
-                        s.exampleAnswerShort,
-                    style: tokens.textTheme.bodySmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ],
       ),
     );
   }

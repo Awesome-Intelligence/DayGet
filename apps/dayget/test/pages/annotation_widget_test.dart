@@ -3,6 +3,7 @@ import 'package:dayget/chat/answer_document.dart';
 import 'package:dayget/chat/conversation_message.dart';
 import 'package:dayget/chat/conversation_repository.dart';
 import 'package:dayget/i18n/dayget_strings.dart';
+import 'package:dayget/widgets/annotatable_text.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kit/kit.dart' show JsonCodec, MemoryEntityStore;
 import 'package:kit_agent/kit_agent.dart';
@@ -106,23 +107,43 @@ void main() {
     final store = await seedStore();
     await pumpSeeded(tester, store: store);
 
-    // 初始所有高亮下划线同宽（1.5）。
-    expect(spanForText(tester, '光能')?.style?.decorationThickness, 1.5);
+    // 初始所有高亮都是细下划线（已标注态，不像超链接）。
+    final normalThickness = AnnotatableText.annotationUnderlineThickness;
+    final focusedThickness = AnnotatableText.focusedUnderlineThickness;
+    expect(normalThickness, lessThan(1.0));
+    expect(
+      spanForText(tester, '光能')?.style?.decorationThickness,
+      normalThickness,
+    );
+    final normalAlpha = spanForText(tester, '光能')!.style!.backgroundColor!.a;
 
-    // 点入口 a2 → 展开回答卡片并聚焦原文「光能」。
+    // 点入口 a2 → 展开回答卡片并聚焦原文「光能」（加深 + 闪烁，其余变淡）。
     await tester.tap(find.byKey(const ValueKey('annotation-badge-a2')));
     await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey('annotation-expansion-a2')),
       findsOneWidget,
     );
-    expect(spanForText(tester, '光能')?.style?.decorationThickness, 2.4);
-    expect(spanForText(tester, '光合作用')?.style?.decorationThickness, 1.5);
+    expect(
+      spanForText(tester, '光能')?.style?.decorationThickness,
+      focusedThickness,
+    );
+    expect(
+      spanForText(tester, '光合作用')?.style?.decorationThickness,
+      normalThickness,
+    );
+    final focusedAlpha = spanForText(tester, '光能')!.style!.backgroundColor!.a;
+    final dimAlpha = spanForText(tester, '光合作用')!.style!.backgroundColor!.a;
+    expect(focusedAlpha, greaterThan(normalAlpha));
+    expect(dimAlpha, lessThan(normalAlpha));
 
     // 点回答卡片正文 → 再次定位原文高亮（保持/恢复）。
     await tester.tap(find.byKey(const ValueKey('annotation-expansion-a2')));
     await tester.pumpAndSettle();
-    expect(spanForText(tester, '光能')?.style?.decorationThickness, 2.4);
+    expect(
+      spanForText(tester, '光能')?.style?.decorationThickness,
+      focusedThickness,
+    );
 
     // 点原文高亮「光合作用」→ 展开对应回答 a1 并切换聚焦。
     final editable = tester.state<EditableTextState>(
@@ -143,8 +164,14 @@ void main() {
     );
     expect(find.byKey(const ValueKey('annotation-expansion-a2')), findsNothing);
     expect(find.text('什么是光合作用？'), findsWidgets);
-    expect(spanForText(tester, '光合作用')?.style?.decorationThickness, 2.4);
-    expect(spanForText(tester, '光能')?.style?.decorationThickness, 1.5);
+    expect(
+      spanForText(tester, '光合作用')?.style?.decorationThickness,
+      focusedThickness,
+    );
+    expect(
+      spanForText(tester, '光能')?.style?.decorationThickness,
+      normalThickness,
+    );
   });
 
   testWidgets('删除收进小菜单/长按 + 二次确认，删除后高亮消失', (tester) async {
@@ -342,15 +369,11 @@ void main() {
       ),
     );
     expect(quoteText.data, '「$text」');
-    // 提问框升起后待确认高亮仍是明确标注样式（浅底+下划线）。
-    expect(
-      highlightedSpans(tester).any(
-        (span) =>
-            span.text == text &&
-            span.style?.decoration == TextDecoration.underline,
-      ),
-      isTrue,
-    );
+    // 提问框升起后待确认范围是选区态：强底色、无下划线（与已标注细下划线区分）。
+    final pendingSpan = spanForText(tester, text);
+    expect(pendingSpan, isNotNull);
+    expect(pendingSpan!.style?.decoration, isNot(TextDecoration.underline));
+    expect(pendingSpan.style?.backgroundColor, isNotNull);
     // 未写问题时主按钮禁用并给提示文案。
     expect(find.byKey(const ValueKey('composer-ask-hint')), findsOneWidget);
     expect(find.text('写下问题后点标注'), findsOneWidget);
@@ -523,5 +546,206 @@ void main() {
     expect(askRect.top, greaterThanOrEqualTo(quoteRect.top));
     expect(askRect.bottom, lessThanOrEqualTo(keyboardTop + 1));
     expect(find.text('「$text」'), findsOneWidget);
+  });
+  testWidgets('高亮三态：聚焦时加深并闪烁，其余高亮变淡', (tester) async {
+    final store = await seedStore();
+    await pumpSeeded(tester, store: store);
+    final normalAlpha = spanForText(tester, '光合作用')!.style!.backgroundColor!.a;
+    await tester.tap(find.byKey(const ValueKey('annotation-badge-a2')));
+    await tester.pump();
+    // 闪烁动画进行到中点：聚焦高亮比稳定态更亮。
+    await tester.pump(const Duration(milliseconds: 350));
+    final peakAlpha = spanForText(tester, '光能')!.style!.backgroundColor!.a;
+    final dimAlpha = spanForText(tester, '光合作用')!.style!.backgroundColor!.a;
+    expect(dimAlpha, lessThan(normalAlpha));
+    await tester.pumpAndSettle();
+    final settledAlpha = spanForText(tester, '光能')!.style!.backgroundColor!.a;
+    expect(peakAlpha, greaterThan(settledAlpha));
+    expect(settledAlpha, greaterThan(normalAlpha));
+  });
+
+  testWidgets('就近展开按原文顺序原地展开 + 收起 + 继续问这句追问', (tester) async {
+    final store = await seedStore();
+    final runtime = FakeAgentRuntime(
+      replies: [const FakeReply.text('追问收到的回复')],
+    );
+    await pumpSeeded(tester, store: store, runtime: runtime);
+
+    await tester.tap(find.byKey(const ValueKey('annotation-badge-a2')));
+    await tester.pumpAndSettle();
+    final a1Top = tester
+        .getTopLeft(find.byKey(const ValueKey('annotation-badge-a1')))
+        .dy;
+    final expansionTop = tester
+        .getTopLeft(find.byKey(const ValueKey('annotation-expansion-a2')))
+        .dy;
+    final a3Top = tester
+        .getTopLeft(find.byKey(const ValueKey('annotation-badge-a3')))
+        .dy;
+    expect(a1Top, lessThan(expansionTop), reason: 'a1 仍在展开卡片上方');
+    expect(expansionTop, lessThan(a3Top), reason: 'a3 仍在展开卡片下方（原地展开）');
+
+    // 收起暗示：卡片底部有「收起」按钮，点它折叠。
+    expect(
+      find.byKey(const ValueKey('annotation-collapse-a2')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey('annotation-collapse-a2')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('annotation-expansion-a2')), findsNothing);
+    expect(find.byKey(const ValueKey('annotation-badge-a2')), findsOneWidget);
+
+    // 再展开，点「继续问这句」→ 追问浮层 → 发送带引用句的提问。
+    await tester.tap(find.byKey(const ValueKey('annotation-badge-a2')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('annotation-continue-ask-a2')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('follow-up-composer')), findsOneWidget);
+    expect(find.byKey(const ValueKey('follow-up-quote')), findsOneWidget);
+    await tester.enterText(
+      find.descendant(
+        of: find.byKey(const ValueKey('follow-up-question')),
+        matching: find.byType(TextField),
+      ),
+      '为什么是光能？',
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('follow-up-send')));
+    await tester.pumpAndSettle();
+    expect(runtime.inputs.length, 1);
+    expect(runtime.inputs.single, contains('关于「光能」'));
+    expect(runtime.inputs.single, contains('为什么是光能？'));
+    expect(find.text('追问收到的回复'), findsOneWidget);
+  });
+
+  testWidgets('批问回答展示分层：先结论后依据 + 仅供参考轻提示', (tester) async {
+    final store = await seedStore();
+    final runtime = FakeAgentRuntime(
+      replies: [
+        const FakeReply.text(
+          '```json\n'
+          '[{"annotationId":"a1","answer":"可以直接解约。\\n因为漏水等问题可随时解约。"},'
+          '{"annotationId":"a2","answer":"光能是光子携带的能量。"}]\n'
+          '```',
+        ),
+      ],
+    );
+    await pumpSeeded(tester, store: store, runtime: runtime);
+    await tester.tap(find.byKey(const ValueKey('batch-ask-m1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('annotation-badge-a1')));
+    await tester.pumpAndSettle();
+    expect(find.text('可以直接解约。'), findsOneWidget);
+    expect(find.text('依据'), findsOneWidget);
+    expect(find.text('因为漏水等问题可随时解约。'), findsOneWidget);
+    expect(find.text('仅供参考，不构成专业意见'), findsOneWidget);
+  });
+
+  testWidgets('提问状态下顶部导航收敛：导入与标注清单入口隐藏，关闭后恢复', (tester) async {
+    final store = await seedStore();
+    await pumpSeeded(tester, store: store);
+    expect(find.text('导入'), findsOneWidget);
+    expect(find.byTooltip('标注清单'), findsOneWidget);
+
+    await longPressAnswerText(tester);
+    expect(find.byKey(const ValueKey('annotation-composer')), findsOneWidget);
+    expect(find.text('导入'), findsNothing);
+    expect(find.byTooltip('标注清单'), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('composer-cancel')));
+    await tester.pumpAndSettle();
+    expect(find.text('导入'), findsOneWidget);
+    expect(find.byTooltip('标注清单'), findsOneWidget);
+  });
+
+  testWidgets('提问框升起 + 键盘态：划选句滚到可见区居中，输入框两行高度', (tester) async {
+    tester.view.physicalSize = const Size(390 * 3, 844 * 3);
+    tester.view.devicePixelRatio = 3;
+    tester.view.viewInsets = const FakeViewPadding(bottom: 336 * 3);
+    addTearDown(tester.view.reset);
+    final store = MemoryEntityStore(const JsonCodec());
+    final lines = [for (var i = 1; i <= 30; i++) '第$i句讲光合作用。'];
+    final text = lines.join('\n');
+    final document = AnswerDocument.parse(text, messageId: 'm20');
+    await ConversationRepository(store).save(
+      ConversationMessage(
+        id: 'm20',
+        seq: 1,
+        role: MessageRole.assistant,
+        text: text,
+        document: document,
+      ),
+    );
+    await pumpSeeded(tester, store: store);
+    // 选第 12 句附近（初始在提问框+键盘将占据的区域，需要被滚上来）。
+    final editable = tester.state<EditableTextState>(
+      find.descendant(
+        of: find.byType(SelectableText),
+        matching: find.byType(EditableText),
+      ),
+    );
+    final targetOffset = document.plainText.indexOf('第12句') + 3;
+    final targetRect = editable.renderEditable.getLocalRectForCaret(
+      TextPosition(offset: targetOffset),
+    );
+    final globalTarget = editable.renderEditable.localToGlobal(
+      targetRect.center,
+    );
+    await tester.longPressAt(globalTarget);
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('annotation-composer')), findsOneWidget);
+
+    // 输入框两行高度（不是一行单行框）。
+    final fieldHeight = tester
+        .getSize(find.byKey(const ValueKey('composer-question')))
+        .height;
+    expect(fieldHeight, greaterThan(56));
+
+    // 待确认范围（吸附后的完整句）中心滚到了可见区，且整体在提问框上沿之上。
+    final annotatable = tester.widget<AnnotatableText>(
+      find.byType(AnnotatableText),
+    );
+    final pending = annotatable.pendingRange;
+    expect(pending, isNotNull);
+    final editable2 = tester.state<EditableTextState>(
+      find.descendant(
+        of: find.byType(SelectableText),
+        matching: find.byType(EditableText),
+      ),
+    );
+    final startRect = editable2.renderEditable.getLocalRectForCaret(
+      TextPosition(offset: pending!.start),
+    );
+    final endRect = editable2.renderEditable.getLocalRectForCaret(
+      TextPosition(offset: pending.end),
+    );
+    final startGlobal = editable2.renderEditable.localToGlobal(
+      startRect.center,
+    );
+    final endGlobal = editable2.renderEditable.localToGlobal(endRect.center);
+    final sheetTop = tester
+        .getTopLeft(
+          find
+              .ancestor(
+                of: find.byKey(const ValueKey('composer-quote')),
+                matching: find.byType(Material),
+              )
+              .first,
+        )
+        .dy;
+    expect(startGlobal.dy - 12, greaterThanOrEqualTo(0));
+    expect(endGlobal.dy + 12, lessThanOrEqualTo(sheetTop));
+
+    // 页面滚动已经上推（长文本被滚到可见区）。
+    final scrollView = tester.widget<SingleChildScrollView>(
+      find
+          .ancestor(
+            of: find.byType(SelectableText),
+            matching: find.byType(SingleChildScrollView),
+          )
+          .first,
+    );
+    expect(scrollView.controller!.offset, greaterThan(40));
   });
 }

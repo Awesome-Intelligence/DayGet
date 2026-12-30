@@ -58,7 +58,8 @@ class _EnDayGetStrings extends DayGetStrings {
   @override
   String get annotationListTitle => 'Annotations';
   @override
-  String get composerPlaceholder => 'Type a message…';
+  String get composerPlaceholder =>
+      'Ask something, or highlight a sentence to try';
   @override
   String get micDescription => 'Voice input';
   @override
@@ -78,7 +79,7 @@ class _EnDayGetStrings extends DayGetStrings {
       'Try highlighting the highlighted sentence above';
   @override
   String get exampleAnswerMarkdown =>
-      "A rental contract often says the lease renews for another year unless written notice is given 30 days before it ends. The deposit should be returned within 7 business days after the move-out inspection. An early-termination penalty is usually at most one month's rent; but if the home has leaks, excess formaldehyde or other safety issues, the tenant may end the lease at any time without a penalty.";
+      "A rental contract often says the lease renews for another year unless written notice is given 30 days before it ends. An early-termination penalty is usually at most one month's rent; but if the home has leaks, excess formaldehyde or other safety issues, the tenant may end the lease at any time without a penalty.";
   @override
   String get exampleHighlightSentence =>
       "An early-termination penalty is usually at most one month's rent; but if the home has leaks, excess formaldehyde or other safety issues, the tenant may end the lease at any time without a penalty.";
@@ -87,15 +88,27 @@ class _EnDayGetStrings extends DayGetStrings {
       'When can I end a lease without paying a penalty?';
   @override
   String get exampleAnswerShort =>
-      "The text only says 'issues that affect safe habitation' waive the penalty, without saying how to establish them. In practice: give the landlord written notice and a reasonable repair window; keep test reports, photos or chat records. Minor defects usually do not waive the penalty.";
+      "The text only mentions 'issues that affect safe habitation' waive the penalty, without saying how to establish them. In practice you would usually need to: notify the landlord in writing and allow a reasonable repair window, and keep test reports, photos or chat records as evidence; minor defects are usually hard to claim as a waiver.";
   @override
   List<String> get emptyChatPresets => const [
-    'Compound vs simple interest?',
-    'High uric acid—should I worry?',
-    'How to read a penalty clause?',
+    'Probation period limits?',
+    'Paycheck deductions okay?',
+    'Nodule on my checkup?',
   ];
   @override
   String get examplePresetsLabel => 'Or ask directly';
+  @override
+  String get expandAction => 'Show more';
+  @override
+  String get collapseAction => 'Show less';
+  @override
+  String get answerDisclaimer => 'For reference only — not professional advice';
+  @override
+  String get basisLabel => 'Basis';
+  @override
+  String get continueAsk => 'Ask more about this';
+  @override
+  String get followUpHint => 'Follow up about this sentence…';
 
   @override
   String get menuAskAnnotation => 'Ask about selection';
@@ -183,6 +196,31 @@ class _EnDayGetStrings extends DayGetStrings {
   String get pureHighlightListLabel => 'Highlight only (no question)';
   @override
   String get noAnswerYet => 'No answer yet';
+  @override
+  String get unansweredLabel => 'Unanswered';
+  @override
+  String get unreadLabel => 'Unread';
+  @override
+  String get swipeDeleteHint =>
+      'Swipe left or long-press an annotation to delete';
+  @override
+  String get deleteHintDismiss => 'Got it';
+  @override
+  String get reviewSummaryTitle => 'Review summary';
+  @override
+  String reviewSummary(
+    int total,
+    int answered,
+    int unanswered,
+    int highlights,
+  ) =>
+      '$total annotations: $answered answered · $unanswered unanswered · $highlights highlights only';
+  @override
+  String get reviewOnlyUnanswered => 'Unanswered only';
+  @override
+  String get reviewShowAll => 'Show all';
+  @override
+  String get reviewNoUnanswered => 'No unanswered annotations';
 
   @override
   String get aiEmptyReply => 'AI returned no content. Please try again.';
@@ -390,7 +428,7 @@ class _JaDayGetStrings extends DayGetStrings {
   @override
   String get annotationListTitle => '注釈リスト';
   @override
-  String get composerPlaceholder => 'メッセージを入力…';
+  String get composerPlaceholder => '質問するか、一文なぞってみて';
   @override
   String get micDescription => '音声入力';
   @override
@@ -407,7 +445,7 @@ class _JaDayGetStrings extends DayGetStrings {
   String get exampleTapHint => '上のハイライトされた文をなぞってみて';
   @override
   String get exampleAnswerMarkdown =>
-      '賃貸契約では、満了 30 日前までに書面で更新しない旨を伝えないと 1 年自動更新されることが多いです。敷金は退去立会い後 7 営業日以内に返還されるべきです。途中解約の違約金は通常 1 か月分の家賃まで。ただし雨漏りやホルムアルデヒド基準超過など居住安全に影響する問題があれば、借主はいつでも違約金なしで解約できます。';
+      '賃貸契約では、満了 30 日前までに書面で更新しない旨を伝えないと 1 年自動更新されることが多いです。途中解約の違約金は通常 1 か月分の家賃まで。ただし雨漏りやホルムアルデヒド基準超過など居住安全に影響する問題があれば、借主はいつでも違約金なしで解約できます。';
   @override
   String get exampleHighlightSentence =>
       '途中解約の違約金は通常 1 か月分の家賃まで。ただし雨漏りやホルムアルデヒド基準超過など居住安全に影響する問題があれば、借主はいつでも違約金なしで解約できます。';
@@ -415,15 +453,27 @@ class _JaDayGetStrings extends DayGetStrings {
   String get exampleQuestion => 'どんな場合に違約金なしで退去できますか？';
   @override
   String get exampleAnswerShort =>
-      '本文は「安全な居住に影響する問題」なら違約金不要とだけ書き、認定方法は書いていません。実務上は、家主への書面通知と合理的な修繕期間、検査報告書・写真・チャット記録などの証拠が必要です。軽微な傷みでは通常免除されません。';
+      '本文は「安全な居住に影響する問題」なら違約金不要とだけ書き、認定方法は書いていません。実務上は通常、家主への書面通知と合理的な修繕期間、検査報告書・写真・チャット記録などの証拠が必要です。軽微な傷みでは免除が認められにくいです。';
   @override
   List<String> get emptyChatPresets => const [
-    '複利と単利の違いは？',
-    '尿酸値が高いと心配？',
-    '違約金条項の読み方？',
+    '試用期間の上限は？',
+    '給与明細の控除は？',
+    '健康診断の結節は？',
   ];
   @override
   String get examplePresetsLabel => 'そのまま質問するなら';
+  @override
+  String get expandAction => '展開';
+  @override
+  String get collapseAction => '折りたたむ';
+  @override
+  String get answerDisclaimer => '参考情報です。専門家の意見ではありません';
+  @override
+  String get basisLabel => '根拠';
+  @override
+  String get continueAsk => 'この文について続けて質問';
+  @override
+  String get followUpHint => 'この文について追加で質問…';
 
   @override
   String get menuAskAnnotation => '注釈して質問';
@@ -502,6 +552,29 @@ class _JaDayGetStrings extends DayGetStrings {
   String get pureHighlightListLabel => 'ハイライトのみ（質問なし）';
   @override
   String get noAnswerYet => 'まだ回答はありません';
+  @override
+  String get unansweredLabel => '未回答';
+  @override
+  String get unreadLabel => '未読';
+  @override
+  String get swipeDeleteHint => '左スワイプまたは長押しで注釈を削除';
+  @override
+  String get deleteHintDismiss => 'OK';
+  @override
+  String get reviewSummaryTitle => '復習まとめ';
+  @override
+  String reviewSummary(
+    int total,
+    int answered,
+    int unanswered,
+    int highlights,
+  ) => '注釈 $total 件：回答済み $answered · 未回答 $unanswered · ハイライトのみ $highlights';
+  @override
+  String get reviewOnlyUnanswered => '未回答のみ';
+  @override
+  String get reviewShowAll => 'すべて表示';
+  @override
+  String get reviewNoUnanswered => '未回答の注釈はありません';
 
   @override
   String get aiEmptyReply => 'AI が内容を返しませんでした。もう一度お試しください';

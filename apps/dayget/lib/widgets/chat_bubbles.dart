@@ -26,6 +26,8 @@ class ChatBubble extends StatelessWidget {
     required this.message,
     this.controller,
     this.focusAnnotationId,
+    this.onContinueAsk,
+    this.onQuestioningChanged,
   });
 
   final ConversationMessage message;
@@ -35,6 +37,12 @@ class ChatBubble extends StatelessWidget {
 
   /// 从标注清单跳回时要展开的标注 id。
   final String? focusAnnotationId;
+
+  /// 就近展开卡片底部「继续问这句」追问入口。
+  final Future<void> Function(String quote)? onContinueAsk;
+
+  /// 提问框开关状态（对话页据此收敛顶部导航）。
+  final ValueChanged<bool>? onQuestioningChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -57,6 +65,8 @@ class ChatBubble extends StatelessWidget {
             message: message,
             controller: controller!,
             focusAnnotationId: focusAnnotationId,
+            onContinueAsk: onContinueAsk,
+            onQuestioningChanged: onQuestioningChanged,
           );
         }
         if (!message.complete) {

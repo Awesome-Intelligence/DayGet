@@ -171,6 +171,37 @@ void main() {
     expect(find.text('导入'), findsOneWidget);
     expect(find.byKey(const ValueKey('open-annotation-list')), findsNothing);
     expect(find.textContaining('导入 txt'), findsNothing);
+    // 第一屏顶部只留导入（带文字），不再重复侧边栏/返回入口。
+    expect(find.byTooltip('侧边栏'), findsNothing);
+    expect(find.byTooltip('返回'), findsNothing);
+    // 输入框占位改成引导式文案。
+    expect(find.text('问点什么，或者划一句试试'), findsOneWidget);
+    // 三个现成问题换成成人文档场景（合同/工资条/体检报告），不与示例重复。
+    expect(DayGetStrings.chinese.emptyChatPresets, [
+      '劳动合同试用期？',
+      '工资条扣款合理吗？',
+      '体检结节要紧吗？',
+    ]);
+    // 示例回答默认露两行可展开 + 仅供参考轻提示。
+    final answerText = tester.widget<Text>(
+      find.byKey(const ValueKey('example-answer-text')),
+    );
+    expect(answerText.maxLines, 2);
+    expect(find.text('仅供参考，不构成专业意见'), findsOneWidget);
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('example-answer-toggle')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('展开'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('example-answer-toggle')));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('example-answer-text')))
+          .maxLines,
+      isNull,
+    );
+    expect(find.text('收起'), findsOneWidget);
   });
 
   testWidgets('示例上划一句 → 弹出提问框（带引用句）→ 提问发给 AI', (tester) async {
