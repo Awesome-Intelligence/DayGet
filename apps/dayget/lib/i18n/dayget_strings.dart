@@ -52,6 +52,7 @@ abstract class DayGetStrings extends AppStrings {
   String get micNotReady;
   String get chatTitle;
   String get importFileTooltip;
+  String get importFileShort;
   String get annotationListTitle;
   String get composerPlaceholder;
   String get micDescription;
@@ -65,6 +66,8 @@ abstract class DayGetStrings extends AppStrings {
   String get exampleHighlightSentence;
   String get exampleQuestion;
   String get exampleAnswerShort;
+  List<String> get emptyChatPresets;
+  String get examplePresetsLabel;
 
   // 标注 / 选区菜单 / 详情
   String get menuAskAnnotation;
@@ -81,6 +84,15 @@ abstract class DayGetStrings extends AppStrings {
   String questionLine(String question);
   String answerLine(String answer);
   String get orphanCannotLocate;
+  String get batchQuestionTag;
+  String get deleteAnnotationTitle;
+  String get deleteAnnotationMessage;
+  String get locateOriginal;
+  String get retryAction;
+  String get answerGenerating;
+  String conversationSource(int seq);
+  String get todayLabel;
+  String get yesterdayLabel;
 
   // 提问框
   String get composerTitle;
@@ -90,6 +102,8 @@ abstract class DayGetStrings extends AppStrings {
   String get composerCancel;
   String get composerHighlightOnly;
   String get composerSubmit;
+  String get composerNeedQuestionHint;
+  List<String> get composerQuickQuestions;
 
   // 文档消息
   String get importDocumentLabel;
@@ -99,7 +113,6 @@ abstract class DayGetStrings extends AppStrings {
   String get annotationListEmptyHint;
   String get pureHighlightListLabel;
   String get noAnswerYet;
-  String get jumpBackHint;
 
   // 对话控制器系统消息 / 批问结果
   String get aiEmptyReply;
@@ -206,7 +219,8 @@ class _ZhDayGetStrings extends DayGetStrings {
   @override
   String get consentDeny => '拒绝';
   @override
-  String explainQuotePrompt(String quote) => '请解释这句话：「$quote」';
+  String explainQuotePrompt(String quote) =>
+      '请解释这句话的意思、原因或作用，补充原文没有的信息，不要复述原文：「$quote」';
   @override
   String askAboutQuote(String quote, String question) => '关于「$quote」：$question';
   @override
@@ -220,6 +234,8 @@ class _ZhDayGetStrings extends DayGetStrings {
   @override
   String get importFileTooltip => '导入文件';
   @override
+  String get importFileShort => '导入';
+  @override
   String get annotationListTitle => '标注清单';
   @override
   String get composerPlaceholder => '说点什么…';
@@ -228,26 +244,34 @@ class _ZhDayGetStrings extends DayGetStrings {
   @override
   String get emptyChatBusy => 'AI 正在思考…';
   @override
-  String get emptyChatTitle => '开始和 AI 对话吧';
+  String get emptyChatTitle => '划线提问';
   @override
-  String get emptyChatSubtitle => '划线提问，把 AI 回答学懂';
+  String get emptyChatSubtitle => '在 AI 的回答上划一句，追问看不懂的地方';
   @override
   String get exampleReselectNotice => '请在示例上重新划选要引用的句子';
   @override
   String get exampleAnswerLabel => '示例回答';
   @override
-  String get exampleTapHint => '试试划一下这句话';
+  String get exampleTapHint => '试试划一下上面高亮这句';
   @override
   String get exampleAnswerMarkdown =>
-      '光合作用是绿色植物利用光能，把二氧化碳和水合成有机物并释放氧气的过程。\n\n'
-      '**叶绿体**是完成这一过程的场所，它含有的叶绿素能吸收光能。\n\n'
-      '这一过程把光能转变成化学能储存在有机物中，是大多数生物能量和氧气的来源。';
+      '租房合同常约定：租期届满前 30 天未书面提出不续租的，自动续期一年。押金应在退租验收后 7 个工作日内退还。提前退租违约金一般不超过一个月租金；但房屋有漏水、甲醛超标等影响居住安全的问题时，租客可随时解约且无需付违约金。';
   @override
-  String get exampleHighlightSentence => '叶绿体是完成这一过程的场所，它含有的叶绿素能吸收光能。';
+  String get exampleHighlightSentence =>
+      '提前退租违约金一般不超过一个月租金；但房屋有漏水、甲醛超标等影响居住安全的问题时，租客可随时解约且无需付违约金。';
   @override
-  String get exampleQuestion => '叶绿体在光合作用里起什么作用？';
+  String get exampleQuestion => '什么情况下退租可以不用付违约金？';
   @override
-  String get exampleAnswerShort => '叶绿体是光合作用的场所，里面的叶绿素能吸收光能。';
+  String get exampleAnswerShort =>
+      '原文只说「影响居住安全的问题」可不付违约金，没讲怎么认定。实务上通常要：已书面通知房东并给合理维修期；保留检测报告、照片或聊天记录等证据。小修小补一般不支持免除。';
+  @override
+  List<String> get emptyChatPresets => const [
+    '复利和单利差在哪？',
+    '尿酸偏高要紧吗？',
+    '违约金条款怎么看？',
+  ];
+  @override
+  String get examplePresetsLabel => '也可以直接问';
 
   @override
   String get menuAskAnnotation => '标注提问';
@@ -277,6 +301,24 @@ class _ZhDayGetStrings extends DayGetStrings {
   String answerLine(String answer) => '回答：$answer';
   @override
   String get orphanCannotLocate => '原文已变化，无法定位';
+  @override
+  String get batchQuestionTag => '问';
+  @override
+  String get deleteAnnotationTitle => '删除这条标注？';
+  @override
+  String get deleteAnnotationMessage => '删除后问题和回答会一并移除。';
+  @override
+  String get locateOriginal => '定位原文';
+  @override
+  String get retryAction => '重试';
+  @override
+  String get answerGenerating => '生成中…';
+  @override
+  String conversationSource(int seq) => '对话 #$seq';
+  @override
+  String get todayLabel => '今天';
+  @override
+  String get yesterdayLabel => '昨天';
 
   @override
   String get composerTitle => '标注提问';
@@ -292,6 +334,10 @@ class _ZhDayGetStrings extends DayGetStrings {
   String get composerHighlightOnly => '仅高亮';
   @override
   String get composerSubmit => '标注';
+  @override
+  String get composerNeedQuestionHint => '写下问题后点标注';
+  @override
+  List<String> get composerQuickQuestions => const ['解释一下', '举个例子', '为什么'];
 
   @override
   String get importDocumentLabel => '导入文档';
@@ -304,8 +350,6 @@ class _ZhDayGetStrings extends DayGetStrings {
   String get pureHighlightListLabel => '纯高亮（没有问题）';
   @override
   String get noAnswerYet => '还没有回答';
-  @override
-  String get jumpBackHint => '点此跳回原文位置';
 
   @override
   String get aiEmptyReply => 'AI 没有返回内容，请重试';
@@ -480,7 +524,8 @@ class _ZhHantDayGetStrings extends _ZhDayGetStrings {
   @override
   String get consentDeny => '拒絕';
   @override
-  String explainQuotePrompt(String quote) => '請解釋這句話：「$quote」';
+  String explainQuotePrompt(String quote) =>
+      '請解釋這句話的意思、原因或作用，補充原文沒有的資訊，不要複述原文：「$quote」';
   @override
   String askAboutQuote(String quote, String question) => '關於「$quote」：$question';
   @override
@@ -494,6 +539,8 @@ class _ZhHantDayGetStrings extends _ZhDayGetStrings {
   @override
   String get importFileTooltip => '匯入檔案';
   @override
+  String get importFileShort => '匯入';
+  @override
   String get annotationListTitle => '標註清單';
   @override
   String get composerPlaceholder => '說點什麼…';
@@ -502,26 +549,34 @@ class _ZhHantDayGetStrings extends _ZhDayGetStrings {
   @override
   String get emptyChatBusy => 'AI 正在思考…';
   @override
-  String get emptyChatTitle => '開始和 AI 對話吧';
+  String get emptyChatTitle => '劃線提問';
   @override
-  String get emptyChatSubtitle => '劃線提問，把 AI 回答學懂';
+  String get emptyChatSubtitle => '在 AI 的回答上劃一句，追問看不懂的地方';
   @override
   String get exampleReselectNotice => '請在範例上重新劃選要引用的句子';
   @override
   String get exampleAnswerLabel => '範例回答';
   @override
-  String get exampleTapHint => '試試劃一下這句話';
+  String get exampleTapHint => '試試劃一下上面高亮這句';
   @override
   String get exampleAnswerMarkdown =>
-      '光合作用是綠色植物利用光能，把二氧化碳和水合成有機物並釋放氧氣的過程。\n\n'
-      '**葉綠體**是完成這一過程的場所，它含有的葉綠素能吸收光能。\n\n'
-      '這一過程把光能轉變成化學能儲存在有機物中，是大多數生物能量和氧氣的來源。';
+      '租房合約常約定：租期屆滿前 30 天未書面提出不續租的，自動續期一年。押金應在退租驗收後 7 個工作日內退還。提前退租違約金一般不超過一個月租金；但房屋有漏水、甲醛超標等影響居住安全的問題時，租客可隨時解約且無需付違約金。';
   @override
-  String get exampleHighlightSentence => '葉綠體是完成這一過程的場所，它含有的葉綠素能吸收光能。';
+  String get exampleHighlightSentence =>
+      '提前退租違約金一般不超過一個月租金；但房屋有漏水、甲醛超標等影響居住安全的問題時，租客可隨時解約且無需付違約金。';
   @override
-  String get exampleQuestion => '葉綠體在光合作用裡起什麼作用？';
+  String get exampleQuestion => '什麼情況下退租可以不用付違約金？';
   @override
-  String get exampleAnswerShort => '葉綠體是光合作用的場所，裡面的葉綠素能吸收光能。';
+  String get exampleAnswerShort =>
+      '原文只說「影響居住安全的問題」可不付違約金，沒講怎麼認定。實務上通常要：已書面通知房東並給合理維修期；保留檢測報告、照片或聊天紀錄等證據。小修小補一般不支援免除。';
+  @override
+  List<String> get emptyChatPresets => const [
+    '複利和單利差在哪？',
+    '尿酸偏高要緊嗎？',
+    '違約金條款怎麼看？',
+  ];
+  @override
+  String get examplePresetsLabel => '也可以直接問';
   @override
   String get menuAskAnnotation => '標註提問';
   @override
@@ -551,6 +606,24 @@ class _ZhHantDayGetStrings extends _ZhDayGetStrings {
   @override
   String get orphanCannotLocate => '原文已變化，無法定位';
   @override
+  String get batchQuestionTag => '問';
+  @override
+  String get deleteAnnotationTitle => '刪除這條標註？';
+  @override
+  String get deleteAnnotationMessage => '刪除後問題和回答會一併移除。';
+  @override
+  String get locateOriginal => '定位原文';
+  @override
+  String get retryAction => '重試';
+  @override
+  String get answerGenerating => '生成中…';
+  @override
+  String conversationSource(int seq) => '對話 #$seq';
+  @override
+  String get todayLabel => '今天';
+  @override
+  String get yesterdayLabel => '昨天';
+  @override
   String get composerTitle => '標註提問';
   @override
   String get composerReselect => '重新劃選';
@@ -563,6 +636,10 @@ class _ZhHantDayGetStrings extends _ZhDayGetStrings {
   @override
   String get composerSubmit => '標註';
   @override
+  String get composerNeedQuestionHint => '寫下問題後點標註';
+  @override
+  List<String> get composerQuickQuestions => const ['解釋一下', '舉個例子', '為什麼'];
+  @override
   String get importDocumentLabel => '匯入文件';
   @override
   String get annotationListEmptyHint => '還沒有標註：在 AI 回答上劃一句試試';
@@ -570,8 +647,6 @@ class _ZhHantDayGetStrings extends _ZhDayGetStrings {
   String get pureHighlightListLabel => '純高亮（沒有問題）';
   @override
   String get noAnswerYet => '還沒有回答';
-  @override
-  String get jumpBackHint => '點此跳回原文位置';
   @override
   String get aiEmptyReply => 'AI 沒有返回內容，請重試';
   @override

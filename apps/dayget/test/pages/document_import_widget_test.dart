@@ -64,7 +64,7 @@ void main() {
     );
     await _pumpChat(tester, picker: picker, runtime: runtime);
 
-    await tester.tap(find.byTooltip('导入文件'));
+    await tester.tap(find.text('导入'));
     await tester.pumpAndSettle();
     expect(picker.calls, 1);
 
@@ -98,7 +98,7 @@ void main() {
       picker: picker,
       runtime: FakeAgentRuntime(),
     );
-    await tester.tap(find.byTooltip('导入文件'));
+    await tester.tap(find.text('导入'));
     await tester.pumpAndSettle();
     expect(find.text('study.md'), findsOneWidget);
     expect(find.textContaining('md · 10 字'), findsOneWidget);
@@ -120,7 +120,7 @@ void main() {
       ),
     ]);
     await _pumpChat(tester, picker: picker, runtime: FakeAgentRuntime());
-    await tester.tap(find.byTooltip('导入文件'));
+    await tester.tap(find.text('导入'));
     await tester.pumpAndSettle();
     expect(find.textContaining('暂不支持导入 PDF 文件'), findsOneWidget);
     expect(find.text('paper.pdf'), findsNothing);
@@ -134,11 +134,11 @@ void main() {
     ]);
     await _pumpChat(tester, picker: picker, runtime: FakeAgentRuntime());
 
-    await tester.tap(find.byTooltip('导入文件'));
+    await tester.tap(find.text('导入'));
     await tester.pumpAndSettle();
-    expect(find.text('开始和 AI 对话吧'), findsOneWidget);
+    expect(find.text('划线提问'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('导入文件'));
+    await tester.tap(find.text('导入'));
     await tester.pumpAndSettle();
     expect(find.text('当前环境不支持选择文件'), findsOneWidget);
   });
@@ -148,7 +148,7 @@ void main() {
       _doc('long.txt', '字' * 13000),
     ]);
     await _pumpChat(tester, picker: picker, runtime: FakeAgentRuntime());
-    await tester.tap(find.byTooltip('导入文件'));
+    await tester.tap(find.text('导入'));
     await tester.pumpAndSettle();
     expect(find.textContaining('已截取前 12000 字'), findsOneWidget);
     expect(find.textContaining('原文共 13000 字'), findsOneWidget);

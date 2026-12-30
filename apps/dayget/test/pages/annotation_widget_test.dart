@@ -1,137 +1,19 @@
-import 'package:dayget/app.dart';
 import 'package:dayget/chat/annotation.dart';
 import 'package:dayget/chat/answer_document.dart';
 import 'package:dayget/chat/conversation_message.dart';
 import 'package:dayget/chat/conversation_repository.dart';
-import 'package:dayget/chat/dayget_storage.dart';
-import 'package:dayget/pages/annotation_list_page.dart';
+import 'package:dayget/i18n/dayget_strings.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:kit/kit.dart'
-    show JsonCodec, MemoryEntityStore, MemoryStorageBackend;
+import 'package:kit/kit.dart' show JsonCodec, MemoryEntityStore;
 import 'package:kit_agent/kit_agent.dart';
 import 'package:material_ui/material_ui.dart';
 
-const String _answerText =
-    '光合作用是植物利用光能合成有机物的过程。\n\n'
-    '- 呼吸作用释放能量\n'
-    '- **叶绿体**是场所';
-const String _answerPlain =
-    '光合作用是植物利用光能合成有机物的过程。\n'
-    '• 呼吸作用释放能量\n'
-    '• 叶绿体是场所';
-
-Future<MemoryEntityStore> seedStore() async {
-  final store = MemoryEntityStore(const JsonCodec());
-  final document = AnswerDocument.parse(_answerText, messageId: 'm1');
-  final a1 = Annotation.create(
-    id: 'a1',
-    messageId: 'm1',
-    documentText: document.plainText,
-    start: 0,
-    end: 4,
-    question: '什么是光合作用？',
-  ).withAnswer('ans1');
-  final lightIndex = document.plainText.indexOf('光能');
-  final a2 = Annotation.create(
-    id: 'a2',
-    messageId: 'm1',
-    documentText: document.plainText,
-    start: lightIndex,
-    end: lightIndex + 2,
-    question: '光能是什么？',
-  );
-  final breathIndex = document.plainText.indexOf('呼吸作用');
-  final pure = Annotation.create(
-    id: 'a3',
-    messageId: 'm1',
-    documentText: document.plainText,
-    start: breathIndex,
-    end: breathIndex + 4,
-  );
-  const orphan = Annotation(
-    id: 'a4',
-    messageId: 'm1',
-    start: -1,
-    end: -1,
-    quote: '已经删掉的句子',
-    prefix: '',
-    suffix: '',
-    question: '还有吗？',
-    state: AnnotationState.orphan,
-  );
-  await ConversationRepository(store).save(
-    ConversationMessage(
-      id: 'm1',
-      seq: 1,
-      role: MessageRole.assistant,
-      text: _answerText,
-      document: document,
-      annotations: [a1, a2, pure, orphan],
-      answers: const [
-        AnnotationAnswer(id: 'ans1', text: '光合作用是…'),
-      ],
-    ),
-  );
-  return store;
-}
-
-Future<MemoryStorageBackend> consented() async {
-  final backend = MemoryStorageBackend();
-  await backend.write('{"aiConsentGiven":true}');
-  return backend;
-}
-
-List<String> highlightedTexts(WidgetTester tester) {
-  final out = <String>[];
-  for (final selectable in tester.widgetList<SelectableText>(
-    find.byType(SelectableText),
-  )) {
-    final span = selectable.textSpan;
-    if (span is! TextSpan) continue;
-    for (final child in span.children ?? const <InlineSpan>[]) {
-      if (child is TextSpan &&
-          child.style?.backgroundColor != null &&
-          child.text != null) {
-        out.add(child.text!);
-      }
-    }
-  }
-  return out;
-}
-
-/// 长按回答文本靠前的位置（词内）触发选区；停顿后自动弹提问框。
-Future<void> _longPressAnswerText(WidgetTester tester) async {
-  final topLeft = tester.getTopLeft(find.byType(SelectableText));
-  await tester.longPressAt(topLeft + const Offset(30, 14));
-  // 选区停稳定时器（450ms）触发后自动弹提问框，再等浮层动画完成。
-  await tester.pump(const Duration(milliseconds: 500));
-  await tester.pumpAndSettle();
-}
-
-Future<void> _pumpSeeded(
-  WidgetTester tester, {
-  required MemoryEntityStore store,
-  AgentRuntime? runtime,
-}) async {
-  await tester.pumpWidget(
-    DayGetApp(
-      initialRoute: 'chat',
-      storage: DayGetStorage(
-        chatMessages: store,
-        aiConsent: await consented(),
-      ),
-      agentRuntime: runtime ?? FakeAgentRuntime(),
-    ),
-  );
-  await tester.pumpAndSettle();
-}
+import 'annotation_test_support.dart';
 
 void main() {
-  testWidgets('整段连续文本渲染：单 SelectableText、高亮与①②③徽章、就近展开、orphan', (
-    tester,
-  ) async {
+  testWidgets('整段连续文本渲染：明确标注样式、无编号、单行入口、展开不并存、orphan', (tester) async {
     final store = await seedStore();
-    await _pumpSeeded(tester, store: store);
+    await pumpSeeded(tester, store: store);
 
     // 回答是整段连续文本：一个 SelectableText，不按块拆分。
     expect(find.byType(SelectableText), findsOneWidget);
@@ -140,49 +22,57 @@ void main() {
     );
     expect(
       selectable.textSpan!.toPlainText(includeSemanticsLabels: false),
-      _answerPlain,
+      answerPlain,
       reason: '段落/列表排版在连续文本里保留（项目符号保留在正文）',
     );
 
-    // 高亮区间与整段文本共用字符偏移坐标系。
-    final highlighted = highlightedTexts(tester);
-    expect(highlighted, contains('光合作用'));
-    expect(highlighted, contains('光能'));
-    expect(highlighted, contains('呼吸作用'));
+    // 明确标注样式：浅品牌色底 + 下划线（不是系统灰底选区）。
+    final highlighted = highlightedSpans(tester);
+    expect(highlightedTexts(tester), containsAll(['光合作用', '光能', '呼吸作用']));
+    for (final span in highlighted) {
+      expect(span.style?.decoration, TextDecoration.underline);
+      expect(span.style?.decorationColor, isNotNull);
+    }
 
-    // ①②③ 徽章按整段文本起点编号；纯高亮 a3 也占序号。
-    expect(find.byKey(const ValueKey('annotation-badge-a1')), findsOneWidget);
-    expect(find.byKey(const ValueKey('annotation-badge-a2')), findsOneWidget);
-    expect(find.byKey(const ValueKey('annotation-badge-a3')), findsOneWidget);
+    // 不再用①②③编号：批问挂「问」小标记，纯高亮挂「高亮」。
+    expect(find.text('①'), findsNothing);
+    expect(find.text('②'), findsNothing);
     expect(
       find.descendant(
         of: find.byKey(const ValueKey('annotation-badge-a1')),
-        matching: find.text('①'),
-      ),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('annotation-badge-a2')),
-        matching: find.text('②'),
+        matching: find.text('问'),
       ),
       findsOneWidget,
     );
     expect(
       find.descendant(
         of: find.byKey(const ValueKey('annotation-badge-a3')),
-        matching: find.text('③'),
+        matching: find.text('高亮'),
       ),
       findsOneWidget,
     );
+    // 入口是纵向单行清单（按原文顺序）。
+    final a1Top = tester
+        .getTopLeft(find.byKey(const ValueKey('annotation-badge-a1')))
+        .dy;
+    final a2Top = tester
+        .getTopLeft(find.byKey(const ValueKey('annotation-badge-a2')))
+        .dy;
+    final a3Top = tester
+        .getTopLeft(find.byKey(const ValueKey('annotation-badge-a3')))
+        .dy;
+    expect(a1Top, lessThan(a2Top));
+    expect(a2Top, lessThan(a3Top));
 
-    // 点徽章：问题/答案就近展开在回答文本下方（不弹窗、不跳底部）。
+    // 点入口：问题/答案就近展开在回答文本下方；对应单行入口收起，不并存。
     await tester.tap(find.byKey(const ValueKey('annotation-badge-a1')));
     await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey('annotation-expansion-a1')),
       findsOneWidget,
     );
+    expect(find.byKey(const ValueKey('annotation-badge-a1')), findsNothing);
+    expect(find.byKey(const ValueKey('annotation-badge-a2')), findsOneWidget);
     expect(find.text('「光合作用」'), findsWidgets);
     expect(find.text('什么是光合作用？'), findsWidgets);
     expect(find.text('光合作用是…'), findsWidgets);
@@ -192,14 +82,17 @@ void main() {
     final textBottom = tester.getBottomLeft(find.byType(SelectableText)).dy;
     expect(expansionTop, greaterThanOrEqualTo(textBottom - 1));
     expect(find.text('标注详情'), findsNothing, reason: '不再弹旧详情弹窗');
+    expect(find.byKey(const ValueKey('delete-annotation-a1')), findsNothing);
 
-    // 纯高亮点开提示不参与批问。
+    // 点高亮文本展开的卡片同样只留大卡片。
     await tester.tap(find.byKey(const ValueKey('annotation-badge-a3')));
     await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey('annotation-expansion-a3')),
       findsOneWidget,
     );
+    expect(find.byKey(const ValueKey('annotation-badge-a3')), findsNothing);
+    expect(find.byKey(const ValueKey('annotation-badge-a1')), findsOneWidget);
     expect(find.text('纯高亮（没有问题，不参与批问）'), findsOneWidget);
 
     // 未定位标注收进专区，详情就地展示。
@@ -209,33 +102,73 @@ void main() {
     expect(find.text('原文已变化，无法定位'), findsWidgets);
   });
 
-  testWidgets('已有高亮可展开看问题/答案、可删除，删除后徽章重新编号', (tester) async {
+  testWidgets('高亮-回答联动：点回答/入口原文高亮加粗；点原文高亮展开对应回答', (tester) async {
     final store = await seedStore();
-    await _pumpSeeded(tester, store: store);
+    await pumpSeeded(tester, store: store);
 
-    // 点徽章展开 a2 → 删除。
+    // 初始所有高亮下划线同宽（1.5）。
+    expect(spanForText(tester, '光能')?.style?.decorationThickness, 1.5);
+
+    // 点入口 a2 → 展开回答卡片并聚焦原文「光能」。
     await tester.tap(find.byKey(const ValueKey('annotation-badge-a2')));
-    await tester.pumpAndSettle();
-    expect(find.text('光能是什么？'), findsWidgets);
-    await tester.tap(find.byKey(const ValueKey('delete-annotation-a2')));
     await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey('annotation-expansion-a2')),
-      findsNothing,
-    );
-    expect(find.byKey(const ValueKey('annotation-badge-a2')), findsNothing);
-    expect(highlightedTexts(tester), isNot(contains('光能')));
-    // a3 重新编号为 ②。
-    expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('annotation-badge-a3')),
-        matching: find.text('②'),
-      ),
       findsOneWidget,
     );
+    expect(spanForText(tester, '光能')?.style?.decorationThickness, 2.4);
+    expect(spanForText(tester, '光合作用')?.style?.decorationThickness, 1.5);
+
+    // 点回答卡片正文 → 再次定位原文高亮（保持/恢复）。
+    await tester.tap(find.byKey(const ValueKey('annotation-expansion-a2')));
+    await tester.pumpAndSettle();
+    expect(spanForText(tester, '光能')?.style?.decorationThickness, 2.4);
+
+    // 点原文高亮「光合作用」→ 展开对应回答 a1 并切换聚焦。
+    final editable = tester.state<EditableTextState>(
+      find.descendant(
+        of: find.byType(SelectableText),
+        matching: find.byType(EditableText),
+      ),
+    );
+    final caret = editable.renderEditable
+        .getLocalRectForCaret(const TextPosition(offset: 1))
+        .center;
+    final topLeft = tester.getTopLeft(find.byType(SelectableText));
+    await tester.tapAt(topLeft + caret);
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('annotation-expansion-a1')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('annotation-expansion-a2')), findsNothing);
+    expect(find.text('什么是光合作用？'), findsWidgets);
+    expect(spanForText(tester, '光合作用')?.style?.decorationThickness, 2.4);
+    expect(spanForText(tester, '光能')?.style?.decorationThickness, 1.5);
   });
 
-  testWidgets('重叠标注：两条高亮都渲染、徽章都出现、可分别展开', (tester) async {
+  testWidgets('删除收进小菜单/长按 + 二次确认，删除后高亮消失', (tester) async {
+    final store = await seedStore();
+    await pumpSeeded(tester, store: store);
+
+    await tester.tap(find.byKey(const ValueKey('annotation-badge-a2')));
+    await tester.pumpAndSettle();
+    await deleteViaMenu(tester, 'a2');
+    expect(find.byKey(const ValueKey('annotation-expansion-a2')), findsNothing);
+    expect(find.byKey(const ValueKey('annotation-badge-a2')), findsNothing);
+    expect(highlightedTexts(tester), isNot(contains('光能')));
+
+    // 单行入口长按也能删（a3）。
+    await tester.longPress(find.byKey(const ValueKey('annotation-badge-a3')));
+    await tester.pumpAndSettle();
+    expect(find.text('删除这条标注？'), findsOneWidget);
+    await tester.tap(find.text('删除').last);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('annotation-badge-a3')), findsNothing);
+    expect(highlightedTexts(tester), isNot(contains('呼吸作用')));
+  });
+
+  testWidgets('重叠标注：两条高亮都渲染、入口都在、展开只留对应大卡片', (tester) async {
     final store = MemoryEntityStore(const JsonCodec());
     const text = '光合作用是植物利用光能的过程。';
     final document = AnswerDocument.parse(text, messageId: 'm2');
@@ -265,15 +198,13 @@ void main() {
         annotations: [a1, a2],
       ),
     );
-    await _pumpSeeded(tester, store: store);
+    await pumpSeeded(tester, store: store);
     expect(find.byType(SelectableText), findsOneWidget);
     expect(find.byKey(const ValueKey('annotation-badge-o1')), findsOneWidget);
     expect(find.byKey(const ValueKey('annotation-badge-o2')), findsOneWidget);
     expect(find.text('批问 2 条'), findsOneWidget);
-    // 重叠区段仍被高亮（非重叠区段各自高亮），不会因为重叠而丢样式。
-    final highlighted = highlightedTexts(tester);
-    expect(highlighted.join(), contains('光合作用'));
-    expect(highlighted.join(), contains('利用'));
+    expect(highlightedTexts(tester).join(), contains('光合作用'));
+    expect(highlightedTexts(tester).join(), contains('利用'));
 
     await tester.tap(find.byKey(const ValueKey('annotation-badge-o2')));
     await tester.pumpAndSettle();
@@ -282,30 +213,29 @@ void main() {
       find.byKey(const ValueKey('annotation-expansion-o2')),
       findsOneWidget,
     );
+    expect(find.byKey(const ValueKey('annotation-badge-o2')), findsNothing);
+    expect(find.byKey(const ValueKey('annotation-badge-o1')), findsOneWidget);
+
     await tester.tap(find.byKey(const ValueKey('annotation-badge-o1')));
     await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey('annotation-expansion-o1')),
       findsOneWidget,
     );
-    expect(
-      find.byKey(const ValueKey('annotation-expansion-o2')),
-      findsNothing,
-    );
+    expect(find.byKey(const ValueKey('annotation-expansion-o2')), findsNothing);
   });
 
-  testWidgets('批问：一键只发有问题的 active 标注，答案回填并就近展开', (tester) async {
+  testWidgets('批问：提示词要求解释不复述，答案回填并就近展开', (tester) async {
     final store = await seedStore();
     final runtime = FakeAgentRuntime(
       replies: [
         const FakeReply.text(
-          '```json\n[{"annotationId":"a1","answer":"新答案一"},'
-          '{"annotationId":"a2","answer":"新答案二"}]\n```',
+          '```json\n[{"annotationId":"a1","answer":"新答案一"},{"annotationId":"a2","answer":"新答案二"}]\n```',
           chunkSize: 10,
         ),
       ],
     );
-    await _pumpSeeded(tester, store: store, runtime: runtime);
+    await pumpSeeded(tester, store: store, runtime: runtime);
 
     expect(find.text('批问 2 条'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('batch-ask-m1')));
@@ -317,11 +247,13 @@ void main() {
     expect(prompt, contains('annotationId=a2'));
     expect(prompt, contains('问题：什么是光合作用？'));
     expect(prompt, contains('问题：光能是什么？'));
+    expect(prompt, contains('不要复述或改写原文句子'));
+    expect(prompt, contains('补充原文没有的信息'));
     expect(prompt, isNot(contains('a3')), reason: '纯高亮不进批问');
     expect(prompt, isNot(contains('a4')), reason: 'orphan 不进批问');
     expect(find.text('已回填 2 条'), findsOneWidget);
 
-    // 点高亮对应徽章：答案就近展开在划线（回答文本）下方。
+    // 点入口 a2：答案就近展开在划线（回答文本）下方。
     await tester.tap(find.byKey(const ValueKey('annotation-badge-a2')));
     await tester.pumpAndSettle();
     expect(
@@ -343,7 +275,7 @@ void main() {
     );
     expect(find.text('新答案一'), findsWidgets);
 
-    // 纯高亮没有被回填（无勾选标记）。
+    // 纯高亮入口没有已答勾选标记（不参与批问）。
     expect(
       find.descendant(
         of: find.byKey(const ValueKey('annotation-badge-a3')),
@@ -375,14 +307,12 @@ void main() {
         ],
       ),
     );
-    await _pumpSeeded(tester, store: store);
+    await pumpSeeded(tester, store: store);
     expect(find.byKey(const ValueKey('annotation-badge-p1')), findsOneWidget);
     expect(find.byKey(const ValueKey('batch-ask-m2')), findsNothing);
   });
 
-  testWidgets('划完选词 → 自动弹提问框（带引用句、原文不遮、待确认高亮）→ 标注', (
-    tester,
-  ) async {
+  testWidgets('划选吸附到完整句子 → 自动弹提问框；按钮主次与禁用提示；标注', (tester) async {
     final store = MemoryEntityStore(const JsonCodec());
     const text = '光合作用是植物利用光能合成有机物的过程。';
     final document = AnswerDocument.parse(text, messageId: 'm4');
@@ -395,40 +325,73 @@ void main() {
         document: document,
       ),
     );
-    await _pumpSeeded(tester, store: store);
+    await pumpSeeded(tester, store: store);
 
-    await _longPressAnswerText(tester);
+    await longPressAnswerText(tester);
 
-    // 不再多一层菜单点击：停顿后提问框直接弹出。
     expect(find.byKey(const ValueKey('annotation-composer')), findsOneWidget);
     expect(find.text('标注提问'), findsWidgets);
     expect(find.byKey(const ValueKey('composer-quote')), findsOneWidget);
     expect(find.text('重新划选'), findsOneWidget);
     expect(find.text('仅高亮'), findsOneWidget);
-    // 原文仍在屏幕上，待确认引用范围保持高亮可见。
-    expect(find.byType(SelectableText), findsOneWidget);
-    expect(highlightedTexts(tester), isNotEmpty);
-    // 引用句默认带上划的那句。
+    // 引用句自动吸附到完整句子（不断在半句）。
     final quoteText = tester.widget<Text>(
       find.descendant(
         of: find.byKey(const ValueKey('composer-quote')),
         matching: find.byType(Text),
       ),
     );
-    expect(quoteText.data, startsWith('「'));
-    expect(quoteText.data, endsWith('」'));
+    expect(quoteText.data, '「$text」');
+    // 提问框升起后待确认高亮仍是明确标注样式（浅底+下划线）。
     expect(
-      text.contains(quoteText.data!.substring(1, quoteText.data!.length - 1)),
+      highlightedSpans(tester).any(
+        (span) =>
+            span.text == text &&
+            span.style?.decoration == TextDecoration.underline,
+      ),
       isTrue,
     );
+    // 未写问题时主按钮禁用并给提示文案。
+    expect(find.byKey(const ValueKey('composer-ask-hint')), findsOneWidget);
+    expect(find.text('写下问题后点标注'), findsOneWidget);
 
     await tester.enterText(find.byType(TextField).last, '这句话什么意思？');
     await tester.pump();
+    expect(find.byKey(const ValueKey('composer-ask-hint')), findsNothing);
     await tester.tap(find.byKey(const ValueKey('composer-ask')));
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('annotation-composer')), findsNothing);
     expect(find.text('这句话什么意思？'), findsWidgets);
+    expect(find.text('批问 1 条'), findsOneWidget);
+    // 落库的引用是吸附后的完整句子。
+    expect(highlightedTexts(tester), contains(text));
+  });
+
+  testWidgets('提问框快捷问法芯片：点一下直接带问法提交', (tester) async {
+    final store = MemoryEntityStore(const JsonCodec());
+    const text = '光合作用是植物利用光能合成有机物的过程。';
+    final document = AnswerDocument.parse(text, messageId: 'm8');
+    await ConversationRepository(store).save(
+      ConversationMessage(
+        id: 'm8',
+        seq: 1,
+        role: MessageRole.assistant,
+        text: text,
+        document: document,
+      ),
+    );
+    await pumpSeeded(tester, store: store);
+    await longPressAnswerText(tester);
+
+    for (final label in DayGetStrings.chinese.composerQuickQuestions) {
+      expect(find.text(label), findsOneWidget, reason: '快捷问法芯片：$label');
+    }
+    await tester.tap(find.byKey(const ValueKey('composer-quick-0')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('annotation-composer')), findsNothing);
+    expect(find.text('解释一下'), findsWidgets);
     expect(find.text('批问 1 条'), findsOneWidget);
   });
 
@@ -445,16 +408,16 @@ void main() {
         document: document,
       ),
     );
-    await _pumpSeeded(tester, store: store);
+    await pumpSeeded(tester, store: store);
 
-    await _longPressAnswerText(tester);
+    await longPressAnswerText(tester);
     expect(find.byKey(const ValueKey('annotation-composer')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('composer-highlight')));
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('annotation-composer')), findsNothing);
     expect(highlightedTexts(tester), isNotEmpty);
-    expect(find.text('高亮'), findsOneWidget, reason: '新增纯高亮徽章');
+    expect(find.text('高亮'), findsOneWidget, reason: '新增纯高亮标记');
     expect(find.byKey(const ValueKey('batch-ask-m6')), findsNothing);
   });
 
@@ -471,9 +434,9 @@ void main() {
         document: document,
       ),
     );
-    await _pumpSeeded(tester, store: store);
+    await pumpSeeded(tester, store: store);
 
-    await _longPressAnswerText(tester);
+    await longPressAnswerText(tester);
     await tester.tap(find.byKey(const ValueKey('composer-reselect')));
     await tester.pumpAndSettle();
 
@@ -506,9 +469,9 @@ void main() {
         document: document,
       ),
     );
-    await _pumpSeeded(tester, store: store);
+    await pumpSeeded(tester, store: store);
 
-    await _longPressAnswerText(tester);
+    await longPressAnswerText(tester);
     expect(find.byKey(const ValueKey('annotation-composer')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('composer-cancel')));
     await tester.pumpAndSettle();
@@ -528,71 +491,37 @@ void main() {
     expect(find.text('高亮'), findsNothing);
   });
 
-  testWidgets('点高亮文本就近展开/收起标注详情（问题/答案）', (tester) async {
-    final store = await seedStore();
-    await _pumpSeeded(tester, store: store);
-
-    final editable = tester.state<EditableTextState>(
-      find.descendant(
-        of: find.byType(SelectableText),
-        matching: find.byType(EditableText),
+  testWidgets('键盘弹起：引用原句与「标注」按钮仍在键盘上方可见', (tester) async {
+    tester.view.physicalSize = const Size(390 * 3, 844 * 3);
+    tester.view.devicePixelRatio = 3;
+    tester.view.viewInsets = const FakeViewPadding(bottom: 336 * 3);
+    addTearDown(tester.view.reset);
+    final store = MemoryEntityStore(const JsonCodec());
+    const text = '光合作用是植物利用光能合成有机物的过程。';
+    final document = AnswerDocument.parse(text, messageId: 'm9');
+    await ConversationRepository(store).save(
+      ConversationMessage(
+        id: 'm9',
+        seq: 1,
+        role: MessageRole.assistant,
+        text: text,
+        document: document,
       ),
     );
-    final caret = editable.renderEditable
-        .getLocalRectForCaret(
-          TextPosition(offset: _answerPlain.indexOf('光能') + 1),
-        )
-        .center;
-    final topLeft = tester.getTopLeft(find.byType(SelectableText));
-    await tester.tapAt(topLeft + caret);
-    await tester.pumpAndSettle();
-    expect(
-      find.byKey(const ValueKey('annotation-expansion-a2')),
-      findsOneWidget,
+    await pumpSeeded(tester, store: store);
+
+    await longPressAnswerText(tester);
+    expect(find.byKey(const ValueKey('annotation-composer')), findsOneWidget);
+    // 键盘高 336pt：浮层整体在键盘上方，引用句与标注按钮可见。
+    const keyboardTop = 844.0 - 336.0;
+    final quoteRect = tester.getRect(
+      find.byKey(const ValueKey('composer-quote')),
     );
-    expect(find.text('光能是什么？'), findsWidgets);
-
-    // 再点一次收起。
-    await tester.tapAt(topLeft + caret);
-    await tester.pumpAndSettle();
-    expect(
-      find.byKey(const ValueKey('annotation-expansion-a2')),
-      findsNothing,
-    );
-  });
-
-  testWidgets('标注清单：只看标注复习（引用+问题+回答），点条目跳回原文并展开', (tester) async {
-    final store = await seedStore();
-    await _pumpSeeded(tester, store: store);
-
-    await tester.tap(find.byTooltip('标注清单'));
-    await tester.pumpAndSettle();
-    expect(find.byType(AnnotationListPage), findsOneWidget);
-    expect(find.byKey(const ValueKey('annotation-list-item-a1')), findsOneWidget);
-    expect(find.byKey(const ValueKey('annotation-list-item-a2')), findsOneWidget);
-    expect(find.byKey(const ValueKey('annotation-list-item-a3')), findsOneWidget);
-    expect(find.byKey(const ValueKey('annotation-list-item-a4')), findsOneWidget);
-    expect(find.text('问题：什么是光合作用？'), findsOneWidget);
-    expect(find.text('回答：光合作用是…'), findsOneWidget);
-    expect(find.text('问题：光能是什么？'), findsOneWidget);
-    expect(find.text('还没有回答'), findsWidgets);
-    expect(find.text('纯高亮（没有问题）'), findsOneWidget);
-    expect(find.text('原文已变化，无法定位'), findsOneWidget);
-
-    // 未定位（orphan）不能跳转：点了仍留在清单页。
-    await tester.tap(find.byKey(const ValueKey('annotation-list-item-a4')));
-    await tester.pumpAndSettle();
-    expect(find.byType(AnnotationListPage), findsOneWidget);
-
-    // 点 a2 → 回到对话原文位置并展开该标注。
-    await tester.tap(find.byKey(const ValueKey('annotation-list-item-a2')));
-    await tester.pumpAndSettle();
-    expect(find.byType(AnnotationListPage), findsNothing);
-    expect(find.byType(SelectableText), findsOneWidget);
-    expect(
-      find.byKey(const ValueKey('annotation-expansion-a2')),
-      findsOneWidget,
-    );
-    expect(find.text('光能是什么？'), findsWidgets);
+    final askRect = tester.getRect(find.byKey(const ValueKey('composer-ask')));
+    expect(quoteRect.top, greaterThanOrEqualTo(0));
+    expect(quoteRect.bottom, lessThanOrEqualTo(keyboardTop + 1));
+    expect(askRect.top, greaterThanOrEqualTo(quoteRect.top));
+    expect(askRect.bottom, lessThanOrEqualTo(keyboardTop + 1));
+    expect(find.text('「$text」'), findsOneWidget);
   });
 }

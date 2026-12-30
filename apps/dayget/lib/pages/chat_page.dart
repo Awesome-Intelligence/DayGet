@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:kit/kit_ui.dart'
     show
+        AnswerChip,
         AppNotice,
         ComposerField,
         ConfirmDialog,
@@ -28,6 +29,7 @@ import '../chat/document_import.dart';
 import '../chat/document_picker.dart';
 import '../i18n/dayget_strings.dart';
 import '../shell/dayget_shell_scope.dart';
+import '../widgets/annotation_common.dart';
 import '../widgets/annotation_composer.dart';
 import '../widgets/annotatable_text.dart';
 import '../widgets/chat_bubbles.dart';
@@ -174,6 +176,14 @@ class ChatPageState extends State<ChatPage> {
     await widget.controller.send(prompt);
   }
 
+  /// 第一屏现成问题 chip：点一下直接把该问题发给 AI。
+  Future<void> _sendPreset(String question) async {
+    if (widget.controller.busy) return;
+    if (!await _ensureAiAvailable()) return;
+    if (!mounted) return;
+    await widget.controller.send(question);
+  }
+
   /// 导入 txt / md 文件为对话上下文（PDF 等不支持的格式明确提示，不假装成功）。
   /// 供顶栏导入按钮与侧边栏「导入」入口共用。
   Future<void> importDocument() => _importDocument();
@@ -266,23 +276,32 @@ class ChatPageState extends State<ChatPage> {
           final availability = widget.availability.current;
           final showBanner = !availability.isAvailable;
           final busy = widget.controller.busy;
+          final hasAnnotations = widget.controller.hasAnyAnnotation;
           return Column(
             children: [
               Header(
                 title: s.chatTitle,
                 leading1: sidebar ?? back,
                 leading2: sidebar == null ? null : back,
-                action1: IconButton(
-                  onPressed: busy ? null : _importDocument,
-                  icon: Icon(themedIcon(context, Icons.attach_file)),
-                  tooltip: s.importFileTooltip,
+                // 导入带文字标签（第一屏不再只有一个不知所云的回形针）；
+                // 标注清单等有标注后才出现，避免第一屏空入口。
+                action1: TextActionButton(
+                  key: const ValueKey('import-file-button'),
+                  text: s.importFileShort,
+                  icon: Icons.attach_file,
+                  enabled: !busy,
+                  onPressed: _importDocument,
                 ),
-                action2: IconButton(
-                  key: const ValueKey('open-annotation-list'),
-                  onPressed: busy ? null : _openAnnotationList,
-                  icon: Icon(themedIcon(context, Icons.bookmarks_outlined)),
-                  tooltip: s.annotationListTitle,
-                ),
+                action2: hasAnnotations
+                    ? IconButton(
+                        key: const ValueKey('open-annotation-list'),
+                        onPressed: busy ? null : _openAnnotationList,
+                        icon: Icon(
+                          themedIcon(context, Icons.bookmarks_outlined),
+                        ),
+                        tooltip: s.annotationListTitle,
+                      )
+                    : null,
               ),
               if (showBanner)
                 Padding(
@@ -316,7 +335,11 @@ class ChatPageState extends State<ChatPage> {
                 ),
               Expanded(
                 child: messages.isEmpty
-                    ? _EmptyChat(busy: busy, onAsk: _sendExampleQuestion)
+                    ? _EmptyChat(
+                        busy: busy,
+                        onAsk: _sendExampleQuestion,
+                        onAskPreset: _sendPreset,
+                      )
                     : GestureDetector(
                         behavior: HitTestBehavior.translucent,
                         // 点消息区空白取消文本选区（失焦会触发已选回答折叠选区）。
@@ -402,12 +425,18 @@ class ChatPageState extends State<ChatPage> {
   }
 }
 
-/// 第一屏空状态：忙碌/标题/副标题 + 可动手示例回答。
+/// 第一屏空状态：去重标题（顶栏已是「AI 对话」，这里放大动作「划线提问」，
+/// 副标题作核心信息）+ 可动手示例回答 + 现成问题 chip 点一下开始。
 class _EmptyChat extends StatelessWidget {
-  const _EmptyChat({required this.busy, required this.onAsk});
+  const _EmptyChat({
+    required this.busy,
+    required this.onAsk,
+    required this.onAskPreset,
+  });
 
   final bool busy;
   final Future<void> Function(String quote, String question) onAsk;
+  final Future<void> Function(String question) onAskPreset;
 
   @override
   Widget build(BuildContext context) {
@@ -419,21 +448,54 @@ class _EmptyChat extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (busy) ...[
+            Text(
+              s.emptyChatBusy,
+              textAlign: TextAlign.center,
+              style: tokens.textTheme.titleMedium,
+            ),
+          ] else ...[
+            Text(
+              s.emptyChatTitle,
+              textAlign: TextAlign.center,
+              style: tokens.textTheme.headlineSmall?.copyWith(
+                fontWeight: FontWeight.w700,
+                color: tokens.colorScheme.onSurface,
+              ),
+            ),
+            SizedBox(height: themedSpace(context, 4)),
+            Text(
+              s.emptyChatSubtitle,
+              textAlign: TextAlign.center,
+              style: tokens.textTheme.bodyMedium?.copyWith(
+                color: tokens.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+          SizedBox(height: themedSpace(context, 16)),
+          _ExampleAnswer(strings: s, onAsk: onAsk),
+          SizedBox(height: themedSpace(context, 16)),
           Text(
-            busy ? s.emptyChatBusy : s.emptyChatTitle,
-            textAlign: TextAlign.center,
-            style: tokens.textTheme.titleMedium,
-          ),
-          SizedBox(height: themedSpace(context, 6)),
-          Text(
-            s.emptyChatSubtitle,
-            textAlign: TextAlign.center,
-            style: tokens.textTheme.bodyMedium?.copyWith(
+            s.examplePresetsLabel,
+            style: tokens.textTheme.labelMedium?.copyWith(
               color: tokens.colorScheme.onSurfaceVariant,
             ),
           ),
-          SizedBox(height: themedSpace(context, 16)),
-          _ExampleAnswer(strings: s, onAsk: onAsk),
+          SizedBox(height: themedSpace(context, 8)),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (var i = 0; i < s.emptyChatPresets.length; i++)
+                AnswerChip(
+                  key: ValueKey('preset-chip-$i'),
+                  text: s.emptyChatPresets[i],
+                  onTap: busy
+                      ? () {}
+                      : () => unawaited(onAskPreset(s.emptyChatPresets[i])),
+                ),
+            ],
+          ),
         ],
       ),
     );
@@ -596,28 +658,29 @@ class _ExampleAnswerState extends State<_ExampleAnswer> {
             key: _textKey,
             document: _document,
             annotations: [_annotation],
-            annotationNumbers: const {'example-a1': 1},
             pendingRange: _pendingRange,
             onSelectionSettled: (range) => unawaited(_openComposer(range)),
             onAskRequested: (range) => unawaited(_openComposer(range)),
             onAnnotationTap: (_) =>
                 setState(() => _demoExpanded = !_demoExpanded),
           ),
-          SizedBox(height: themedSpace(context, 10)),
+          // 提示紧贴高亮句下方、箭头向上指向高亮句，消除「划哪一句」歧义。
+          SizedBox(height: themedSpace(context, 4)),
           Row(
             children: [
-              Icon(Icons.touch_app_outlined, size: 16, color: scheme.primary),
-              const SizedBox(width: 6),
+              Icon(Icons.arrow_upward, size: 14, color: scheme.primary),
+              const SizedBox(width: 4),
               Text(
                 s.exampleTapHint,
                 style: tokens.textTheme.labelMedium?.copyWith(
                   color: scheme.primary,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ],
           ),
           if (_demoExpanded) ...[
-            SizedBox(height: themedSpace(context, 8)),
+            SizedBox(height: themedSpace(context, 10)),
             Container(
               key: const ValueKey('example-badge'),
               padding: const EdgeInsets.all(10),
@@ -631,24 +694,19 @@ class _ExampleAnswerState extends State<_ExampleAnswer> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        circledNumber(1),
-                        style: tokens.textTheme.bodyMedium?.copyWith(
-                          color: scheme.primary,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
+                      AnnotationTagBadge(hasQuestion: true),
                       const SizedBox(width: 6),
                       Expanded(
                         child: Text(
                           s.exampleQuestion,
-                          style: tokens.textTheme.labelMedium?.copyWith(
+                          style: tokens.textTheme.bodyMedium?.copyWith(
                             color: scheme.onSurface,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                       ),
-                      Icon(Icons.check_circle, size: 14, color: scheme.primary),
                     ],
                   ),
                   const SizedBox(height: 4),

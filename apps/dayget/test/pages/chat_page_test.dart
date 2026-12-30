@@ -26,14 +26,12 @@ void main() {
     await tester.tap(find.text('开始对话'));
     await tester.pumpAndSettle();
     expect(find.text('AI 对话'), findsOneWidget);
-    expect(find.text('开始和 AI 对话吧'), findsOneWidget);
+    expect(find.text('划线提问'), findsOneWidget);
   });
 
   testWidgets('未配置 key：明确降级提示，不崩溃、不假装回复', (tester) async {
     final storage = DayGetStorage.memory();
-    await tester.pumpWidget(
-      DayGetApp(initialRoute: 'chat', storage: storage),
-    );
+    await tester.pumpWidget(DayGetApp(initialRoute: 'chat', storage: storage));
     await tester.pumpAndSettle();
 
     expect(find.text('AI 尚未配置，请先填写 API Key'), findsOneWidget);
@@ -41,8 +39,7 @@ void main() {
     // 顶栏提示 + 对话里一条系统消息，都给出同一原因。
     expect(find.text('AI 尚未配置，请先填写 API Key'), findsWidgets);
     expect(find.byType(TextField), findsOneWidget);
-    final entities =
-        await storage.chatMessages.loadAll('messages');
+    final entities = await storage.chatMessages.loadAll('messages');
     expect(entities.length, 1);
     expect(entities.single.fields['role'], 'system');
   });
@@ -57,11 +54,7 @@ void main() {
       replies: [const FakeReply.text('这是流式回复内容', chunkSize: 2)],
     );
     await tester.pumpWidget(
-      DayGetApp(
-        initialRoute: 'chat',
-        storage: storage,
-        agentRuntime: runtime,
-      ),
+      DayGetApp(initialRoute: 'chat', storage: storage, agentRuntime: runtime),
     );
     await tester.pumpAndSettle();
 
@@ -93,7 +86,10 @@ void main() {
     final consentBackend = MemoryStorageBackend();
     await seedConsented(consentBackend);
     final store = MemoryEntityStore(const JsonCodec());
-    final storage = DayGetStorage(chatMessages: store, aiConsent: consentBackend);
+    final storage = DayGetStorage(
+      chatMessages: store,
+      aiConsent: consentBackend,
+    );
 
     await tester.pumpWidget(
       DayGetApp(
@@ -121,23 +117,59 @@ void main() {
     expect(find.text('记住的回复'), findsOneWidget);
   });
 
-  testWidgets('第一屏空状态：学习副标题 + 可动手示例（高亮句/批问/简短回答/提示）', (
-    tester,
-  ) async {
+  testWidgets('第一屏空状态：学习副标题 + 可动手示例（高亮句/批问/简短回答/提示）', (tester) async {
     await tester.pumpWidget(const DayGetApp(initialRoute: 'chat'));
     await tester.pumpAndSettle();
 
-    expect(find.text('开始和 AI 对话吧'), findsOneWidget);
-    expect(find.text('划线提问，把 AI 回答学懂'), findsOneWidget);
+    // 标题层级去重：顶栏「AI 对话」+ 放大动作「划线提问」，不再重复「开始和 AI 对话吧」。
+    expect(find.text('AI 对话'), findsOneWidget);
+    expect(find.text('划线提问'), findsOneWidget);
+    expect(find.text('开始和 AI 对话吧'), findsNothing);
+    expect(find.text('在 AI 的回答上划一句，追问看不懂的地方'), findsOneWidget);
     expect(find.byKey(const ValueKey('example-answer')), findsOneWidget);
     expect(find.text('示例回答'), findsOneWidget);
-    expect(find.text('试试划一下这句话'), findsOneWidget);
+    expect(find.text('试试划一下上面高亮这句'), findsOneWidget);
     expect(find.text(DayGetStrings.chinese.exampleQuestion), findsOneWidget);
     expect(find.text(DayGetStrings.chinese.exampleAnswerShort), findsOneWidget);
-    // 示例句已划线高亮。
+    // 示例句已划线高亮：明确标注样式（浅底 + 下划线），不是系统灰底选区。
     expect(find.byType(SelectableText), findsOneWidget);
-    // 文件导入入口保留在顶栏，但第一屏文案不再主推导入。
-    expect(find.byTooltip('导入文件'), findsOneWidget);
+    final exampleSpan = tester
+        .widget<SelectableText>(find.byType(SelectableText))
+        .textSpan!;
+    final highlighted = <TextSpan>[];
+    void collect(InlineSpan span) {
+      if (span is TextSpan) {
+        if (span.style?.backgroundColor != null && span.text != null) {
+          highlighted.add(span);
+        }
+        for (final child in span.children ?? const <InlineSpan>[]) {
+          collect(child);
+        }
+      }
+    }
+
+    collect(exampleSpan);
+    expect(highlighted, isNotEmpty);
+    expect(
+      highlighted.any(
+        (span) => span.style?.decoration == TextDecoration.underline,
+      ),
+      isTrue,
+      reason: '高亮必须带明确下划线',
+    );
+    // 示例句去掉了与高亮叠加的加粗。
+    expect(
+      highlighted.any((span) => span.style?.fontWeight == FontWeight.w700),
+      isFalse,
+      reason: '高亮与加粗分工清楚：示例高亮句不再加粗',
+    );
+    // 成人学习向现成问题 chip：2-3 个，点一下开始。
+    for (var i = 0; i < DayGetStrings.chinese.emptyChatPresets.length; i++) {
+      expect(find.byKey(ValueKey('preset-chip-$i')), findsOneWidget);
+    }
+    // 导入入口带文字标签；标注清单入口等有标注后才出现（第一屏隐藏）。
+    expect(find.text('导入'), findsOneWidget);
+    expect(find.byKey(const ValueKey('open-annotation-list')), findsNothing);
     expect(find.textContaining('导入 txt'), findsNothing);
   });
 
@@ -195,10 +227,7 @@ void main() {
     final consentBackend = MemoryStorageBackend();
     await seedConsented(consentBackend);
     final runtime = FakeAgentRuntime(
-      replies: [
-        const FakeReply.text('第一轮回答'),
-        const FakeReply.text('第二轮回答'),
-      ],
+      replies: [const FakeReply.text('第一轮回答'), const FakeReply.text('第二轮回答')],
     );
     await tester.pumpWidget(
       DayGetApp(
@@ -221,6 +250,35 @@ void main() {
       AgentTurn.user('第一轮问题'),
       AgentTurn.assistant('第一轮回答'),
     ]);
+  });
+
+  testWidgets('第一屏现成问题 chip：点一下直接发问（成人学习向）', (tester) async {
+    final consentBackend = MemoryStorageBackend();
+    await seedConsented(consentBackend);
+    final runtime = FakeAgentRuntime(
+      replies: [const FakeReply.text('复利按本金加已有利息计息。')],
+    );
+    await tester.pumpWidget(
+      DayGetApp(
+        initialRoute: 'chat',
+        storage: DayGetStorage(
+          chatMessages: MemoryEntityStore(const JsonCodec()),
+          aiConsent: consentBackend,
+        ),
+        agentRuntime: runtime,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final preset = DayGetStrings.chinese.emptyChatPresets.first;
+    await tester.ensureVisible(find.byKey(const ValueKey('preset-chip-0')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('preset-chip-0')));
+    await tester.pumpAndSettle();
+
+    expect(runtime.inputs, [preset]);
+    expect(find.text(preset), findsOneWidget);
+    expect(find.text('复利按本金加已有利息计息。'), findsOneWidget);
   });
 
   testWidgets('运行时出错：显示错误提示，不显示半截助手回复', (tester) async {

@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../chat/annotation.dart';
 import '../chat/answer_document.dart';
 import '../chat/content_block.dart';
+import '../chat/selection_snap.dart';
 import '../i18n/dayget_strings.dart';
 
 /// 一段可划线选词的连续回答文本（整段一个 SelectableText）：
@@ -29,6 +30,7 @@ class AnnotatableText extends StatefulWidget {
     required this.onAnnotationTap,
     this.annotationNumbers = const {},
     this.pendingRange,
+    this.focusedAnnotationId,
     this.onAskRequested,
     this.onHighlightRequested,
     this.enabled = true,
@@ -51,6 +53,9 @@ class AnnotatableText extends StatefulWidget {
 
   /// 正在提问 / 等待确认的引用范围（单独高亮，关闭提问框后清空）。
   final AnnotationRange? pendingRange;
+
+  /// 点批问回答后要强调的原文标注 id（加粗下划线，和普通标注区分）。
+  final String? focusedAnnotationId;
 
   /// 系统选区菜单「标注提问」入口；null 时菜单不出现该项。
   final ValueChanged<AnnotationRange>? onAskRequested;
@@ -129,7 +134,9 @@ class AnnotatableTextState extends State<AnnotatableText> {
     if (range == null) return;
     _selectionDebounce = Timer(AnnotatableText.selectionSettleDelay, () {
       if (!mounted || !widget.enabled) return;
-      widget.onSelectionSettled(range);
+      widget.onSelectionSettled(
+        SelectionSnapper.snap(widget.document.plainText, range),
+      );
     });
   }
 
@@ -157,7 +164,10 @@ class AnnotatableTextState extends State<AnnotatableText> {
     final items = List<ContextMenuButtonItem>.from(
       state.contextMenuButtonItems,
     );
-    final range = _normalize(state.textEditingValue.selection);
+    final rawRange = _normalize(state.textEditingValue.selection);
+    final range = rawRange == null
+        ? null
+        : SelectionSnapper.snap(widget.document.plainText, rawRange);
     if (range != null) {
       if (widget.onAskRequested != null) {
         items.add(
@@ -260,11 +270,15 @@ class AnnotatableTextState extends State<AnnotatableText> {
         ..add(pending.end);
     }
     final sorted = boundaries.toList()..sort();
-    final highlight = tokens.colorScheme.primary.withValues(
-      alpha: tokens.isDark ? 0.30 : 0.14,
+    // 明确标注样式：品牌色浅底 + 品牌色下划线（不是系统灰底选区观感），
+    // 与正文加粗重点区分；待确认范围更重一档；被定位的标注再加粗下划线。
+    final accent = tokens.colorScheme.primary;
+    final highlight = accent.withValues(alpha: tokens.isDark ? 0.24 : 0.10);
+    final pendingHighlight = accent.withValues(
+      alpha: tokens.isDark ? 0.38 : 0.20,
     );
-    final pendingHighlight = tokens.colorScheme.primary.withValues(
-      alpha: tokens.isDark ? 0.42 : 0.24,
+    final focusedHighlight = accent.withValues(
+      alpha: tokens.isDark ? 0.32 : 0.16,
     );
     final codeBackground = tokens.colorScheme.surface.withValues(alpha: 0.7);
     final spans = <InlineSpan>[];
@@ -307,9 +321,12 @@ class AnnotatableTextState extends State<AnnotatableText> {
         );
       }
       TapGestureRecognizer? recognizer;
+      var underlineWidth = 0.0;
       if (covering.isNotEmpty) {
-        background = highlight;
         final first = covering.first;
+        final isFocused = first.id == widget.focusedAnnotationId;
+        background = isFocused ? focusedHighlight : highlight;
+        underlineWidth = isFocused ? 2.4 : 1.5;
         recognizer = _recognizerFor(first, () => widget.onAnnotationTap(first));
       }
       if (pending != null &&
@@ -317,9 +334,18 @@ class AnnotatableTextState extends State<AnnotatableText> {
           pending.start <= start &&
           pending.end >= end) {
         background = pendingHighlight;
+        underlineWidth = 2.0;
       }
       if (background != null) {
         style = style.copyWith(backgroundColor: background);
+      }
+      if (underlineWidth > 0) {
+        style = style.copyWith(
+          decoration: TextDecoration.underline,
+          decorationColor: accent,
+          decorationThickness: underlineWidth,
+          decorationStyle: TextDecorationStyle.solid,
+        );
       }
       spans.add(
         TextSpan(
