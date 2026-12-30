@@ -85,7 +85,7 @@ class MemoryAiKeyStore implements AiKeyStore {
     Map<String, String>? initialKeys,
     this.failWrites = false,
   }) : _values = <String, String>{
-         if (initialKey != null) AiKeyStore.legacySlot: initialKey,
+         AiKeyStore.legacySlot: ?initialKey,
          ...?initialKeys,
        };
 

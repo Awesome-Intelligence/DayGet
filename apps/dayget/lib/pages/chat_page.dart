@@ -9,11 +9,9 @@ import 'package:kit/kit_ui.dart'
         Header,
         KitStringsExtra,
         KitStringsScope,
-        KitTheme,
         NoticeSeverity,
         SelectDialog,
         TextActionButton,
-        showAppNotice,
         themedInsets,
         themedSpace;
 import 'package:kit_agent/kit_agent.dart'
@@ -287,7 +285,6 @@ class ChatPageState extends State<ChatPage> {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = KitTheme.of(context);
     final strings = KitStringsScope.of(context);
     final s = DayGetStrings.of(context);
     return Scaffold(
@@ -463,6 +460,9 @@ class ChatPageState extends State<ChatPage> {
                           controller: _input,
                           onValueChange: (_) {},
                           placeholder: s.composerPlaceholder,
+                          showMic: false,
+                          onMicTap: () {},
+                          micContentDescription: s.composerPlaceholder,
                           onSubmit: busy ? null : _send,
                         ),
                       ),

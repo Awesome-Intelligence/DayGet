@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 
 import 'package:dayget/chat/annotation.dart';
@@ -8,24 +7,11 @@ import 'package:dayget/chat/conversation_message.dart';
 import 'package:dayget/chat/conversation_repository.dart';
 import 'package:dayget/chat/document_import.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:kit/kit.dart' show JsonCodec, MemoryEntityStore;
 import 'package:kit_agent/kit_agent.dart';
 
+import 'conversation_test_support.dart';
+
 void main() {
-  MemoryEntityStore newStore() => MemoryEntityStore(const JsonCodec());
-
-  ConversationController controllerOn(
-    EntityStorePowered store, {
-    required AgentRuntime runtime,
-  }) {
-    var counter = 0;
-    return ConversationController(
-      runtime: runtime,
-      store: store.store,
-      idGenerator: () => 'id-${counter++}',
-    );
-  }
-
   test('发送 → 流式增量 → 完成，终态消息落盘', () async {
     final store = newStore();
     final runtime = FakeAgentRuntime(
@@ -154,7 +140,7 @@ void main() {
 
   test('停止生成：已生成部分保留为完成消息', () async {
     final store = newStore();
-    final runtime = _GatedRuntime();
+    final runtime = GatedRuntime();
     final controller = controllerOn(EntityStorePowered(store), runtime: runtime);
     final sending = controller.send('你好');
     await Future<void>.delayed(Duration.zero);
@@ -172,7 +158,7 @@ void main() {
 
   test('流式阶段不生成文本文档、不可标注；完成后结构化出连续文本', () async {
     final store = newStore();
-    final runtime = _GatedRuntime();
+    final runtime = GatedRuntime();
     final controller = controllerOn(EntityStorePowered(store), runtime: runtime);
     final sending = controller.send('你好');
     await Future<void>.delayed(Duration.zero);
@@ -781,52 +767,4 @@ void main() {
     expect(saved.single.body, 'AI 尚未配置，请先填写 API Key');
     controller.dispose();
   });
-}
-
-/// 小包装避免 helper 参数名与 `kit` 的 `EntityStore` 冲突。
-class EntityStorePowered {
-  EntityStorePowered(this.store);
-  final MemoryEntityStore store;
-}
-
-class _GatedRuntime implements AgentRuntime {
-  final StreamController<AgentEvent> events = StreamController<AgentEvent>();
-
-  @override
-  AgentSession session(SkillDefinition skill, {ToolApprover? approver}) =>
-      _GatedSession(events);
-}
-
-class _GatedSession implements AgentSession {
-  _GatedSession(this.events);
-  final StreamController<AgentEvent> events;
-
-  @override
-  Stream<AgentEvent> send(String input, {List<AgentTurn>? history}) =>
-      events.stream;
-
-  @override
-  void dispose() {}
-  test('多对话隔离：新建/切换互不影响，旧数据归入 legacy', () async {
-    final store = newStore();
-    final runtime = FakeAgentRuntime(replies: [const FakeReply.text('好。')]);
-    final controller = controllerOn(EntityStorePowered(store), runtime: runtime);
-    await controller.load();
-    controller.addSystemMessage('旧对话消息');
-    expect(controller.currentConversationId, 'legacy');
-
-    controller.newConversation();
-    expect(controller.messages, isEmpty);
-    controller.addSystemMessage('新对话消息');
-    expect(controller.messages.single.text, '新对话消息');
-    expect(controller.allMessages.length, 2);
-
-    controller.switchConversation('legacy');
-    expect(controller.messages.single.text, '旧对话消息');
-
-    await controller.deleteAllData();
-    expect(controller.allMessages, isEmpty);
-    expect(await ConversationRepository(store).loadAll(), isEmpty);
-  });
-
 }

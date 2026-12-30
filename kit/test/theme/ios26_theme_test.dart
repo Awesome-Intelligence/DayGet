@@ -481,7 +481,7 @@ void main() {
       expect(circleTapped, isTrue);
     });
 
-    testWidgets('iOS 26 弹窗左对齐加粗标题，删除钮是浅灰底红字胶囊', (tester) async {
+    testWidgets('iOS 26 弹窗居中加粗标题，删除钮是浅灰底红字胶囊', (tester) async {
       await pumpInTheme(
         tester,
         style: ThemeStyle.ios26,
@@ -495,8 +495,9 @@ void main() {
         ),
       );
 
+      // HIG Alerts：标题与正文居中；标题加粗。
       final title = tester.widget<Text>(find.text('删除这条待办？'));
-      expect(title.textAlign, TextAlign.left);
+      expect(title.textAlign, TextAlign.center);
       expect(title.style?.fontWeight, FontWeight.w600);
       final delText = tester.widget<Text>(find.text('删除'));
       expect(delText.style?.color, Ios26Colors.redTextLight);

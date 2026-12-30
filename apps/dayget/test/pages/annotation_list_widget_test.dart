@@ -117,7 +117,8 @@ void main() {
     expect(find.byKey(const ValueKey('list-generating-a2')), findsOneWidget);
     expect(find.text('生成中…'), findsOneWidget);
 
-    // 等流式完成：答案回填显示。
+    // 等流式完成（fake 分块有 200ms 定时延迟，需要推进时钟）：答案回填显示。
+    await tester.pump(const Duration(milliseconds: 250));
     await tester.pumpAndSettle();
     expect(runtime.inputs.length, 1);
     expect(find.text('重试答案二'), findsOneWidget);
@@ -158,7 +159,8 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('list-retry-a2')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('批问失败：网络断开'), findsOneWidget);
+    // 原始错误不外露：批问失败文案使用分类后的网络错误说明。
+    expect(find.textContaining('批问失败：网络连接失败，请检查网络后重试'), findsOneWidget);
     expect(find.byKey(const ValueKey('list-retry-a2')), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('list-retry-a2')));

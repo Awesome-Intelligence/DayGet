@@ -19,7 +19,6 @@ import 'package:kit_agent/kit_agent.dart'
         AgentRuntime,
         AiAvailabilityController,
         AiConsentController,
-        ModelProvider,
         createAgentRuntime;
 import 'package:material_ui/material_ui.dart';
 

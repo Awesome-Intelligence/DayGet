@@ -34,10 +34,10 @@ void main() {
     await tester.pumpWidget(DayGetApp(initialRoute: 'chat', storage: storage));
     await tester.pumpAndSettle();
 
-    expect(find.text('AI 尚未配置，请先填写 API Key'), findsOneWidget);
+    expect(find.text(DayGetStrings.chinese.aiSetupSteps), findsOneWidget);
     await sendText(tester, '你好');
-    // 顶栏提示 + 对话里一条系统消息，都给出同一原因。
-    expect(find.text('AI 尚未配置，请先填写 API Key'), findsWidgets);
+    // 顶栏引导三步配置 + 对话里一条系统消息给出同一原因。
+    expect(find.text('AI 尚未配置，请先填写 API Key'), findsOneWidget);
     expect(find.byType(TextField), findsOneWidget);
     final entities = await storage.chatMessages.loadAll('messages');
     expect(entities.length, 1);
@@ -343,6 +343,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     await sendText(tester, '你好');
-    expect(find.text('网络断开，请稍后重试'), findsOneWidget);
+    // 原始错误不外露：统一归为网络错误文案。
+    expect(find.text('网络连接失败，请检查网络后重试'), findsOneWidget);
   });
 }

@@ -19,7 +19,6 @@ import 'package:kit_agent/kit_agent.dart'
     show AiAvailability, AiAvailabilityController, AiAvailabilityReason, AiConsentController, providerCatalog;
 import 'package:material_ui/material_ui.dart';
 
-import '../ai/ai_config.dart';
 import '../ai/ai_config_controller.dart';
 import '../ai/ai_connection_tester.dart';
 import '../app.dart' show appVersion;

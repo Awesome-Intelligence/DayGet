@@ -70,7 +70,9 @@ void main() {
 
     // 文档卡片呈现：文件名 + 格式/字数 + 预览。
     expect(find.text('notes.txt'), findsOneWidget);
-    expect(find.textContaining('txt · 20 字'), findsOneWidget);
+    // 卡片副标题（notes.txt · 20 字）与格式芯片（txt · 20 字）都展示格式/字数。
+    expect(find.text('txt · 20 字'), findsOneWidget);
+    expect(find.text('notes.txt · 20 字'), findsOneWidget);
     expect(find.textContaining('光合作用是植物利用光能'), findsWidgets);
 
     // 继续提问：界面只显示问题本身，请求里带文档上下文。
@@ -101,7 +103,8 @@ void main() {
     await tester.tap(find.text('导入'));
     await tester.pumpAndSettle();
     expect(find.text('study.md'), findsOneWidget);
-    expect(find.textContaining('md · 10 字'), findsOneWidget);
+    expect(find.text('md · 10 字'), findsOneWidget);
+    expect(find.text('study.md · 10 字'), findsOneWidget);
 
     await tester.tap(find.text('study.md'));
     await tester.pumpAndSettle();

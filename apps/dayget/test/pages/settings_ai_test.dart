@@ -163,21 +163,21 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('ai-model-row')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('claude-sonnet-5-5'));
-    await tester.tap(find.text('确认'));
     await tester.pumpAndSettle();
     expect(_rowValue('ai-model-row', 'claude-sonnet-5-5'), findsOneWidget);
 
-    // 切服务商到 OpenAI：模型重置为未选择。
+    // 切服务商到 OpenAI：模型重置为该服务商默认模型。
     await tester.tap(find.byKey(const ValueKey('ai-provider-row')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('OpenAI'));
-    await tester.tap(find.text('确认'));
     await tester.pumpAndSettle();
     expect(_rowValue('ai-provider-row', 'OpenAI'), findsOneWidget);
-    expect(_rowValue('ai-model-row', '未选择'), findsOneWidget);
+    expect(_rowValue('ai-model-row', 'gpt-5'), findsOneWidget);
 
     // OpenAI 走自定义模型输入框。
     await tester.tap(find.byKey(const ValueKey('ai-model-row')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('自定义…'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'gpt-test-model');
     await tester.tap(find.text('保存'));
@@ -293,7 +293,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('ai-consent-row')));
     await tester.pumpAndSettle();
     expect(find.text('AI 数据使用说明'), findsOneWidget);
-    expect(find.textContaining('发送给 AI 服务'), findsOneWidget);
+    expect(find.textContaining('发送给 Anthropic'), findsOneWidget);
     await tester.tap(find.text('撤回同意'));
     await tester.pumpAndSettle();
     expect(_rowValue('ai-consent-row', 'Anthropic · 未同意'), findsOneWidget);
@@ -317,7 +317,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('AI 尚未配置，请先填写 API Key'), findsOneWidget);
+    expect(find.textContaining('三步完成'), findsOneWidget);
     expect(find.byKey(const ValueKey('chat-open-ai-settings')), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('chat-open-ai-settings')));
@@ -365,18 +365,19 @@ void main() {
     expect(created.last.config.provider, ModelProvider.anthropic);
     expect(created.last.runtime.skillModels.last, defaultModelId);
 
-    // 切 OpenAI：新建 runtime 用新服务商、同一把 key。
+    // 切 OpenAI：新建 runtime 用新服务商与默认模型；key 按服务商隔离，不沿用旧 key。
     await tester.tap(find.byKey(const ValueKey('ai-provider-row')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('OpenAI'));
-    await tester.tap(find.text('确认'));
     await tester.pumpAndSettle();
     expect(created.last.config.provider, ModelProvider.openAi);
-    expect(created.last.apiKey, 'sk-test-runtime-123456');
-    expect(created.last.runtime.skillModels.last, isNull);
+    expect(created.last.apiKey, '');
+    expect(created.last.runtime.skillModels.last, 'gpt-5');
 
     // 选模型：rebind 后 skill 带新模型。
     await tester.tap(find.byKey(const ValueKey('ai-model-row')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('自定义…'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'gpt-runtime-model');
     await tester.tap(find.text('保存'));
