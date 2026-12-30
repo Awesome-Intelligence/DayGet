@@ -52,6 +52,7 @@ class ConversationRepository {
           'attachmentName': message.attachmentName,
           'attachmentNote': message.attachmentNote,
           'createdAt': message.createdAt?.toIso8601String(),
+          'readAnnotationIds': message.readAnnotationIds.toList(),
         },
       ),
     );
@@ -113,6 +114,13 @@ class ConversationRepository {
     final createdAt = createdAtRaw is String
         ? DateTime.tryParse(createdAtRaw)
         : null;
+    final readRaw = entity.fields['readAnnotationIds'];
+    final annotationIds = {for (final a in annotations) a.id};
+    final readAnnotationIds = <String>{
+      if (readRaw is List)
+        for (final item in readRaw)
+          if (item is String && annotationIds.contains(item)) item,
+    };
     return ConversationMessage(
       id: entity.id,
       seq: seqRaw is int ? seqRaw : 0,
@@ -125,6 +133,7 @@ class ConversationRepository {
       attachmentName: attachmentName is String ? attachmentName : null,
       attachmentNote: attachmentNote is String ? attachmentNote : null,
       createdAt: createdAt,
+      readAnnotationIds: Set<String>.unmodifiable(readAnnotationIds),
     );
   }
 }

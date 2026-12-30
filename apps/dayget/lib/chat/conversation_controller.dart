@@ -373,6 +373,36 @@ class ConversationController extends ChangeNotifier {
   List<Annotation> orphanAnnotations(ConversationMessage message) =>
       message.annotations.where((a) => !a.isActive).toList();
 
+  /// 这条标注的答案是否已读（标注清单「未读」小圆点用）。
+  bool isAnswerRead(String messageId, String annotationId) {
+    final message = _messages.where((m) => m.id == messageId).firstOrNull;
+    return message != null && message.readAnnotationIds.contains(annotationId);
+  }
+
+  /// 标记某条标注的答案已读（展开/聚焦看到答案时调用）；无答案/不存在忽略。
+  void markAnswerRead({
+    required String messageId,
+    required String annotationId,
+  }) {
+    final index = _messages.indexWhere((m) => m.id == messageId);
+    if (index < 0) return;
+    final message = _messages[index];
+    final annotation = message.annotations
+        .where((a) => a.id == annotationId)
+        .firstOrNull;
+    if (annotation == null || message.answerFor(annotation) == null) return;
+    if (message.readAnnotationIds.contains(annotationId)) return;
+    final updated = message.copyWith(
+      readAnnotationIds: Set<String>.unmodifiable({
+        ...message.readAnnotationIds,
+        annotationId,
+      }),
+    );
+    _messages[index] = updated;
+    unawaited(_safeSave(updated));
+    _notify();
+  }
+
   /// 在一段已完成的助手回答的整段文本上创建标注（任意字符范围，可跨段/重叠）。
   /// 返回新标注；消息/选区无效返回 null。
   Annotation? addAnnotation({

@@ -52,6 +52,9 @@ void main() {
     // 回答增量：提示词要求解释/补充原文没有的信息，不复述原文。
     expect(prompt, contains('补充原文没有的信息'));
     expect(prompt, contains('不要复述或改写原文句子'));
+    // 回答展示分层：先一句通俗结论，再给依据。
+    expect(prompt, contains('先用一句通俗的话直接给结论'));
+    expect(prompt, contains('给依据或例子'));
     expect(prompt, isNot(contains('a2')));
     expect(prompt, isNot(contains('a3')));
     expect(prompt, isNot(contains('纯高亮片段')));
