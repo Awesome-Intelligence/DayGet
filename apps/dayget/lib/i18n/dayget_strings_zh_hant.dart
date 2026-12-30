@@ -80,8 +80,8 @@ class _ZhHantDayGetStrings extends _ZhDayGetStrings {
   @override
   List<String> get emptyChatPresets => const [
     '勞動合約試用期？',
-    '薪資單扣款合理嗎？',
-    '體檢結節要緊嗎？',
+    '社保斷繳有影響嗎？',
+    '天空為什麼是藍的？',
   ];
   @override
   String get examplePresetsLabel => '也可以直接問';
@@ -114,11 +114,11 @@ class _ZhHantDayGetStrings extends _ZhDayGetStrings {
   @override
   String get answerLabel => '回答';
   @override
-  String get pureHighlightNoQuestion => '純高亮（沒有問題，不參與批問）';
+  String get noQuestionYetLabel => '還沒有提問';
   @override
   String get noAnswerYetPrompt => '還沒有回答，點「批問」可一起問';
   @override
-  String orphanSectionTitle(int count) => '未定位標註（$count）';
+  String orphanSectionTitle(int count) => '找不到原文的標註（$count）';
   @override
   String questionLine(String question) => '問題：$question';
   @override
@@ -158,19 +158,21 @@ class _ZhHantDayGetStrings extends _ZhDayGetStrings {
   @override
   String get composerNeedQuestionHint => '寫下問題後點標註';
   @override
+  String get quoteExpandLabel => '展開完整引用';
+  @override
   List<String> get composerQuickQuestions => const ['解釋一下', '舉個例子', '為什麼'];
   @override
   String get importDocumentLabel => '匯入文件';
   @override
   String get annotationListEmptyHint => '還沒有標註：在 AI 回答上劃一句試試';
   @override
-  String get pureHighlightListLabel => '純高亮（沒有問題）';
-  @override
   String get noAnswerYet => '還沒有回答';
   @override
-  String get unansweredLabel => '未回答';
+  String get unansweredLabel => '未答';
   @override
   String get unreadLabel => '未讀';
+  @override
+  String get readLabel => '已讀';
   @override
   String get swipeDeleteHint => '左滑或長按標註可刪除';
   @override
@@ -183,7 +185,7 @@ class _ZhHantDayGetStrings extends _ZhDayGetStrings {
     int answered,
     int unanswered,
     int highlights,
-  ) => '共 $total 條標註：$answered 條已答 · $unanswered 條未答 · $highlights 條純高亮';
+  ) => '共 $total 條標註：$answered 條已答 · $unanswered 條未答 · $highlights 條還沒有提問';
   @override
   String get reviewOnlyUnanswered => '只看未答';
   @override
@@ -195,9 +197,9 @@ class _ZhHantDayGetStrings extends _ZhDayGetStrings {
   @override
   String get busyRetry => '目前正忙，請稍後再試';
   @override
-  String get messageNotAnnotatable => '這則訊息暫不可標註';
+  String get messageNotAnnotatable => '這則訊息不能劃線提問';
   @override
-  String get noAnnotationsToAsk => '沒有可批問的標註';
+  String get noAnnotationsToAsk => '還沒有帶問題的標註';
   @override
   String batchFailed(String errorMessage) =>
       '批問失敗：$errorMessage（標註和問題已保留，可稍後重試）';

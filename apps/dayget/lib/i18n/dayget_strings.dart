@@ -85,7 +85,7 @@ abstract class DayGetStrings extends AppStrings {
   String get deleteAction;
   String get questionLabel;
   String get answerLabel;
-  String get pureHighlightNoQuestion;
+  String get noQuestionYetLabel;
   String get noAnswerYetPrompt;
   String orphanSectionTitle(int count);
   String questionLine(String question);
@@ -110,6 +110,7 @@ abstract class DayGetStrings extends AppStrings {
   String get composerHighlightOnly;
   String get composerSubmit;
   String get composerNeedQuestionHint;
+  String get quoteExpandLabel;
   List<String> get composerQuickQuestions;
 
   // 文档消息
@@ -118,10 +119,10 @@ abstract class DayGetStrings extends AppStrings {
 
   // 标注清单页
   String get annotationListEmptyHint;
-  String get pureHighlightListLabel;
   String get noAnswerYet;
   String get unansweredLabel;
   String get unreadLabel;
+  String get readLabel;
   String get swipeDeleteHint;
   String get deleteHintDismiss;
   String get reviewSummaryTitle;
@@ -283,8 +284,8 @@ class _ZhDayGetStrings extends DayGetStrings {
   @override
   List<String> get emptyChatPresets => const [
     '劳动合同试用期？',
-    '工资条扣款合理吗？',
-    '体检结节要紧吗？',
+    '社保断缴有影响吗？',
+    '天空为什么是蓝的？',
   ];
   @override
   String get examplePresetsLabel => '也可以直接问';
@@ -318,11 +319,11 @@ class _ZhDayGetStrings extends DayGetStrings {
   @override
   String get answerLabel => '回答';
   @override
-  String get pureHighlightNoQuestion => '纯高亮（没有问题，不参与批问）';
+  String get noQuestionYetLabel => '还没有提问';
   @override
   String get noAnswerYetPrompt => '还没有回答，点「批问」可一起问';
   @override
-  String orphanSectionTitle(int count) => '未定位标注（$count）';
+  String orphanSectionTitle(int count) => '找不到原文的标注（$count）';
   @override
   String questionLine(String question) => '问题：$question';
   @override
@@ -365,6 +366,8 @@ class _ZhDayGetStrings extends DayGetStrings {
   @override
   String get composerNeedQuestionHint => '写下问题后点标注';
   @override
+  String get quoteExpandLabel => '展开完整引用';
+  @override
   List<String> get composerQuickQuestions => const ['解释一下', '举个例子', '为什么'];
 
   @override
@@ -375,13 +378,13 @@ class _ZhDayGetStrings extends DayGetStrings {
   @override
   String get annotationListEmptyHint => '还没有标注：在 AI 回答上划一句试试';
   @override
-  String get pureHighlightListLabel => '纯高亮（没有问题）';
-  @override
   String get noAnswerYet => '还没有回答';
   @override
-  String get unansweredLabel => '未回答';
+  String get unansweredLabel => '未答';
   @override
   String get unreadLabel => '未读';
+  @override
+  String get readLabel => '已读';
   @override
   String get swipeDeleteHint => '左滑或长按标注可删除';
   @override
@@ -394,7 +397,7 @@ class _ZhDayGetStrings extends DayGetStrings {
     int answered,
     int unanswered,
     int highlights,
-  ) => '共 $total 条标注：$answered 条已答 · $unanswered 条未答 · $highlights 条纯高亮';
+  ) => '共 $total 条标注：$answered 条已答 · $unanswered 条未答 · $highlights 条还没有提问';
   @override
   String get reviewOnlyUnanswered => '只看未答';
   @override
@@ -409,9 +412,9 @@ class _ZhDayGetStrings extends DayGetStrings {
   @override
   String get messageNotFound => '找不到这条消息';
   @override
-  String get messageNotAnnotatable => '这条消息暂不可标注';
+  String get messageNotAnnotatable => '这条消息不能划线提问';
   @override
-  String get noAnnotationsToAsk => '没有可批问的标注';
+  String get noAnnotationsToAsk => '还没有带问题的标注';
   @override
   String get cancelled => '已取消';
   @override

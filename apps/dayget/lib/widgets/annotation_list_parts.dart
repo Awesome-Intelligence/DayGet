@@ -65,11 +65,17 @@ class ReviewSummaryCard extends StatelessWidget {
                   ),
                 ),
               ),
-              TextActionButton(
-                key: const ValueKey('list-review-filter'),
-                text: onlyUnanswered ? s.reviewShowAll : s.reviewOnlyUnanswered,
-                enabled: unanswered > 0 || onlyUnanswered,
-                onPressed: onToggleFilter,
+              // 可点筛选样式：未选中灰胶囊、选中墨色反白胶囊（底座 KitFilterChip）。
+              Opacity(
+                opacity: (unanswered > 0 || onlyUnanswered) ? 1 : 0.45,
+                child: KitFilterChip(
+                  key: const ValueKey('list-review-filter'),
+                  title: s.reviewOnlyUnanswered,
+                  isSelected: onlyUnanswered,
+                  onTap: () {
+                    if (unanswered > 0 || onlyUnanswered) onToggleFilter();
+                  },
+                ),
               ),
             ],
           ),
@@ -105,35 +111,6 @@ class SwipeDeleteBackground extends StatelessWidget {
             style: tokens.textTheme.labelLarge?.copyWith(color: scheme.onError),
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// 折叠后可见的状态小圆点：未回答（空心）/ 未读（实心）；不只靠颜色，带语义标签。
-class StatusDot extends StatelessWidget {
-  const StatusDot({super.key, required this.label, required this.outlined});
-
-  final String label;
-  final bool outlined;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = KitTheme.of(context);
-    final color = tokens.colorScheme.primary;
-    return Semantics(
-      label: label,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4),
-        child: Container(
-          width: 8,
-          height: 8,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: outlined ? null : color,
-            border: outlined ? Border.all(color: color, width: 1.5) : null,
-          ),
-        ),
       ),
     );
   }

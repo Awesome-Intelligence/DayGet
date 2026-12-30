@@ -4,6 +4,7 @@ import 'package:kit/kit_ui.dart'
     show
         AppNotice,
         Header,
+        KitFilterChip,
         KitStringsScope,
         KitTheme,
         NoticeSeverity,
@@ -36,8 +37,9 @@ class AnnotationJumpTarget {
 
 /// 标注清单页：只看标注复习 —— 默认折叠成一行摘要（先看问了什么），
 /// 点开展开问题 + 回答（结论/依据分层）；分组标题用对话主题；按「日期 · 主题」
-/// 分组；未回答/未读折叠后可见小圆点；左滑或长按菜单删除（首次轻提示）；
-/// 底部复习小结与「只看未答」筛选入口（全部基于真实数据）。
+/// 分组；折叠行用统一状态小字标签（未答/未读/已读/还没有提问），纯高亮折叠态
+/// 即带半句前后文；左滑或长按菜单删除（首次轻提示）；底部复习小结与可点筛选样式的
+/// 「只看未答」（全部基于真实数据）。
 class AnnotationListPage extends StatefulWidget {
   const AnnotationListPage({super.key, required this.controller});
 
@@ -314,11 +316,17 @@ class _AnnotationListPageState extends State<AnnotationListPage> {
     final messageId = entry.message.id;
     final hasQuestion = annotation.hasQuestion;
     final hasAnswer = entry.answer != null;
-    final unanswered = hasQuestion && !hasAnswer;
     final unread =
         hasQuestion &&
         hasAnswer &&
         !controller.isAnswerRead(messageId, annotation.id);
+    final status = !hasQuestion
+        ? AnnotationStatusKind.highlightOnly
+        : !hasAnswer
+        ? AnnotationStatusKind.unanswered
+        : unread
+        ? AnnotationStatusKind.unread
+        : AnnotationStatusKind.read;
     return Dismissible(
       key: ValueKey('list-dismiss-${annotation.id}'),
       direction: DismissDirection.endToStart,
@@ -329,8 +337,7 @@ class _AnnotationListPageState extends State<AnnotationListPage> {
       child: _AnnotationListCard(
         entry: entry,
         expanded: _expandedIds.contains(annotation.id),
-        unanswered: unanswered,
-        unread: unread,
+        status: status,
         generating: controller.batchBusyMessageId == messageId,
         busy: controller.batchBusyMessageId != null,
         batchError: controller.batchErrorFor(messageId),
@@ -468,8 +475,7 @@ class _AnnotationListCard extends StatelessWidget {
   const _AnnotationListCard({
     required this.entry,
     required this.expanded,
-    required this.unanswered,
-    required this.unread,
+    required this.status,
     required this.generating,
     required this.busy,
     required this.batchError,
@@ -481,8 +487,7 @@ class _AnnotationListCard extends StatelessWidget {
 
   final _AnnotationEntry entry;
   final bool expanded;
-  final bool unanswered;
-  final bool unread;
+  final AnnotationStatusKind status;
   final bool generating;
   final bool busy;
   final String? batchError;
@@ -530,18 +535,12 @@ class _AnnotationListCard extends StatelessWidget {
                       ),
                     ),
                   ),
-                  if (unanswered)
-                    StatusDot(
-                      key: ValueKey('list-dot-unanswered-${annotation.id}'),
-                      label: s.unansweredLabel,
-                      outlined: true,
+                  AnnotationStatusLabel(
+                    key: ValueKey(
+                      'list-status-${status.name}-${annotation.id}',
                     ),
-                  if (unread)
-                    StatusDot(
-                      key: ValueKey('list-dot-unread-${annotation.id}'),
-                      label: s.unreadLabel,
-                      outlined: false,
-                    ),
+                    kind: status,
+                  ),
                   const SizedBox(width: 4),
                   // 展开/收起用上下箭头；跳回原文是独立动作（见展开区按钮）。
                   Icon(
@@ -551,6 +550,18 @@ class _AnnotationListCard extends StatelessWidget {
                   ),
                 ],
               ),
+              // 纯高亮折叠态就给半句前后文，不必展开。
+              if (!annotation.hasQuestion && !expanded) ...[
+                const SizedBox(height: 4),
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(end: 6),
+                  child: AnnotationContextText(
+                    annotation: annotation,
+                    maxLines: 1,
+                    contextChars: 12,
+                  ),
+                ),
+              ],
               if (expanded) ...[
                 SizedBox(height: themedSpace(context, 8)),
                 Padding(
@@ -578,13 +589,6 @@ class _AnnotationListCard extends StatelessWidget {
                             onRetry: onRetry,
                           ),
                       ] else ...[
-                        Text(
-                          s.pureHighlightListLabel,
-                          style: tokens.textTheme.bodyMedium?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
                         AnnotationContextText(annotation: annotation),
                       ],
                       const SizedBox(height: 4),

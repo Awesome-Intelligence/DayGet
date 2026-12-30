@@ -156,6 +156,18 @@ class _AnnotatedAnswerState extends State<AnnotatedAnswer>
     await widget.onContinueAsk?.call(annotation.quote);
   }
 
+  AnnotationStatusKind _statusFor(Annotation annotation) {
+    if (!annotation.hasQuestion) return AnnotationStatusKind.highlightOnly;
+    if (widget.message.answerFor(annotation) == null) {
+      return AnnotationStatusKind.unanswered;
+    }
+    final read = widget.controller.isAnswerRead(
+      widget.message.id,
+      annotation.id,
+    );
+    return read ? AnnotationStatusKind.read : AnnotationStatusKind.unread;
+  }
+
   void _addHighlight(AnnotationRange range) {
     final added = widget.controller.addAnnotation(
       messageId: widget.message.id,
@@ -313,6 +325,7 @@ class _AnnotatedAnswerState extends State<AnnotatedAnswer>
                           ),
                           annotation: ordered[i],
                           answer: message.answerFor(ordered[i]),
+                          status: _statusFor(ordered[i]),
                           onFocusOriginal: () => _focusOriginal(ordered[i]),
                           onDelete: () => unawaited(_confirmDelete(ordered[i])),
                           onCollapse: () => _toggleAnnotation(ordered[i]),
@@ -323,7 +336,7 @@ class _AnnotatedAnswerState extends State<AnnotatedAnswer>
                         AnnotationRow(
                           key: ValueKey('annotation-badge-${ordered[i].id}'),
                           annotation: ordered[i],
-                          answered: message.answerFor(ordered[i]) != null,
+                          status: _statusFor(ordered[i]),
                           onTap: () => _toggleAnnotation(ordered[i]),
                           onLongPress: () =>
                               unawaited(_confirmDelete(ordered[i])),

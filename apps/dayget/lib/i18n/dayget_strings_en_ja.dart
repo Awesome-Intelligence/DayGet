@@ -92,8 +92,8 @@ class _EnDayGetStrings extends DayGetStrings {
   @override
   List<String> get emptyChatPresets => const [
     'Probation period limits?',
-    'Paycheck deductions okay?',
-    'Nodule on my checkup?',
+    'Social security gap okay?',
+    'Why is the sky blue?',
   ];
   @override
   String get examplePresetsLabel => 'Or ask directly';
@@ -128,13 +128,13 @@ class _EnDayGetStrings extends DayGetStrings {
   @override
   String get answerLabel => 'Answer';
   @override
-  String get pureHighlightNoQuestion =>
-      'Highlight only (no question, not part of batch asking)';
+  String get noQuestionYetLabel => 'No question yet';
   @override
   String get noAnswerYetPrompt =>
       'No answer yet. Tap "Ask" to ask them together';
   @override
-  String orphanSectionTitle(int count) => 'Unanchored annotations ($count)';
+  String orphanSectionTitle(int count) =>
+      'Annotations not found in text ($count)';
   @override
   String questionLine(String question) => 'Question: $question';
   @override
@@ -178,6 +178,8 @@ class _EnDayGetStrings extends DayGetStrings {
   @override
   String get composerNeedQuestionHint => 'Write a question, then tap Annotate';
   @override
+  String get quoteExpandLabel => 'Show full quote';
+  @override
   List<String> get composerQuickQuestions => const [
     'Explain',
     'Give an example',
@@ -193,13 +195,13 @@ class _EnDayGetStrings extends DayGetStrings {
   String get annotationListEmptyHint =>
       'No annotations yet — highlight a sentence in an AI answer to start';
   @override
-  String get pureHighlightListLabel => 'Highlight only (no question)';
-  @override
   String get noAnswerYet => 'No answer yet';
   @override
   String get unansweredLabel => 'Unanswered';
   @override
   String get unreadLabel => 'Unread';
+  @override
+  String get readLabel => 'Read';
   @override
   String get swipeDeleteHint =>
       'Swipe left or long-press an annotation to delete';
@@ -214,7 +216,7 @@ class _EnDayGetStrings extends DayGetStrings {
     int unanswered,
     int highlights,
   ) =>
-      '$total annotations: $answered answered · $unanswered unanswered · $highlights highlights only';
+      '$total annotations: $answered answered · $unanswered unanswered · $highlights no question yet';
   @override
   String get reviewOnlyUnanswered => 'Unanswered only';
   @override
@@ -229,9 +231,9 @@ class _EnDayGetStrings extends DayGetStrings {
   @override
   String get messageNotFound => 'Message not found';
   @override
-  String get messageNotAnnotatable => 'This message cannot be annotated';
+  String get messageNotAnnotatable => "This message can't be highlighted";
   @override
-  String get noAnnotationsToAsk => 'No annotations to ask about';
+  String get noAnnotationsToAsk => 'No annotations with questions yet';
   @override
   String get cancelled => 'Cancelled';
   @override
@@ -457,8 +459,8 @@ class _JaDayGetStrings extends DayGetStrings {
   @override
   List<String> get emptyChatPresets => const [
     '試用期間の上限は？',
-    '給与明細の控除は？',
-    '健康診断の結節は？',
+    '社会保険の空白は影響ある？',
+    '空はなぜ青い？',
   ];
   @override
   String get examplePresetsLabel => 'そのまま質問するなら';
@@ -492,11 +494,11 @@ class _JaDayGetStrings extends DayGetStrings {
   @override
   String get answerLabel => '回答';
   @override
-  String get pureHighlightNoQuestion => 'ハイライトのみ（質問なし、一括質問対象外）';
+  String get noQuestionYetLabel => 'まだ質問なし';
   @override
   String get noAnswerYetPrompt => 'まだ回答はありません。「一括質問」でまとめて聞けます';
   @override
-  String orphanSectionTitle(int count) => '位置不明の注釈（$count）';
+  String orphanSectionTitle(int count) => '原文が見つからない注釈（$count）';
   @override
   String questionLine(String question) => '質問：$question';
   @override
@@ -539,6 +541,8 @@ class _JaDayGetStrings extends DayGetStrings {
   @override
   String get composerNeedQuestionHint => '質問を書いてから「注釈」をタップ';
   @override
+  String get quoteExpandLabel => '引用全文を表示';
+  @override
   List<String> get composerQuickQuestions => const ['説明して', '例を挙げて', 'なぜ？'];
 
   @override
@@ -549,13 +553,13 @@ class _JaDayGetStrings extends DayGetStrings {
   @override
   String get annotationListEmptyHint => '注釈はまだありません：AI の回答で文をなぞってみましょう';
   @override
-  String get pureHighlightListLabel => 'ハイライトのみ（質問なし）';
-  @override
   String get noAnswerYet => 'まだ回答はありません';
   @override
   String get unansweredLabel => '未回答';
   @override
   String get unreadLabel => '未読';
+  @override
+  String get readLabel => '既読';
   @override
   String get swipeDeleteHint => '左スワイプまたは長押しで注釈を削除';
   @override
@@ -568,7 +572,7 @@ class _JaDayGetStrings extends DayGetStrings {
     int answered,
     int unanswered,
     int highlights,
-  ) => '注釈 $total 件：回答済み $answered · 未回答 $unanswered · ハイライトのみ $highlights';
+  ) => '注釈 $total 件：回答済み $answered · 未回答 $unanswered · まだ質問なし $highlights';
   @override
   String get reviewOnlyUnanswered => '未回答のみ';
   @override
@@ -583,9 +587,9 @@ class _JaDayGetStrings extends DayGetStrings {
   @override
   String get messageNotFound => 'このメッセージは見つかりません';
   @override
-  String get messageNotAnnotatable => 'このメッセージは注釈できません';
+  String get messageNotAnnotatable => 'このメッセージはなぞれません';
   @override
-  String get noAnnotationsToAsk => '一括質問できる注釈がありません';
+  String get noAnnotationsToAsk => '質問付きの注釈はまだありません';
   @override
   String get cancelled => 'キャンセルしました';
   @override

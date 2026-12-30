@@ -13,19 +13,20 @@ import '../chat/conversation_message.dart';
 import '../i18n/dayget_strings.dart';
 import 'annotation_common.dart';
 
-/// 收起的标注入口：纵向单行清单（问/高亮小标记 + 摘要 + 展开箭头），
-/// 点开展开大卡片，长按删除；不再用 Wrap 堆芯片。
+/// 收起的标注入口：纵向单行清单（问/高亮小标记 + 摘要/纯高亮前后文 +
+/// 统一状态小字标签 + 展开箭头），点开展开大卡片，长按删除；不再用 Wrap 堆芯片。
+/// 纯高亮折叠态即带半句前后文，不必展开；状态与清单页共用 [AnnotationStatusLabel]。
 class AnnotationRow extends StatelessWidget {
   const AnnotationRow({
     super.key,
     required this.annotation,
-    required this.answered,
+    required this.status,
     required this.onTap,
     required this.onLongPress,
   });
 
   final Annotation annotation;
-  final bool answered;
+  final AnnotationStatusKind status;
   final VoidCallback onTap;
   final VoidCallback onLongPress;
 
@@ -33,9 +34,6 @@ class AnnotationRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = KitTheme.of(context);
     final scheme = tokens.colorScheme;
-    final summary = annotation.hasQuestion
-        ? annotation.question!
-        : '「${annotation.quote}」';
     return Material(
       color: scheme.surface.withValues(alpha: tokens.isDark ? 0.45 : 0.72),
       borderRadius: tokens.shapes.small,
@@ -52,23 +50,31 @@ class AnnotationRow extends StatelessWidget {
                 AnnotationTagBadge(hasQuestion: annotation.hasQuestion),
                 SizedBox(width: themedSpace(context, 8)),
                 Expanded(
-                  child: Text(
-                    summary,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: tokens.textTheme.bodyMedium?.copyWith(
-                      color: scheme.onSurface,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
+                  child: annotation.hasQuestion
+                      ? Text(
+                          annotation.question!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: tokens.textTheme.bodyMedium?.copyWith(
+                            color: scheme.onSurface,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        )
+                      : AnnotationContextText(
+                          annotation: annotation,
+                          maxLines: 1,
+                          contextChars: 12,
+                        ),
                 ),
-                if (answered) ...[
-                  const SizedBox(width: 6),
-                  Icon(Icons.check_circle, size: 15, color: scheme.primary),
-                ],
+                const SizedBox(width: 6),
+                AnnotationStatusLabel(
+                  key: ValueKey('annotation-status-${annotation.id}'),
+                  kind: status,
+                ),
                 const SizedBox(width: 2),
+                // 折叠 → 点开为展开：与清单页统一用向下箭头（展开/收起语义）。
                 Icon(
-                  Icons.chevron_right,
+                  Icons.expand_more,
                   size: 18,
                   color: scheme.onSurfaceVariant,
                 ),
@@ -88,6 +94,7 @@ class AnnotationExpansionCard extends StatelessWidget {
     super.key,
     required this.annotation,
     required this.answer,
+    required this.status,
     required this.onFocusOriginal,
     required this.onDelete,
     required this.onCollapse,
@@ -96,6 +103,7 @@ class AnnotationExpansionCard extends StatelessWidget {
 
   final Annotation annotation;
   final AnnotationAnswer? answer;
+  final AnnotationStatusKind status;
   final VoidCallback onFocusOriginal;
   final VoidCallback onDelete;
   final VoidCallback onCollapse;
@@ -133,6 +141,12 @@ class AnnotationExpansionCard extends StatelessWidget {
                       ),
                     ),
                   ),
+                  const SizedBox(width: 6),
+                  AnnotationStatusLabel(
+                    key: ValueKey('annotation-expansion-status-${annotation.id}'),
+                    kind: status,
+                  ),
+                  const SizedBox(width: 2),
                   SimpleMenuButton(
                     key: ValueKey('annotation-menu-${annotation.id}'),
                     contentDescription: strings.moreOptions,
@@ -163,19 +177,7 @@ class AnnotationExpansionCard extends StatelessWidget {
                 const SizedBox(height: 4),
                 Padding(
                   padding: const EdgeInsetsDirectional.only(end: 8),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        s.pureHighlightNoQuestion,
-                        style: tokens.textTheme.bodySmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      AnnotationContextText(annotation: annotation),
-                    ],
-                  ),
+                  child: AnnotationContextText(annotation: annotation),
                 ),
               ],
               if (answer != null) ...[
