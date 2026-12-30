@@ -156,14 +156,14 @@ class _DayGetAppState extends State<DayGetApp> {
   );
   /// 同意按服务商隔离：换服务商 = 换数据接收方，必须重新征求同意。
   /// 旧版泛称同意（`aiConsentGiven`）不迁移，用户会看到点明接收方的新文案再确认一次。
-  AiConsentController _newConsent(ModelProvider provider) =>
+  AiConsentController _newConsent(String presetId) =>
       AiConsentController(
         read: _storage.aiConsent.read,
         write: _storage.aiConsent.write,
-        consentKey: 'aiConsentGiven.${provider.id}',
+        consentKey: 'aiConsentGiven.$presetId',
       );
-  late AiConsentController _consent = _newConsent(_aiConfig.config.provider);
-  late String _consentProviderId = _aiConfig.config.provider.id;
+  late AiConsentController _consent = _newConsent(_aiConfig.config.presetId);
+  late String _consentProviderId = _aiConfig.config.presetId;
   late AgentRuntime _runtime;
   late AiAvailabilityController _availability;
   late final ConversationController _chat;
@@ -186,11 +186,12 @@ class _DayGetAppState extends State<DayGetApp> {
       AgentMode.local,
       apiKey: apiKey,
       provider: config.provider,
+      baseUrl: config.effectiveBaseUrl.isEmpty ? null : config.effectiveBaseUrl,
     );
   }
 
   String _signature(AiConfig config, String key) =>
-      '${config.provider.id}|${config.model}|$key';
+      '${config.presetId}|${config.effectiveBaseUrl}|${config.model}|$key';
 
   @override
   void initState() {
@@ -218,13 +219,13 @@ class _DayGetAppState extends State<DayGetApp> {
   /// 设置页改了服务商 / 模型 / API Key：更新可用性状态并重建对话 runtime
   /// （不重启 app 生效；注入的替身运行时只换 skill 模型）。
   void _onAiConfigChanged() {
-    if (_aiConfig.config.provider.id != _consentProviderId) {
+    if (_aiConfig.config.presetId != _consentProviderId) {
       // 接收方变了：换一副按新服务商隔离的同意门与可用性控制器，
       // 未对新服务商同意前 AI 不可用（设置页/对话页会看到未同意状态）。
       final oldConsent = _consent;
       final oldAvailability = _availability;
-      _consentProviderId = _aiConfig.config.provider.id;
-      _consent = _newConsent(_aiConfig.config.provider);
+      _consentProviderId = _aiConfig.config.presetId;
+      _consent = _newConsent(_aiConfig.config.presetId);
       _availability = AiAvailabilityController(
         consent: _consent,
         configured: _isConfigured,
@@ -522,8 +523,7 @@ class _DayGetShellState extends State<_DayGetShell> {
                       availability: widget.availability!,
                       documentPicker: widget.documentPicker,
                       aiProviderName:
-                          aiProviderLabels[widget.aiConfig?.config.provider] ??
-                          'AI',
+                          widget.aiConfig?.config.providerLabel ?? 'AI',
                     )
                   else
                     const SizedBox.shrink(),

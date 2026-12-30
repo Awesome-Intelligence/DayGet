@@ -413,6 +413,10 @@ class _EnDayGetStrings extends DayGetStrings {
   @override
   String get storageMemoryNotice =>
       'Local storage is unavailable, so this session will not be saved and will be lost on restart.';
+  @override
+  String get aiBaseUrlTitle => 'Endpoint URL';
+  @override
+  String get aiBaseUrlNotSet => 'Not set';
 }
 
 class _JaDayGetStrings extends DayGetStrings {
@@ -792,4 +796,8 @@ class _JaDayGetStrings extends DayGetStrings {
   String get storageLoadFailed => '履歴を読み込めませんでした。元のファイルは上書きされておらず、新しい会話は利用できます。復旧が必要な場合はアプリデータを保持してください。';
   @override
   String get storageMemoryNotice => 'ローカルストレージにアクセスできないため、このセッションは保存されず、再起動で失われます。';
+  @override
+  String get aiBaseUrlTitle => 'エンドポイント URL';
+  @override
+  String get aiBaseUrlNotSet => '未入力';
 }

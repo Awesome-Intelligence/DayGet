@@ -346,4 +346,8 @@ class _ZhHantDayGetStrings extends _ZhDayGetStrings {
   String get storageLoadFailed => '歷史記錄讀取失敗，原檔案未被覆蓋；新對話仍可正常使用。如需恢復，請聯絡支援並保留應用資料。';
   @override
   String get storageMemoryNotice => '目前無法存取本機儲存，本次記錄不會保存，重新啟動應用後將遺失。';
+  @override
+  String get aiBaseUrlTitle => '端點地址';
+  @override
+  String get aiBaseUrlNotSet => '未填寫';
 }

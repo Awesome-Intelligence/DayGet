@@ -36,9 +36,11 @@ class AiConnectionRequest {
     required this.provider,
     required this.apiKey,
     required this.model,
+    this.baseUrl = '',
   });
 
   final ModelProvider provider;
+  final String baseUrl;
   final String apiKey;
   final String model;
 }
@@ -64,7 +66,7 @@ class HttpAiConnectionTester implements AiConnectionTester {
     if (key.isEmpty || model.isEmpty) {
       return const AiConnectionResult(AiConnectionOutcome.invalidConfig);
     }
-    final endpoint = _endpointFor(request.provider, model, key);
+    final endpoint = _endpointFor(request.provider, model, key, request.baseUrl);
     if (endpoint == null) {
       return const AiConnectionResult(AiConnectionOutcome.invalidConfig);
     }
@@ -109,7 +111,7 @@ class HttpAiConnectionTester implements AiConnectionTester {
     );
   }
 
-  _Endpoint? _endpointFor(ModelProvider provider, String model, String key) {
+  _Endpoint? _endpointFor(ModelProvider provider, String model, String key, String baseUrl) {
     switch (provider) {
       case ModelProvider.anthropic:
         return _Endpoint(
@@ -157,9 +159,22 @@ class HttpAiConnectionTester implements AiConnectionTester {
             'generationConfig': {'maxOutputTokens': 1},
           },
         );
+      case ModelProvider.openAiCompatible:
+        final root = baseUrl.trim().replaceAll(RegExp(r'/+$'), '');
+        if (root.isEmpty) return null;
+        return _Endpoint(
+          uri: Uri.parse('$root/chat/completions'),
+          headers: {'authorization': 'Bearer $key'},
+          body: {
+            'model': model,
+            'max_tokens': 1,
+            'messages': [
+              {'role': 'user', 'content': 'ping'},
+            ],
+          },
+        );
       case ModelProvider.bedrock:
       case ModelProvider.openAiResponses:
-      case ModelProvider.openAiCompatible:
         return null;
     }
   }
