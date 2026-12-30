@@ -73,6 +73,8 @@ class ConversationController extends ChangeNotifier {
   bool _disposed = false;
   int _nextSeq = 1;
   bool _busy = false;
+  StreamSubscription<AgentEvent>? _activeSub;
+  bool _stopRequested = false;
   String? _batchBusyMessageId;
   final Map<String, String> _batchError = <String, String>{};
   final Map<String, String> _batchInfo = <String, String>{};
@@ -279,25 +281,85 @@ class ConversationController extends ChangeNotifier {
   }
 
   /// 发送一条用户消息并流式接收回复；返回时整轮已完成（成功或已落错误消息）。
-  Future<void> send(String input) async {
+  Future<void> send(String input) => _send(input);
+
+  /// 重试最近一次失败的提问：移除错误消息后重发原问题，不重复落用户消息。
+  Future<void> retryLastFailed() async {
+    if (busy || _disposed) return;
+    await load();
+    for (var i = _messages.length - 1; i >= 0; i--) {
+      if (_messages[i].role != MessageRole.error) continue;
+      // 错误消息之前最近的用户消息就是要重发的问题。
+      for (var j = i - 1; j >= 0; j--) {
+        if (_messages[j].role == MessageRole.user) {
+          final question = _messages[j].text;
+          _messages.removeAt(i);
+          _notify();
+          await _send(question, reuseLastUserMessage: true);
+          return;
+        }
+      }
+      return;
+    }
+  }
+
+  /// 停止正在生成的回复：取消流订阅，已生成的部分保留为完成消息；
+  /// 还没有任何内容时落一条「已取消」系统提示。
+  void stopGenerating() {
+    if (!_busy) return;
+    _stopRequested = true;
+    unawaited(_activeSub?.cancel());
+  }
+
+  /// 原始错误 → 用户能懂的分类文案（原始信息不直达界面）。
+  String _userErrorMessage(String raw) {
+    // i18n:allow: 错误分类关键词（匹配服务商原始错误文本，非界面文案）
+    final lower = raw.toLowerCase();
+    bool has(List<String> keys) => keys.any(lower.contains);
+    // i18n:allow: 错误分类关键词（匹配原始错误文本，非界面文案）
+    if (has(['401', '403', 'unauthorized', 'invalid api key', 'api key', 'authentication', 'permission', '鉴权', '无权限'])) {
+      return _strings.aiErrorAuth;
+    }
+    // i18n:allow: 错误分类关键词（匹配原始错误文本，非界面文案）
+    if (has(['429', 'rate limit', 'rate_limit', 'quota', 'too many requests', '额度', '太频繁'])) {
+      return _strings.aiErrorRateLimit;
+    }
+    // i18n:allow: 错误分类关键词（匹配原始错误文本，非界面文案）
+    if (has(['socket', 'timeout', 'timed out', 'connection', 'network', 'dns', 'handshake', '网络', '超时', '断开'])) {
+      return _strings.aiErrorNetwork;
+    }
+    if (has(['500', '502', '503', '504', 'server error', 'overloaded', 'unavailable'])) {
+      return _strings.aiErrorServer;
+    }
+    return _strings.aiErrorGeneric;
+  }
+
+  Future<void> _send(String input, {bool reuseLastUserMessage = false}) async {
     final text = input.trim();
     if (text.isEmpty || busy || _disposed) return;
     await load();
     if (_disposed) return;
 
     _busy = true;
+    _stopRequested = false;
     // 发送前取历史：本轮输入还不算历史（旧 → 新，交给 kit-agent 的 history）。
-    final history = _modelHistory();
-    final user = ConversationMessage(
-      id: _nextId(),
-      seq: _nextSeq++,
-      role: MessageRole.user,
-      text: text,
-      createdAt: DateTime.now(),
-    );
-    _messages.add(user);
-    _notify();
-    unawaited(_safeSave(user));
+    // 重试时原问题已在历史里，剔除最后一条同文用户消息避免重复喂给模型。
+    var history = _modelHistory();
+    if (reuseLastUserMessage && history.isNotEmpty) {
+      history = history.sublist(0, history.length - 1);
+    }
+    if (!reuseLastUserMessage) {
+      final user = ConversationMessage(
+        id: _nextId(),
+        seq: _nextSeq++,
+        role: MessageRole.user,
+        text: text,
+        createdAt: DateTime.now(),
+      );
+      _messages.add(user);
+      _notify();
+      unawaited(_safeSave(user));
+    }
 
     var assistant = ConversationMessage(
       id: _nextId(),
@@ -312,46 +374,78 @@ class ConversationController extends ChangeNotifier {
 
     String? errorMessage;
     var resultText = '';
-    try {
-      await for (final event in _session.send(
-        _withDocumentContext(text),
-        history: history,
-      )) {
-        if (_disposed) break;
-        switch (event) {
-          case AgentEventText(:final text):
-            assistant = assistant.copyWith(text: assistant.text + text);
-            _replace(assistant);
-            _notify();
-          case AgentEventResult(:final text):
-            resultText = text;
-          case AgentEventError(:final message):
-            errorMessage = message;
-          case AgentEventToolUse() ||
-              AgentEventToolDone() ||
-              AgentEventToolFailed():
-            // V1 对话 skill 不挂工具；即使运行时吐工具事件也不影响正文。
-            break;
-        }
-        if (errorMessage != null) break;
+    final done = Completer<void>();
+    _activeSub = _session
+        .send(_withDocumentContext(text), history: history)
+        .listen(
+          (event) {
+            if (_disposed || _stopRequested) return;
+            switch (event) {
+              case AgentEventText(:final text):
+                assistant = assistant.copyWith(text: assistant.text + text);
+                _replace(assistant);
+                _notify();
+              case AgentEventResult(:final text):
+                resultText = text;
+              case AgentEventError(:final message):
+                errorMessage = message;
+                unawaited(_activeSub?.cancel());
+                if (!done.isCompleted) done.complete();
+              case AgentEventToolUse() ||
+                  AgentEventToolDone() ||
+                  AgentEventToolFailed():
+                // V1 对话 skill 不挂工具；即使运行时吐工具事件也不影响正文。
+                break;
+            }
+          },
+          onError: (Object e) {
+            errorMessage = e.toString();
+            if (!done.isCompleted) done.complete();
+          },
+          onDone: () {
+            if (!done.isCompleted) done.complete();
+          },
+          cancelOnError: true,
+        );
+    // 停止生成时订阅被取消，onDone 不再触发，用轮询兜底唤醒等待者。
+    unawaited(() async {
+      while (!done.isCompleted) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        if (_stopRequested && !done.isCompleted) done.complete();
       }
-    } catch (e) {
-      errorMessage = e.toString();
-    }
+    }());
+    await done.future;
+    _activeSub = null;
 
     if (_disposed) {
       _busy = false;
       return;
     }
 
-    if (errorMessage != null) {
-      // 丢弃半截助手气泡（不落盘），落一条 Error 终态消息说明原因。
+    if (_stopRequested) {
+      if (assistant.text.trim().isEmpty) {
+        _messages.remove(assistant);
+        addSystemMessage(_strings.cancelled);
+      } else {
+        // 已生成的部分保留为完成消息，可继续划线提问。
+        final cleaned = AIOutputCleaner.clean(assistant.text);
+        assistant = assistant.copyWith(
+          text: cleaned,
+          complete: true,
+          document: AnswerDocument.parse(cleaned, messageId: assistant.id),
+        );
+        _replace(assistant);
+        unawaited(_safeSave(assistant));
+      }
+    } else if (errorMessage != null) {
+      // 丢弃半截助手气泡（不落盘），落一条分类后的 Error 消息（可重试）。
       _messages.remove(assistant);
       final error = ConversationMessage(
         id: _nextId(),
         seq: assistant.seq,
         role: MessageRole.error,
-        text: errorMessage,
+        text: _userErrorMessage(errorMessage!),
+        createdAt: DateTime.now(),
       );
       _messages.add(error);
       unawaited(_safeSave(error));
@@ -564,7 +658,7 @@ class ConversationController extends ChangeNotifier {
     }
 
     if (errorMessage != null) {
-      final failure = _strings.batchFailed(errorMessage);
+      final failure = _strings.batchFailed(_userErrorMessage(errorMessage));
       _batchError[messageId] = failure;
       _batchBusyMessageId = null;
       _releaseRetiredSessions();

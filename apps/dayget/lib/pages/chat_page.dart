@@ -423,24 +423,19 @@ class ChatPageState extends State<ChatPage> {
                         ),
                       ),
                       SizedBox(width: themedSpace(context, 8)),
-                      FilledIconButton(
-                        icon: Icons.arrow_upward,
-                        tooltip: strings.send,
-                        enabled: !busy,
-                        onPressed: _send,
-                      ),
-                      if (busy) ...[
-                        SizedBox(width: themedSpace(context, 8)),
-                        SizedBox(
-                          width: 16,
-                          height: 16,
-                          // ui:allow-raw: 输入栏内联 16pt 小转圈，kit LoadingIndicator 为 48
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: tokens.colorScheme.primary,
-                          ),
+                      if (busy)
+                        FilledIconButton(
+                          key: const ValueKey('stop-generating-button'),
+                          icon: Icons.stop,
+                          tooltip: s.stopGenerating,
+                          onPressed: widget.controller.stopGenerating,
+                        )
+                      else
+                        FilledIconButton(
+                          icon: Icons.arrow_upward,
+                          tooltip: strings.send,
+                          onPressed: _send,
                         ),
-                      ],
                     ],
                   ),
                 ),

@@ -203,6 +203,18 @@ class _ZhHantDayGetStrings extends _ZhDayGetStrings {
   @override
   String get aiEmptyReply => 'AI 沒有返回內容，請重試';
   @override
+  String get aiErrorAuth => 'API Key 無效或沒有權限，請到設定檢查後重試';
+  @override
+  String get aiErrorRateLimit => '請求太頻繁或額度不足，請稍後再試';
+  @override
+  String get aiErrorNetwork => '網路連線失敗，請檢查網路後重試';
+  @override
+  String get aiErrorServer => 'AI 服務暫時不可用，請稍後再試';
+  @override
+  String get aiErrorGeneric => '發送失敗，請重試';
+  @override
+  String get stopGenerating => '停止生成';
+  @override
   String get busyRetry => '目前正忙，請稍後再試';
   @override
   String get messageNotAnnotatable => '這則訊息不能劃線提問';
