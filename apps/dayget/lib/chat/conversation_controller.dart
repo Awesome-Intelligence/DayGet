@@ -117,6 +117,9 @@ class ConversationController extends ChangeNotifier {
   /// 某条消息上次批问的回填摘要（含缺条/多余条数）；无返回 null。
   String? batchInfoFor(String messageId) => _batchInfo[messageId];
 
+  /// 是否已有任何标注（顶栏「标注清单」入口等有标注后才出现）。
+  bool get hasAnyAnnotation => _messages.any((m) => m.annotations.isNotEmpty);
+
   /// 历史是否已从存储恢复完成。
   bool get loaded => _loaded;
 
@@ -178,6 +181,7 @@ class ConversationController extends ChangeNotifier {
       seq: _nextSeq++,
       role: MessageRole.system,
       text: text,
+      createdAt: DateTime.now(),
     );
     _messages.add(message);
     unawaited(_safeSave(message));
@@ -196,6 +200,7 @@ class ConversationController extends ChangeNotifier {
       attachmentNote:
           document.notice ??
           '${document.format} · ${_strings.charCount(document.content.length)}',
+      createdAt: DateTime.now(),
     );
     _messages.add(message);
     unawaited(_safeSave(message));
@@ -260,6 +265,7 @@ class ConversationController extends ChangeNotifier {
       seq: _nextSeq++,
       role: MessageRole.user,
       text: text,
+      createdAt: DateTime.now(),
     );
     _messages.add(user);
     _notify();
@@ -271,6 +277,7 @@ class ConversationController extends ChangeNotifier {
       role: MessageRole.assistant,
       text: '',
       complete: false,
+      createdAt: DateTime.now(),
     );
     _messages.add(assistant);
     _notify();
@@ -331,6 +338,7 @@ class ConversationController extends ChangeNotifier {
           seq: assistant.seq,
           role: MessageRole.error,
           text: _strings.aiEmptyReply,
+          createdAt: DateTime.now(),
         );
         _messages.add(error);
         unawaited(_safeSave(error));

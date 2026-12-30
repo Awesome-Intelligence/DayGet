@@ -49,6 +49,9 @@ void main() {
     expect(prompt, contains('问题：为什么？'));
     expect(prompt, contains('JSON 数组'));
     expect(prompt, contains('"annotationId"'));
+    // 回答增量：提示词要求解释/补充原文没有的信息，不复述原文。
+    expect(prompt, contains('补充原文没有的信息'));
+    expect(prompt, contains('不要复述或改写原文句子'));
     expect(prompt, isNot(contains('a2')));
     expect(prompt, isNot(contains('a3')));
     expect(prompt, isNot(contains('纯高亮片段')));

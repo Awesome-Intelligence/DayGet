@@ -21,6 +21,7 @@ class ConversationMessage {
     this.answers = const <AnnotationAnswer>[],
     this.attachmentName,
     this.attachmentNote,
+    this.createdAt,
   });
 
   /// 稳定消息 id（标注 `messageId` 指向它）。
@@ -52,6 +53,9 @@ class ConversationMessage {
   /// 导入文档的截断/字数提示。
   final String? attachmentNote;
 
+  /// 消息创建时间（标注清单按日/来源分组用）；旧数据可能缺失。
+  final DateTime? createdAt;
+
   bool get isAssistant => role == MessageRole.assistant;
 
   /// 只有已完成且正文非空的助手消息可以标注。
@@ -73,6 +77,7 @@ class ConversationMessage {
     List<AnnotationAnswer>? answers,
     String? attachmentName,
     String? attachmentNote,
+    DateTime? createdAt,
   }) {
     return ConversationMessage(
       id: id,
@@ -85,6 +90,7 @@ class ConversationMessage {
       answers: answers ?? this.answers,
       attachmentName: attachmentName ?? this.attachmentName,
       attachmentNote: attachmentNote ?? this.attachmentNote,
+      createdAt: createdAt ?? this.createdAt,
     );
   }
 }

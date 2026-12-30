@@ -51,6 +51,7 @@ class ConversationRepository {
           'answers': [for (final a in message.answers) a.toJson()],
           'attachmentName': message.attachmentName,
           'attachmentNote': message.attachmentNote,
+          'createdAt': message.createdAt?.toIso8601String(),
         },
       ),
     );
@@ -108,6 +109,10 @@ class ConversationRepository {
 
     final attachmentName = entity.fields['attachmentName'];
     final attachmentNote = entity.fields['attachmentNote'];
+    final createdAtRaw = entity.fields['createdAt'];
+    final createdAt = createdAtRaw is String
+        ? DateTime.tryParse(createdAtRaw)
+        : null;
     return ConversationMessage(
       id: entity.id,
       seq: seqRaw is int ? seqRaw : 0,
@@ -119,6 +124,7 @@ class ConversationRepository {
       answers: List<AnnotationAnswer>.unmodifiable(answers),
       attachmentName: attachmentName is String ? attachmentName : null,
       attachmentNote: attachmentNote is String ? attachmentNote : null,
+      createdAt: createdAt,
     );
   }
 }
