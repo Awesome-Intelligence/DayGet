@@ -132,12 +132,11 @@ class _DayGetAppState extends State<DayGetApp> {
   late final DayGetStorage _storage = widget.storage ?? DayGetStorage.memory();
   late final StorageBackend _aiConfigStore =
       _storage.aiConfig ?? MemoryStorageBackend();
-  /// 桌面端（macOS / Windows / Linux）没有原生 `dayget/secure_store` 通道：
-  /// 降级为仅本次会话内存保存（不落盘、不明文写文件），设置页明示该限制。
-  /// 安全存储抽象属于底座缺口，已登记底座诉求。
+  /// Windows / Linux 没有原生 `dayget/secure_store` 通道：降级为仅本次会话
+  /// 内存保存（不落盘、不明文写文件），设置页明示该限制。macOS 已接
+  /// Keychain 通道（MainFlutterWindow.swift），与 iOS 同口径分槽。
   bool get _desktopKeyStoreFallback =>
-      widget.aiKeyStore == null &&
-      (Platform.isMacOS || Platform.isWindows || Platform.isLinux);
+      widget.aiKeyStore == null && (Platform.isWindows || Platform.isLinux);
   late final bool _desktopKeyNotice = _desktopKeyStoreFallback;
   late final AiKeyStore _aiKeyStore =
       widget.aiKeyStore ??

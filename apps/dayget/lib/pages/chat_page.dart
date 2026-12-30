@@ -234,9 +234,6 @@ class ChatPageState extends State<ChatPage> {
     widget.controller.addDocument(outcome.document!);
   }
 
-  void _micNotReady() {
-    showAppNotice(context, message: DayGetStrings.of(context).micNotReady);
-  }
 
   /// 从标注清单跳回原文并展开对应标注（供导航外壳调用）。
   void jumpToAnnotation(String messageId, String annotationId) {
@@ -421,8 +418,6 @@ class ChatPageState extends State<ChatPage> {
                           controller: _input,
                           onValueChange: (_) {},
                           placeholder: s.composerPlaceholder,
-                          onMicTap: _micNotReady,
-                          micContentDescription: s.micDescription,
                           onSubmit: busy ? null : _send,
                         ),
                       ),
