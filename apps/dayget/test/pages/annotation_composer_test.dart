@@ -57,7 +57,19 @@ void main() {
     );
     await pumpSeeded(tester, store: store);
 
-    await longPressAnswerText(tester);
+    final topLeft = tester.getTopLeft(find.byType(SelectableText));
+    await tester.longPressAt(topLeft + const Offset(30, 14));
+    await tester.pumpAndSettle();
+    final editable = tester.state<EditableTextState>(
+      find.descendant(
+        of: find.byType(SelectableText),
+        matching: find.byType(EditableText),
+      ),
+    );
+    final selection = editable.textEditingValue.selection;
+    final selected = text.substring(selection.start, selection.end);
+    await tester.tap(find.byKey(const ValueKey('selection-menu-ask')));
+    await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('annotation-composer')), findsOneWidget);
     // 键盘高 336pt：浮层整体在键盘上方，引用句与标注按钮可见。
     const keyboardTop = 844.0 - 336.0;
@@ -69,7 +81,7 @@ void main() {
     expect(quoteRect.bottom, lessThanOrEqualTo(keyboardTop + 1));
     expect(askRect.top, greaterThanOrEqualTo(quoteRect.top));
     expect(askRect.bottom, lessThanOrEqualTo(keyboardTop + 1));
-    expect(find.text('「$text」'), findsOneWidget);
+    expect(find.text('「$selected」'), findsOneWidget);
     // 键盘态芯片与标注按钮同时可见。
     for (var i = 0; i < DayGetStrings.chinese.composerQuickQuestions.length; i++) {
       final chip = find.byKey(ValueKey('composer-quick-$i'));
@@ -225,7 +237,25 @@ void main() {
       ),
     );
     await pumpSeeded(tester, store: store);
-    await longPressAnswerText(tester);
+    // 直接选中整句（长按只选词、不再吸附），验证长引用的截断 UI。
+    final editable = tester.state<EditableTextState>(
+      find.descendant(
+        of: find.byType(SelectableText),
+        matching: find.byType(EditableText),
+      ),
+    );
+    editable.userUpdateTextEditingValue(
+      TextEditingValue(
+        text: text,
+        selection: TextSelection(baseOffset: 0, extentOffset: text.length),
+      ),
+      SelectionChangedCause.longPress,
+    );
+    await tester.pump();
+    editable.showToolbar();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('selection-menu-ask')));
+    await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('annotation-composer')), findsOneWidget);
     final quoteText = tester.widget<Text>(
       find.descendant(
