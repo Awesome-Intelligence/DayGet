@@ -244,10 +244,13 @@ void main() {
       ),
     );
     await tester.longPressAt(text + const Offset(30, 14));
-    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+    // 松手出现底部横排选区菜单，点「标注提问」进提问框。
+    expect(find.byKey(const ValueKey('selection-menu-ask')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('selection-menu-ask')));
     await tester.pumpAndSettle();
 
-    // 直接弹提问框（不再多点一层菜单），引用句可见，原文仍在。
+    // 点菜单「标注提问」才弹提问框，引用句可见，原文仍在。
     expect(find.byKey(const ValueKey('annotation-composer')), findsOneWidget);
     expect(find.byKey(const ValueKey('composer-quote')), findsOneWidget);
     expect(find.text('重新划选'), findsOneWidget);

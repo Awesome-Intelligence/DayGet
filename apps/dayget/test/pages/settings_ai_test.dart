@@ -10,7 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kit/kit.dart'
     show JsonCodec, MemoryEntityStore, MemoryStorageBackend;
 import 'package:kit/kit_ui.dart' show ConfirmDialog;
-import 'package:kit_agent/kit_agent.dart';
+import 'package:kit_agent/kit_agent.dart' hide AiConnectionTester;
 import 'package:material_ui/material_ui.dart';
 
 class _ControllableTester implements AiConnectionTester {

@@ -115,13 +115,25 @@ TextSpan? spanForText(WidgetTester tester, String text) {
   return null;
 }
 
-/// 长按回答文本靠前的位置（词内）触发选区；停顿后自动弹提问框。
-Future<void> longPressAnswerText(WidgetTester tester) async {
+/// 长按回答文本靠前的位置（词内）触发选区；松手出现底部横排选区菜单。
+///
+/// 默认点「标注提问」进提问框；[openComposer]=false 时停在菜单态（供选区/菜单专项测试）。
+Future<void> longPressAnswerText(
+  WidgetTester tester, {
+  bool openComposer = true,
+}) async {
   final topLeft = tester.getTopLeft(find.byType(SelectableText));
   await tester.longPressAt(topLeft + const Offset(30, 14));
-  // 选区停稳定时器（450ms）触发后自动弹提问框，再等浮层动画完成。
-  await tester.pump(const Duration(milliseconds: 500));
   await tester.pumpAndSettle();
+  expect(
+    find.byKey(const ValueKey('selection-menu-ask')),
+    findsOneWidget,
+    reason: '松手后选区上方应出现横排选区菜单',
+  );
+  if (openComposer) {
+    await tester.tap(find.byKey(const ValueKey('selection-menu-ask')));
+    await tester.pumpAndSettle();
+  }
 }
 
 Future<void> pumpSeeded(

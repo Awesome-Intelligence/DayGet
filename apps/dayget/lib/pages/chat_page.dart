@@ -375,7 +375,16 @@ class ChatPageState extends State<ChatPage> {
                         onAskPreset: _sendPreset,
                         onQuestioningChanged: _setQuestioning,
                       )
-                    : GestureDetector(
+                    : NotificationListener<ScrollStartNotification>(
+                        // 用户拖动滚动时取消文本选区与选区菜单（失焦收起选区）；
+                        // 程序性滚动（键盘弹起把光标滚入视野）不算，别把刚选的字清掉。
+                        onNotification: (notification) {
+                          if (notification.dragDetails != null) {
+                            FocusManager.instance.primaryFocus?.unfocus();
+                          }
+                          return false;
+                        },
+                        child: GestureDetector(
                         behavior: HitTestBehavior.translucent,
                         // 点消息区空白取消文本选区（失焦会触发已选回答折叠选区）。
                         onTap: () =>
@@ -418,6 +427,7 @@ class ChatPageState extends State<ChatPage> {
                             ],
                           ),
                         ),
+                      ),
                       ),
               ),
               if (widget.controller.activeDocument() != null)

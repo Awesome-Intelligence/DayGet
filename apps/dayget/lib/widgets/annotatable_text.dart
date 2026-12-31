@@ -1,8 +1,7 @@
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart' show TapGestureRecognizer;
-import 'package:kit/kit_ui.dart' show KitTheme;
+import 'package:kit/kit_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../chat/annotation.dart';
@@ -13,9 +12,10 @@ import '../i18n/dayget_strings.dart';
 
 /// 一段可划线选词的连续回答文本（整段一个 SelectableText）：
 ///
-/// - 长按 / 拖选结束后（停顿 [selectionSettleDelay]）回调
-///   [onSelectionSettled]，由外层直接弹出提问框 —— 不再多一层菜单点击；
-/// - 系统选区菜单仍保留「标注提问」「高亮」作为备用入口（纯高亮不挡主路径）；
+/// - 长按 / 拖动选区把手自由调整范围期间**不**触发任何标注/提问框；
+/// - 松手（选区稳定）后选区上方（空间不足则下方）出现底座
+///   [KitSelectionMenu] 小横排菜单：标注提问 / 高亮 / 复制，点菜单项才执行；
+/// - 点空白 / 滚动 / 切换对话由外层配合 [clearSelection] 取消选区与菜单；
 /// - 高亮三态分层（Juno 第三轮）：
 ///   1. 刚划选/待确认（[pendingRange]）：强底色、**无下划线**，像实时选区；
 ///   2. 已标注：很浅底色 + **细下划线**（[annotationUnderlineThickness]，不像超链接）；
@@ -29,7 +29,6 @@ class AnnotatableText extends StatefulWidget {
     super.key,
     required this.document,
     required this.annotations,
-    required this.onSelectionSettled,
     required this.onAnnotationTap,
     this.annotationNumbers = const {},
     this.pendingRange,
@@ -44,9 +43,6 @@ class AnnotatableText extends StatefulWidget {
 
   /// 已锚定（active）标注：用于高亮与点击展开。
   final List<Annotation> annotations;
-
-  /// 选区停稳后的回调（参数为校准到文档长度的范围）。
-  final ValueChanged<AnnotationRange> onSelectionSettled;
 
   /// 点高亮文本的回调。
   final ValueChanged<Annotation> onAnnotationTap;
@@ -69,9 +65,6 @@ class AnnotatableText extends StatefulWidget {
   /// false 时不触发自动弹提问框（如忙碌中）。
   final bool enabled;
 
-  /// 选区停稳判定时长：拖动过程中每次变化都会重置，松手后约半秒触发。
-  static const Duration selectionSettleDelay = Duration(milliseconds: 450);
-
   /// 已标注态下划线粗细（细、轻，不像超链接）。
   static const double annotationUnderlineThickness = 0.9;
 
@@ -89,7 +82,6 @@ class AnnotatableTextState extends State<AnnotatableText>
     with SingleTickerProviderStateMixin {
   final FocusNode _focusNode = FocusNode();
   final Map<String, TapGestureRecognizer> _recognizers = {};
-  Timer? _selectionDebounce;
   int _selectionEpoch = 0;
   bool _hadFocus = false;
   late final AnimationController _flash;
@@ -122,7 +114,6 @@ class AnnotatableTextState extends State<AnnotatableText>
 
   @override
   void dispose() {
-    _selectionDebounce?.cancel();
     _flash.dispose();
     _focusNode.removeListener(_handleFocusChange);
     _focusNode.dispose();
@@ -142,7 +133,6 @@ class AnnotatableTextState extends State<AnnotatableText>
 
   /// 清空当前选区（重建 SelectableText 折叠选区并收起系统菜单）。
   void clearSelection() {
-    _selectionDebounce?.cancel();
     _focusNode.unfocus();
     if (mounted) setState(() => _selectionEpoch++);
   }
@@ -151,7 +141,6 @@ class AnnotatableTextState extends State<AnnotatableText>
   void _handleFocusChange() {
     final hasFocus = _focusNode.hasFocus;
     if (_hadFocus && !hasFocus && mounted) {
-      _selectionDebounce?.cancel();
       setState(() => _selectionEpoch++);
     }
     _hadFocus = hasFocus;
@@ -164,22 +153,6 @@ class AnnotatableTextState extends State<AnnotatableText>
     final end = math.max(selection.start, selection.end).clamp(0, length);
     if (end <= start) return null;
     return AnnotationRange(start, end);
-  }
-
-  void _handleSelectionChanged(
-    TextSelection selection,
-    SelectionChangedCause? cause,
-  ) {
-    _selectionDebounce?.cancel();
-    if (!widget.enabled) return;
-    final range = _normalize(selection);
-    if (range == null) return;
-    _selectionDebounce = Timer(AnnotatableText.selectionSettleDelay, () {
-      if (!mounted || !widget.enabled) return;
-      widget.onSelectionSettled(
-        SelectionSnapper.snap(widget.document.plainText, range),
-      );
-    });
   }
 
   void _resetSelection() {
@@ -271,44 +244,45 @@ class AnnotatableTextState extends State<AnnotatableText>
 
   Widget _contextMenu(BuildContext context, EditableTextState state) {
     final s = DayGetStrings.of(context);
-    final items = List<ContextMenuButtonItem>.from(
-      state.contextMenuButtonItems,
-    );
+    final baseStrings = KitStringsScope.of(context);
     final rawRange = _normalize(state.textEditingValue.selection);
     final range = rawRange == null
         ? null
         : SelectionSnapper.snap(widget.document.plainText, rawRange);
-    if (range != null) {
-      if (widget.onAskRequested != null) {
-        items.add(
-          ContextMenuButtonItem(
-            label: s.menuAskAnnotation,
-            onPressed: () {
-              _selectionDebounce?.cancel();
-              state.hideToolbar();
-              widget.onAskRequested!(range);
-            },
-          ),
-        );
-      }
-      if (widget.onHighlightRequested != null) {
-        items.add(
-          ContextMenuButtonItem(
-            label: s.highlightLabel,
-            onPressed: () {
-              _selectionDebounce?.cancel();
-              state.hideToolbar();
-              widget.onHighlightRequested!(range);
-              _resetSelection();
-            },
-          ),
-        );
-      }
-    }
-    return AdaptiveTextSelectionToolbar.buttonItems(
-      anchors: state.contextMenuAnchors,
-      buttonItems: items,
-    );
+    final items = <KitSelectionMenuItem>[
+      if (range != null && widget.onAskRequested != null)
+        KitSelectionMenuItem(
+          key: const ValueKey('selection-menu-ask'),
+          label: s.menuAskAnnotation,
+          enabled: widget.enabled,
+          onPressed: () {
+            state.hideToolbar();
+            widget.onAskRequested!(range);
+          },
+        ),
+      if (range != null && widget.onHighlightRequested != null)
+        KitSelectionMenuItem(
+          key: const ValueKey('selection-menu-highlight'),
+          label: s.highlightLabel,
+          onPressed: () {
+            state.hideToolbar();
+            widget.onHighlightRequested!(range);
+            _resetSelection();
+          },
+        ),
+      if (range != null)
+        KitSelectionMenuItem(
+          key: const ValueKey('selection-menu-copy'),
+          label: baseStrings.selectionMenuCopyAction,
+          onPressed: () {
+            state.copySelection(SelectionChangedCause.toolbar);
+            state.hideToolbar();
+            _resetSelection();
+          },
+        ),
+    ];
+    if (items.isEmpty) return const SizedBox.shrink();
+    return KitSelectionMenu(anchors: state.contextMenuAnchors, items: items);
   }
 
   TextStyle _baseStyle(BuildContext context, BlockType? type) {
@@ -494,7 +468,6 @@ class AnnotatableTextState extends State<AnnotatableText>
           'selectable-$_selectionEpoch-${widget.document.hashCode}',
         ),
         focusNode: _focusNode,
-        onSelectionChanged: _handleSelectionChanged,
         contextMenuBuilder: (ctx, state) => _contextMenu(ctx, state),
       ),
     );

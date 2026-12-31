@@ -305,7 +305,6 @@ class _AnnotatedAnswerState extends State<AnnotatedAnswer>
                 pendingRange: _pendingRange,
                 focusedAnnotationId: _focusedId,
                 enabled: !controller.busy,
-                onSelectionSettled: (range) => unawaited(_openComposer(range)),
                 onAskRequested: (range) => unawaited(_openComposer(range)),
                 onHighlightRequested: _addHighlight,
                 onAnnotationTap: _toggleAnnotation,

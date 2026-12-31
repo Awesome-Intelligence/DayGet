@@ -7,7 +7,8 @@ import 'package:dayget/ai/ai_connection_tester.dart';
 import 'package:dayget/ai/ai_key_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kit/kit.dart' show MemoryStorageBackend;
-import 'package:kit_agent/kit_agent.dart';
+import 'package:kit_agent/kit_agent.dart'
+    hide AiConnectionTester, HttpAiConnectionTester, maskApiKey;
 
 class _FakeTester implements AiConnectionTester {
   _FakeTester(this.result);

@@ -111,7 +111,10 @@ void main() {
       targetRect.center,
     );
     await tester.longPressAt(globalTarget);
-    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+    // 松手出横排选区菜单 → 点「标注提问」才进提问框（拖动/松手不自动弹）。
+    expect(find.byKey(const ValueKey('annotation-composer')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('selection-menu-ask')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('annotation-composer')), findsOneWidget);
 

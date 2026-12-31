@@ -125,6 +125,7 @@ class _ExampleAnswerState extends State<_ExampleAnswer>
   bool _composerOpen = false;
   bool _demoExpanded = true;
   bool _answerExpanded = false;
+  final List<Annotation> _ephemeralHighlights = [];
   double _sheetHeight = 0;
 
   @override
@@ -196,6 +197,17 @@ class _ExampleAnswerState extends State<_ExampleAnswer>
     });
   }
 
+  void _addHighlight(AnnotationRange range) {
+    final added = Annotation.create(
+      id: 'example-hl-${_ephemeralHighlights.length + 1}',
+      messageId: 'example',
+      documentText: _document.plainText,
+      start: range.start,
+      end: range.end,
+    );
+    setState(() => _ephemeralHighlights.add(added));
+  }
+
   Future<void> _openComposer(AnnotationRange range) async {
     if (_composerOpen || !mounted) return;
     final text = _document.plainText;
@@ -252,7 +264,10 @@ class _ExampleAnswerState extends State<_ExampleAnswer>
     final tokens = KitTheme.of(context);
     final scheme = tokens.colorScheme;
     final s = widget.strings;
-    return Container(
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => _textKey.currentState?.clearSelection(),
+      child: Container(
       key: const ValueKey('example-answer'),
       padding: themedInsets(
         context,
@@ -290,10 +305,10 @@ class _ExampleAnswerState extends State<_ExampleAnswer>
           AnnotatableText(
             key: _textKey,
             document: _document,
-            annotations: [_annotation],
+            annotations: [_annotation, ..._ephemeralHighlights],
             pendingRange: _pendingRange,
-            onSelectionSettled: (range) => unawaited(_openComposer(range)),
             onAskRequested: (range) => unawaited(_openComposer(range)),
+            onHighlightRequested: _addHighlight,
             onAnnotationTap: (_) =>
                 setState(() => _demoExpanded = !_demoExpanded),
           ),
@@ -419,10 +434,11 @@ class _ExampleAnswerState extends State<_ExampleAnswer>
                   ),
                 ],
               ),
-            ),
+             ),
           ],
         ],
       ),
+    ),
     );
   }
 }
