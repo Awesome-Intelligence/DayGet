@@ -7,7 +7,6 @@ import 'package:material_ui/material_ui.dart';
 import '../chat/annotation.dart';
 import '../chat/answer_document.dart';
 import '../chat/content_block.dart';
-import '../chat/selection_snap.dart';
 import '../i18n/dayget_strings.dart';
 
 /// 一段可划线选词的连续回答文本（整段一个 SelectableText）：
@@ -66,10 +65,12 @@ class AnnotatableText extends StatefulWidget {
   final bool enabled;
 
   /// 已标注态下划线粗细（细、轻，不像超链接）。
-  static const double annotationUnderlineThickness = 0.9;
+  static const double annotationUnderlineThickness =
+      Ios26TextMarks.annotatedUnderlineWidth;
 
   /// 当前展开/聚焦态下划线粗细（加深强调）。
-  static const double focusedUnderlineThickness = 1.6;
+  static const double focusedUnderlineThickness =
+      Ios26TextMarks.focusedUnderlineWidth;
 
   /// 聚焦闪烁一次的总时长。
   static const Duration focusFlashDuration = Duration(milliseconds: 700);
@@ -245,10 +246,8 @@ class AnnotatableTextState extends State<AnnotatableText>
   Widget _contextMenu(BuildContext context, EditableTextState state) {
     final s = DayGetStrings.of(context);
     final baseStrings = KitStringsScope.of(context);
-    final rawRange = _normalize(state.textEditingValue.selection);
-    final range = rawRange == null
-        ? null
-        : SelectionSnapper.snap(widget.document.plainText, rawRange);
+    // 严格使用用户实际选区：菜单动作不得吸附/扩大范围（引用、高亮、清单一致）。
+    final range = _normalize(state.textEditingValue.selection);
     final items = <KitSelectionMenuItem>[
       if (range != null && widget.onAskRequested != null)
         KitSelectionMenuItem(
@@ -354,8 +353,7 @@ class AnnotatableTextState extends State<AnnotatableText>
         ..add(pending.end);
     }
     final sorted = boundaries.toList()..sort();
-    final accent = tokens.colorScheme.primary;
-    final dark = tokens.isDark;
+    final marks = tokens.ios26TextMarks;
     final hasFocus = widget.focusedAnnotationId != null;
     final pulse = _flashPulse;
     final codeBackground = tokens.colorScheme.surface.withValues(alpha: 0.7);
@@ -406,30 +404,28 @@ class AnnotatableTextState extends State<AnnotatableText>
         final isFocused = first.id == widget.focusedAnnotationId;
         recognizer = _recognizerFor(first, () => widget.onAnnotationTap(first));
         if (isFocused) {
-          // 当前展开/定位：底色加深 + 较粗下划线 + 闪一下。
-          final base = dark ? 0.30 : 0.14;
-          final extra = pulse * (dark ? 0.22 : 0.16);
-          background = accent.withValues(alpha: (base + extra).clamp(0.0, 0.9));
+          // 当前展开/定位：底色加深一档 + 较粗下划线 + 闪一下（样式取底座 token）。
+          background = Color.lerp(marks.focusedFill, marks.focusedFlashFill, pulse);
           underlineWidth = AnnotatableText.focusedUnderlineThickness;
-          underlineColor = accent;
+          underlineColor = marks.focusedUnderline;
         } else if (hasFocus) {
           // 有其他高亮在展开：其余高亮变淡，让对应关系一眼可见。
-          background = accent.withValues(alpha: dark ? 0.05 : 0.02);
+          background = marks.dimmedFill;
           underlineWidth = AnnotatableText.annotationUnderlineThickness;
-          underlineColor = accent.withValues(alpha: 0.30);
+          underlineColor = marks.dimmedUnderline;
         } else {
-          // 已标注：很浅底色 + 细下划线（不像超链接）。
-          background = accent.withValues(alpha: dark ? 0.14 : 0.05);
+          // 已标注：极浅底色 + 细下划线（不像超链接）。
+          background = marks.annotatedFill;
           underlineWidth = AnnotatableText.annotationUnderlineThickness;
-          underlineColor = accent.withValues(alpha: 0.55);
+          underlineColor = marks.annotatedUnderline;
         }
       }
       if (pending != null &&
           pending.isValid &&
           pending.start <= start &&
           pending.end >= end) {
-        // 刚划选/待确认（选区态）：强底色、无下划线，与已标注明确区分。
-        background = accent.withValues(alpha: dark ? 0.42 : 0.24);
+        // 待确认选区：与系统选区同一档填充、无下划线（底座 token）。
+        background = marks.pendingFill;
         underlineWidth = 0;
         underlineColor = null;
       }
@@ -439,7 +435,7 @@ class AnnotatableTextState extends State<AnnotatableText>
       if (underlineWidth > 0) {
         style = style.copyWith(
           decoration: TextDecoration.underline,
-          decorationColor: underlineColor ?? accent,
+          decorationColor: underlineColor ?? tokens.colorScheme.primary,
           decorationThickness: underlineWidth,
           decorationStyle: TextDecorationStyle.solid,
         );

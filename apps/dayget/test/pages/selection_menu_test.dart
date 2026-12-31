@@ -65,10 +65,85 @@ void main() {
     expect(find.byType(KitSelectionMenu), findsNothing);
     expect(find.byKey(const ValueKey('annotation-composer')), findsNothing);
 
-    await longPressAnswerText(tester);
+    final topLeft = tester.getTopLeft(find.byType(SelectableText));
+    await tester.longPressAt(topLeft + const Offset(30, 14));
+    await tester.pumpAndSettle();
+    expect(find.byType(KitSelectionMenu), findsOneWidget);
+    final editable = tester.state<EditableTextState>(
+      find.descendant(
+        of: find.byType(SelectableText),
+        matching: find.byType(EditableText),
+      ),
+    );
+    final selection = editable.textEditingValue.selection;
+    final selected = _text.substring(selection.start, selection.end);
+    // 长按选中的是词，不是整句：用来验证点菜单后不吸附扩大。
+    expect(selected, isNotEmpty);
+    expect(selected.length, lessThan(_text.length));
+
+    await tester.tap(find.byKey(const ValueKey('selection-menu-ask')));
+    await tester.pumpAndSettle();
     expect(find.byType(KitSelectionMenu), findsNothing);
     expect(find.byKey(const ValueKey('annotation-composer')), findsOneWidget);
-    expect(find.text('「$_text」'), findsOneWidget);
+    // 引用严格等于实际选区，不吸附成整句。
+    expect(find.text('「$selected」'), findsOneWidget);
+    expect(find.text('「$_text」'), findsNothing);
+  });
+
+  testWidgets('选词点「标注提问」：待确认选区/引用只含所选词，不吸附整句', (tester) async {
+    await pumpSeeded(tester, store: await _seed(tester, 's6'));
+    final topLeft = tester.getTopLeft(find.byType(SelectableText));
+    await tester.longPressAt(topLeft + const Offset(30, 14));
+    await tester.pumpAndSettle();
+    final editable = tester.state<EditableTextState>(
+      find.descendant(
+        of: find.byType(SelectableText),
+        matching: find.byType(EditableText),
+      ),
+    );
+    final selection = editable.textEditingValue.selection;
+    final selected = _text.substring(selection.start, selection.end);
+    expect(selected.length, lessThan(_text.length));
+
+    await tester.tap(find.byKey(const ValueKey('selection-menu-ask')));
+    await tester.pumpAndSettle();
+    // 提问卡引用只含所选词。
+    expect(find.text('「$selected」'), findsOneWidget);
+    // 正文待确认选区高亮只覆盖所选词，不扩大到整句。
+    final pending = highlightedTexts(tester).where((t) => t.isNotEmpty).toList();
+    expect(pending, contains(selected));
+    expect(pending.join(), isNot(contains(_text)));
+  });
+
+  testWidgets('选词点「高亮」：落库标注只含所选词，不吸附整句', (tester) async {
+    final store = await _seed(tester, 's7');
+    await pumpSeeded(tester, store: store);
+    final topLeft = tester.getTopLeft(find.byType(SelectableText));
+    await tester.longPressAt(topLeft + const Offset(30, 14));
+    await tester.pumpAndSettle();
+    final editable = tester.state<EditableTextState>(
+      find.descendant(
+        of: find.byType(SelectableText),
+        matching: find.byType(EditableText),
+      ),
+    );
+    final selection = editable.textEditingValue.selection;
+    final selected = _text.substring(selection.start, selection.end);
+    expect(selected.length, lessThan(_text.length));
+
+    await tester.tap(find.byKey(const ValueKey('selection-menu-highlight')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('annotation-composer')), findsNothing);
+    final spans = highlightedTexts(tester).where((t) => t.isNotEmpty).toList();
+    expect(spans.join(), selected);
+    expect(spans.join(), isNot(contains(_text)));
+    // 落库标注范围同样严格等于所选词（列表/高亮/引用一致）。
+    final saved = await ConversationRepository(store).loadAll();
+    final quotes = [
+      for (final message in saved)
+        for (final annotation in message.annotations) annotation.quote,
+    ];
+    expect(quotes, [selected]);
   });
 
   testWidgets('菜单高亮动作：直接落纯高亮标注，不弹提问框', (tester) async {

@@ -372,7 +372,7 @@ void main() {
     expect(find.byKey(const ValueKey('batch-ask-m2')), findsNothing);
   });
 
-  testWidgets('划选吸附到完整句子 → 自动弹提问框；按钮主次与禁用提示；标注', (tester) async {
+  testWidgets('划选选词 → 自动弹提问框（不吸附整句）；按钮主次与禁用提示；标注', (tester) async {
     final store = MemoryEntityStore(const JsonCodec());
     const text = '光合作用是植物利用光能合成有机物的过程。';
     final document = AnswerDocument.parse(text, messageId: 'm4');
@@ -387,23 +387,38 @@ void main() {
     );
     await pumpSeeded(tester, store: store);
 
-    await longPressAnswerText(tester);
+    final topLeft = tester.getTopLeft(find.byType(SelectableText));
+    await tester.longPressAt(topLeft + const Offset(30, 14));
+    await tester.pumpAndSettle();
+    final editable = tester.state<EditableTextState>(
+      find.descendant(
+        of: find.byType(SelectableText),
+        matching: find.byType(EditableText),
+      ),
+    );
+    final selection = editable.textEditingValue.selection;
+    final selected = text.substring(selection.start, selection.end);
+    expect(selected, isNotEmpty);
+    expect(selected.length, lessThan(text.length));
+    await tester.tap(find.byKey(const ValueKey('selection-menu-ask')));
+    await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('annotation-composer')), findsOneWidget);
     expect(find.text('标注提问'), findsWidgets);
     expect(find.byKey(const ValueKey('composer-quote')), findsOneWidget);
     expect(find.text('重新划选'), findsOneWidget);
     expect(find.text('仅高亮'), findsOneWidget);
-    // 引用句自动吸附到完整句子（不断在半句）。
+    // 引用严格等于用户所选词，不吸附整句。
     final quoteText = tester.widget<Text>(
       find.descendant(
         of: find.byKey(const ValueKey('composer-quote')),
         matching: find.byType(Text),
       ),
     );
-    expect(quoteText.data, '「$text」');
+    expect(quoteText.data, '「$selected」');
+    expect(quoteText.data, isNot('「$text」'));
     // 提问框升起后待确认范围是选区态：强底色、无下划线（与已标注细下划线区分）。
-    final pendingSpan = spanForText(tester, text);
+    final pendingSpan = spanForText(tester, selected);
     expect(pendingSpan, isNotNull);
     expect(pendingSpan!.style?.decoration, isNot(TextDecoration.underline));
     expect(pendingSpan.style?.backgroundColor, isNotNull);
@@ -420,8 +435,9 @@ void main() {
     expect(find.byKey(const ValueKey('annotation-composer')), findsNothing);
     expect(find.text('这句话什么意思？'), findsWidgets);
     expect(find.text('批问 1 条'), findsOneWidget);
-    // 落库的引用是吸附后的完整句子。
-    expect(highlightedTexts(tester), contains(text));
+    // 落库的标注范围严格等于所选词，不扩大成整句。
+    expect(highlightedTexts(tester), contains(selected));
+    expect(highlightedTexts(tester).join(), isNot(contains(text)));
   });
 
   testWidgets('提问框点「仅高亮」直接建纯高亮（不挡主路径的备用入口）', (tester) async {
