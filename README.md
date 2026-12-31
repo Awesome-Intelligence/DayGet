@@ -14,6 +14,7 @@
 
 | 我想… | 先读 |
 |---|---|
+| 使用 DayGet 产品 | [`docs/dayget-guide.html`](docs/dayget-guide.html) —— DayGet 产品使用指南（配 Key、多对话、划线批问、文件导入、数据与隐私） |
 | 搞懂这东西能做出什么产品 | [`docs/DEMO.md`](docs/DEMO.md) —— demo 走查，每个页签演示了底座的哪块机制 |
 | 开始 fork 写自己的 app | [`docs/GETTING-STARTED.md`](docs/GETTING-STARTED.md) —— 按角色的阅读路径 + 30 分钟时间表 |
 | 判断某个能力该不该进底座 | [`docs/PRODUCT-SHELL.md`](docs/PRODUCT-SHELL.md) —— 三条准入判据 + 迁移进度表 + 反例 |
