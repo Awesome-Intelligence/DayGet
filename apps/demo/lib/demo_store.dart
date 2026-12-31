@@ -5,6 +5,7 @@ import 'package:kit/kit_ui.dart' show ThemeOptions;
 import 'package:kit_membership/membership.dart' as mship;
 
 import 'demo_membership.dart';
+import 'local_ai/local_ai_demo_controller.dart';
 import 'todo/todo_store.dart';
 
 /// demo 的全局状态：设置 + 站内消息 + 待办 + 会员。
@@ -20,26 +21,29 @@ class DemoStore extends ChangeNotifier {
     TodoStore? todos,
     mship.MembershipManager? membershipManager,
     AiConsentController? aiConsent,
-  })  : _settings = initialSettings,
-        _themeOptions = initialThemeOptions,
-        onboarding = onboarding ?? MemoryOnboardingStore(),
-        notifications = notifications ??
-            NotificationStore(MemoryEntityStore(const JsonCodec())),
-        todos = todos ?? TodoStore(MemoryEntityStore(const JsonCodec())),
-        membership = membershipManager ??
-            mship.MembershipManager(
-              catalog: demoPlanCatalog,
-              store: mship.MembershipStore(
-                mship.MemoryStorageBackend(),
-              ),
-              usage: mship.UsageTracker(
-                mship.MemoryStorageBackend(),
-              ),
-              productCatalog: demoProductCatalog,
-              platform: demoStorePlatform,
-            ),
-        aiConsent = aiConsent ?? _memoryAiConsent() {
+    LocalAiDemoController? localAiController,
+    AiProviderSettingsController? aiProviderController,
+  }) : _settings = initialSettings,
+       _themeOptions = initialThemeOptions,
+       onboarding = onboarding ?? MemoryOnboardingStore(),
+       notifications =
+           notifications ??
+           NotificationStore(MemoryEntityStore(const JsonCodec())),
+       todos = todos ?? TodoStore(MemoryEntityStore(const JsonCodec())),
+       membership =
+           membershipManager ??
+           mship.MembershipManager(
+             catalog: demoPlanCatalog,
+             store: mship.MembershipStore(mship.MemoryStorageBackend()),
+             usage: mship.UsageTracker(mship.MemoryStorageBackend()),
+             productCatalog: demoProductCatalog,
+             platform: demoStorePlatform,
+           ),
+       aiConsent = aiConsent ?? _memoryAiConsent() {
     aiAvailability = AiAvailabilityController(consent: this.aiConsent);
+    localAi =
+        localAiController ?? LocalAiDemoController(consent: this.aiConsent);
+    aiProviders = aiProviderController ?? AiProviderSettingsController();
   }
 
   /// 没注入同意门（测试 / 纯内存）时用内存后端接底座控制器。
@@ -89,6 +93,12 @@ class DemoStore extends ChangeNotifier {
   /// AI 可用性统一口径：所有 AI 入口只读它，不各自判断。
   late final AiAvailabilityController aiAvailability;
 
+  /// 本地 AI 演示控制器（假本地模型 + 假云端；默认关闭、默认仅云端）。
+  late final LocalAiDemoController localAi;
+
+  /// 云端模型供应商设置（多凭据、模型目录、自定义端点、连接测试）。
+  late final AiProviderSettingsController aiProviders;
+
   List<AppNotification> _items = const [];
   int _unread = 0;
 
@@ -129,6 +139,8 @@ class DemoStore extends ChangeNotifier {
 
   @override
   void dispose() {
+    localAi.dispose();
+    aiProviders.dispose();
     aiAvailability.dispose();
     membership.dispose();
     aiConsent.dispose();

@@ -79,6 +79,7 @@
 /// - 今日摘要：`TodayBriefCard`（所有入口共用 `todayBriefText` 这一句）
 /// - 写操作结果：`showUndoableResult`（文案与模型看到的是同一句）
 /// - 标注/复习：`AnnotatableRichText`（连续富文本 + 圆角荧光高亮 + 徽章 + 就近展开）/
+///   `KitSelectionMenu` / `KitSelectionMenuItem`（系统选字后的小横排玻璃菜单：标注提问/高亮/复制）/
 ///   `AnnotationExpansionPanel` / `AnnotationNumberBadge`（圆底数字徽章）/ `AnnotationBadgeChip` /
 ///   `AnnotationReviewList` / `AnnotationReviewItem` / `AnnotationJumpTarget` /
 ///   `BatchQuestionBar`
@@ -128,6 +129,8 @@ export 'src/i18n/kit_strings.dart';
 export 'src/i18n/kit_strings_extra.dart';
 export 'src/i18n/kit_strings_sidebar.dart';
 export 'src/i18n/kit_strings_ai.dart';
+export 'src/i18n/kit_strings_local_ai.dart';
+export 'src/i18n/kit_strings_ai_providers.dart';
 export 'src/i18n/theme_options_strings.dart';
 export 'src/i18n/theme_style_labels.dart';
 
@@ -193,6 +196,8 @@ export 'src/ui/components/tag_text.dart';
 export 'src/ui/components/text_fields.dart';
 export 'src/ui/components/today_brief_card.dart';
 export 'src/ui/components/toggle_row.dart';
+export 'src/ui/components/local_ai.dart';
+export 'src/ui/components/ai_providers.dart';
 export 'src/ui/components/scroll_to_top.dart';
 export 'src/ui/components/undo_history.dart';
 export 'src/ui/components/update_banner.dart';
@@ -207,6 +212,7 @@ export 'src/ui/agent/tool_approval_card.dart';
 export 'src/ui/rich/number_badge.dart';
 export 'src/ui/rich/annotation_expansion_panel.dart';
 export 'src/ui/rich/annotatable_rich_text.dart';
+export 'src/ui/rich/kit_selection_menu.dart';
 export 'src/ui/rich/annotation_review_list.dart';
 export 'src/ui/rich/batch_question_bar.dart';
 
@@ -221,6 +227,7 @@ export 'src/ui/membership/upgrade_sheet.dart';
 
 // 设置页
 export 'src/ui/settings/settings_screen.dart';
+export 'src/ui/settings/ai_provider_settings_panel.dart';
 
 // 模板屏
 export 'src/ui/templates/form_screen.dart';

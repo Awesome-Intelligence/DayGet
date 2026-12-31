@@ -21,6 +21,7 @@ import 'dev/dev_tools_page.dart';
 import 'gallery/gallery_page.dart';
 import 'growth/rating_prompt_flow.dart';
 import 'home_shell.dart';
+import 'local_ai/local_ai_chat_page.dart';
 import 'map/map_page.dart';
 import 'notifications/notification_page.dart';
 import 'onboarding/demo_onboarding.dart';
@@ -35,6 +36,7 @@ import 'platform/share_service.dart';
 import 'platform/update_gate.dart';
 import 'reminder/reminder_page.dart';
 import 'route_transition.dart';
+import 'settings/ai_providers_page.dart';
 import 'settings/demo_settings_page.dart';
 import 'settings/theme_options_page.dart';
 import 'showcase/blank_page.dart';
@@ -81,9 +83,11 @@ GoRouter createDemoRouter(
   final effectiveBilling = billing ?? createDemoBilling();
   final effectiveBackupFiles = backupFiles ?? createBackupFileGateway();
   final effectiveRatingPrompt =
-      ratingPrompt ?? RatingPromptTracker(backend: effectiveStorage.ratingPrompt);
+      ratingPrompt ??
+      RatingPromptTracker(backend: effectiveStorage.ratingPrompt);
   final effectiveRequestReview = onRequestReview ?? requestDemoReview;
-  final effectiveRatingCoordinator = ratingCoordinator ??
+  final effectiveRatingCoordinator =
+      ratingCoordinator ??
       RatingPromptCoordinator(
         tracker: effectiveRatingPrompt,
         version: appVersion,
@@ -150,8 +154,8 @@ GoRouter createDemoRouter(
                   billing: effectiveBilling,
                   agentRuntime: agentRuntime,
                   chatStorage: chatStorage,
-                  onTodoCompleted: () => effectiveRatingCoordinator
-                      .onKeyActionCompleted(context),
+                  onTodoCompleted: () =>
+                      effectiveRatingCoordinator.onKeyActionCompleted(context),
                 ),
               ),
             ],
@@ -253,6 +257,19 @@ GoRouter createDemoRouter(
         ),
       ),
       GoRoute(
+        path: '/settings/ai-providers',
+        parentNavigatorKey: _rootNavigatorKey,
+        pageBuilder: (context, state) => CustomTransitionPage<void>(
+          transitionDuration: motionDuration(context, M3Motion.medium2),
+          reverseTransitionDuration: motionDuration(context, M3Motion.medium2),
+          transitionsBuilder: buildRouteTransition,
+          child: AiProvidersPage(
+            controller: store.aiProviders,
+            onBackClick: () => context.pop(),
+          ),
+        ),
+      ),
+      GoRoute(
         path: '/settings/theme-options',
         parentNavigatorKey: _rootNavigatorKey,
         pageBuilder: (context, state) => CustomTransitionPage<void>(
@@ -263,6 +280,14 @@ GoRouter createDemoRouter(
             store: store,
             onBackClick: () => context.pop(),
           ),
+        ),
+      ),
+      GoRoute(
+        path: '/local-ai',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => LocalAiChatPage(
+          localAi: store.localAi,
+          onBackClick: () => context.pop(),
         ),
       ),
       GoRoute(
@@ -281,7 +306,10 @@ GoRouter createDemoRouter(
           parentNavigatorKey: _rootNavigatorKey,
           pageBuilder: (context, state) => CustomTransitionPage<void>(
             transitionDuration: motionDuration(context, M3Motion.medium2),
-            reverseTransitionDuration: motionDuration(context, M3Motion.medium2),
+            reverseTransitionDuration: motionDuration(
+              context,
+              M3Motion.medium2,
+            ),
             transitionsBuilder: buildRouteTransition,
             child: DevToolsPage(
               store: store,
