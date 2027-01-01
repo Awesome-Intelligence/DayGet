@@ -8,6 +8,7 @@ import '../../theme/kit_icons.dart';
 import '../../theme/kit_theme.dart';
 import '../components/dialogs.dart';
 import '../components/header.dart';
+import '../components/menu.dart';
 import '../components/scroll_edge_effect.dart';
 import '../components/settings_rows.dart';
 import '../components/toggle_row.dart';
@@ -73,6 +74,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final ios26 = tokens.themeStyle == ThemeStyle.ios26;
     final options = KitTheme.optionsOf(context);
     final resolvedStyle = options.resolveStyle(settings.themeStyle);
+    final styles = ThemeStyle.values
+        .where(options.themeStyles.contains)
+        .toList();
 
     final header = Header(
       title: ios26 ? (_scrolled ? strings.settings : '') : strings.settings,
@@ -105,20 +109,49 @@ class _SettingsScreenState extends State<SettingsScreen> {
           SettingsSectionHeader(title: strings.appearance),
           SettingsCard(
             children: [
-              AppSettingsRow(
+              _pickerRow(
+                context,
                 icon: Icons.palette_outlined,
                 title: strings.themeStyle,
                 value: strings.themeStyleName(resolvedStyle),
-                onClick: () => _pickStyle(context),
+                options: [
+                  for (final style in styles) strings.themeStyleName(style),
+                ],
+                selectedIndex: styles.indexOf(resolvedStyle),
+                onSelected: (i) {
+                  if (i < 0 || i >= styles.length) return;
+                  widget.onSettingsChange(
+                    settings.copyWith(themeStyle: styles[i]),
+                  );
+                },
+                onOpenDialog: () => _pickStyle(context),
+                canOpen: widget.canChangeThemeStyle,
+                onBlocked: widget.onThemeStyleBlocked,
               ),
               if (options.darkMode)
-                AppSettingsRow(
+                _pickerRow(
+                  context,
                   icon: Icons.dark_mode_outlined,
                   title: strings.appearanceMode,
                   value: strings.appearanceModeName(
                     options.effectiveAppearanceMode(settings.appearanceMode),
                   ),
-                  onClick: () => _pickAppearance(context),
+                  options: [
+                    for (final mode in AppearanceMode.values)
+                      strings.appearanceModeName(mode),
+                  ],
+                  selectedIndex: AppearanceMode.values.indexOf(
+                    settings.appearanceMode,
+                  ),
+                  onSelected: (i) {
+                    if (i < 0 || i >= AppearanceMode.values.length) return;
+                    widget.onSettingsChange(
+                      settings.copyWith(
+                        appearanceMode: AppearanceMode.values[i],
+                      ),
+                    );
+                  },
+                  onOpenDialog: () => _pickAppearance(context),
                 ),
               ToggleRow(
                 icon: Icons.animation_outlined,
@@ -134,11 +167,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
           SettingsSectionHeader(title: strings.language),
           SettingsCard(
             children: [
-              AppSettingsRow(
+              _pickerRow(
+                context,
                 icon: Icons.language_outlined,
                 title: strings.languageSetting,
                 value: strings.languageName(settings.language),
-                onClick: () => _pickLanguage(context),
+                options: [
+                  for (final lang in AppLanguage.values)
+                    strings.languageName(lang),
+                ],
+                selectedIndex: AppLanguage.values.indexOf(settings.language),
+                onSelected: (i) {
+                  if (i < 0 || i >= AppLanguage.values.length) return;
+                  widget.onSettingsChange(
+                    settings.copyWith(language: AppLanguage.values[i]),
+                  );
+                },
+                onOpenDialog: () => _pickLanguage(context),
               ),
             ],
           ),
@@ -170,6 +215,52 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 Expanded(child: listView),
               ],
             ),
+    );
+  }
+
+  /// 设置行选择器：
+  /// - iOS 26：行内值是下拉菜单触发器（[SimpleMenuAnchor]），点开菜单勾选当前项、
+  ///   点选即生效并收起 —— 少量互斥选项不该弹带「取消/确认」的模态选择框；
+  ///   [canOpen] 返回 false 时不开菜单，走 [onBlocked]（如主题风格权益闸门）；
+  /// - 其它主题：保持 `AppSettingsRow` + 原有 [SelectDialog] 先选后确认流程。
+  Widget _pickerRow(
+    BuildContext context, {
+    required IconData icon,
+    required String title,
+    required String value,
+    required List<String> options,
+    required int selectedIndex,
+    required ValueChanged<int> onSelected,
+    required VoidCallback onOpenDialog,
+    bool Function()? canOpen,
+    VoidCallback? onBlocked,
+  }) {
+    if (KitTheme.of(context).themeStyle != ThemeStyle.ios26) {
+      return AppSettingsRow(
+        icon: icon,
+        title: title,
+        value: value,
+        onClick: onOpenDialog,
+      );
+    }
+    return SimpleMenuAnchor(
+      items: [
+        for (var i = 0; i < options.length; i++)
+          SimpleMenuItem(title: options[i], selected: i == selectedIndex),
+      ],
+      onItemSelected: (parentIndex, _) => onSelected(parentIndex),
+      builder: (context, toggle) => AppSettingsRow(
+        icon: icon,
+        title: title,
+        value: value,
+        onClick: () {
+          if (canOpen != null && !canOpen()) {
+            onBlocked?.call();
+            return;
+          }
+          toggle();
+        },
+      ),
     );
   }
 
@@ -269,9 +360,22 @@ class SettingsSectionHeader extends StatelessWidget {
 
 /// 分组卡片：内容不自带内边距，行自带 padding —— 涟漪能铺到卡片边。
 class SettingsCard extends StatelessWidget {
-  const SettingsCard({super.key, required this.children});
+  const SettingsCard({
+    super.key,
+    required this.children,
+    this.dividerIndent = 57,
+    this.margin = const EdgeInsets.symmetric(horizontal: 16),
+  });
 
   final List<Widget> children;
+
+  /// iOS 26 行间发丝分隔线的左缩进（默认 57 对齐带 27pt 图标砖的设置行；
+  /// 纯文字字段行 / 空态提示等无图标行传 16，分隔线才能对齐文字起点）。
+  final double dividerIndent;
+
+  /// 卡片外边距（设置页自带 16 水平缩进；放进已有 16pt 页面边距的列表里时传
+  /// `EdgeInsets.zero`，否则会叠出 32pt 的双重缩进）。
+  final EdgeInsetsGeometry margin;
 
   @override
   Widget build(BuildContext context) {
@@ -283,7 +387,7 @@ class SettingsCard extends StatelessWidget {
         ? themedCorner(context, 16)
         : tokens.shapes.medium;
     return Card(
-      margin: themedInsets(context, const EdgeInsets.symmetric(horizontal: 16)),
+      margin: themedInsets(context, margin),
       elevation: 0,
       color: ios26
           ? tokens.colorScheme.surface
@@ -292,7 +396,15 @@ class SettingsCard extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: Column(
         mainAxisSize: MainAxisSize.min,
-        children: _withDividers(context, children, ios26: ios26),
+        // 行内容默认拉满卡片宽度：EmptyHintRow 这类自然宽度子项才不会被
+        // Column 默认的居中布局挤到中间（HIG Layout：对齐元素）。
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: _withDividers(
+          context,
+          children,
+          ios26: ios26,
+          dividerIndent: dividerIndent,
+        ),
       ),
     );
   }
@@ -303,6 +415,7 @@ class SettingsCard extends StatelessWidget {
     BuildContext context,
     List<Widget> items, {
     required bool ios26,
+    required double dividerIndent,
   }) {
     if (!ios26 || items.length < 2) return items;
     final out = <Widget>[];
@@ -313,7 +426,7 @@ class SettingsCard extends StatelessWidget {
           Divider(
             height: 0.5,
             thickness: 0.5,
-            indent: 57,
+            indent: dividerIndent,
             // 系统设置页实测分隔线右端距卡片右缘 20pt。
             endIndent: 20,
             color: KitTheme.of(context).colorScheme.outlineVariant,

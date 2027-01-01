@@ -4,7 +4,64 @@ import '../../i18n/kit_strings.dart';
 import '../../settings/theme_enums.dart';
 import '../../theme/kit_icons.dart';
 import '../../theme/kit_theme.dart';
+import '../../theme/theme_tokens.dart';
 import 'liquid_glass.dart';
+
+/// iOS 26 菜单浮层样式：不透明提升面 + elevation 6 + 外圆角 20 + 竖向 6 内边距，
+/// 内项圆角 14 与外框同心（`_MenuRow` 里统一用 `themedConcentricRadius`）。
+///
+/// 底从前几轮的 0.94 半透明改为不透明：浅色下底层文字会透过菜单浮层（截图可见
+/// 底下按钮/标签文字与菜单项叠字），HIG Color / Materials 要求前景始终清晰可读。
+/// [SimpleMenuButton]（工具栏横三点）与 [SimpleMenuAnchor]（设置行下拉）共用，
+/// 保证两种触发器的浮层观感一致。非 iOS 26 返回 null（沿用 M3 默认样式）。
+MenuStyle? _ios26MenuStyle(ThemeTokens tokens) {
+  if (tokens.themeStyle != ThemeStyle.ios26) return null;
+  return MenuStyle(
+    backgroundColor: WidgetStatePropertyAll(
+      tokens.ios26Surfaces.cardBackground,
+    ),
+    surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
+    elevation: const WidgetStatePropertyAll(6),
+    minimumSize: const WidgetStatePropertyAll(Size(230, 0)),
+    // 外圆角 20、内菜单项圆角 12、竖向内边距 6~8，与外角保持同心关系。
+    shape: WidgetStatePropertyAll(
+      RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+    ),
+    padding: const WidgetStatePropertyAll(
+      EdgeInsets.symmetric(vertical: 6, horizontal: 6),
+    ),
+  );
+}
+
+/// 把菜单项列表展开成 [MenuAnchor.menuChildren]（分割线 / 普通行 / 子菜单入口）。
+List<Widget> _menuChildren(
+  BuildContext context,
+  List<SimpleMenuItem> items,
+  void Function(int parentIndex, int subIndex) onItemSelected,
+) {
+  final ios26 = KitTheme.of(context).themeStyle == ThemeStyle.ios26;
+  return [
+    for (var i = 0; i < items.length; i++)
+      if (items[i].isDivider)
+        if (ios26)
+          Divider(
+            height: 1,
+            thickness: 0.5,
+            indent: 14,
+            endIndent: 14,
+            color: KitTheme.of(context).colorScheme.outlineVariant,
+          )
+        else
+          const Divider(height: 1)
+      else
+        _MenuRow(
+          item: items[i],
+          parentIndex: i,
+          subIndex: -1,
+          onSelected: onItemSelected,
+        ),
+  ];
+}
 
 /// 一个菜单项。
 ///
@@ -80,47 +137,8 @@ class SimpleMenuButton extends StatelessWidget {
     final ios26 = KitTheme.of(context).themeStyle == ThemeStyle.ios26;
 
     return MenuAnchor(
-      style: ios26
-          ? MenuStyle(
-              backgroundColor: WidgetStatePropertyAll(
-                KitTheme.of(context).colorScheme.surface
-                    .withValues(alpha: 0.94),
-              ),
-              surfaceTintColor: const WidgetStatePropertyAll(
-                Colors.transparent,
-              ),
-              elevation: const WidgetStatePropertyAll(6),
-              minimumSize: const WidgetStatePropertyAll(Size(230, 0)),
-              // 外圆角 20、内菜单项圆角 12、竖向内边距 6~8，与外角保持同心关系。
-              shape: WidgetStatePropertyAll(
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-              ),
-              padding: const WidgetStatePropertyAll(
-                EdgeInsets.symmetric(vertical: 6, horizontal: 6),
-              ),
-            )
-          : null,
-      menuChildren: [
-        for (var i = 0; i < items.length; i++)
-          if (items[i].isDivider)
-            if (ios26)
-              Divider(
-                height: 1,
-                thickness: 0.5,
-                indent: 14,
-                endIndent: 14,
-                color: KitTheme.of(context).colorScheme.outlineVariant,
-              )
-            else
-              const Divider(height: 1)
-          else
-            _MenuRow(
-              item: items[i],
-              parentIndex: i,
-              subIndex: -1,
-              onSelected: onItemSelected,
-            ),
-      ],
+      style: _ios26MenuStyle(KitTheme.of(context)),
+      menuChildren: _menuChildren(context, items, onItemSelected),
       builder: (context, controller, _) {
         void toggle() =>
             controller.isOpen ? controller.close() : controller.open();
@@ -158,6 +176,41 @@ class SimpleMenuButton extends StatelessWidget {
   }
 }
 
+/// 任意触发器 + 下拉菜单（iOS 26 系统设置「行形式」的 pull-down 菜单）。
+///
+/// 设置行当前值就显示在那里，点行弹出菜单：当前项带勾选标记、点选即生效并收起，
+/// 不再弹一个带「取消 / 确认」的模态选择框（选择本来就是一步动作，不需要再确认）。
+/// 浮层样式与 [SimpleMenuButton] 完全一致（`_ios26MenuStyle`），非 iOS 26 主题下
+/// 仍可用（M3 默认菜单样式）；是否改用菜单由调用方按主题决定。
+///
+/// [builder] 拿到的 `toggle` 交给触发器（如 `AppSettingsRow.onClick`）调用即可。
+class SimpleMenuAnchor extends StatelessWidget {
+  const SimpleMenuAnchor({
+    super.key,
+    required this.items,
+    required this.onItemSelected,
+    required this.builder,
+  });
+
+  final List<SimpleMenuItem> items;
+  final void Function(int parentIndex, int subIndex) onItemSelected;
+
+  /// 触发器构建器：`builder(context, toggle)`，`toggle` 开/关当前菜单。
+  final Widget Function(BuildContext context, VoidCallback toggle) builder;
+
+  @override
+  Widget build(BuildContext context) {
+    return MenuAnchor(
+      style: _ios26MenuStyle(KitTheme.of(context)),
+      menuChildren: _menuChildren(context, items, onItemSelected),
+      builder: (context, controller, _) => builder(
+        context,
+        () => controller.isOpen ? controller.close() : controller.open(),
+      ),
+    );
+  }
+}
+
 /// 菜单里的一行：普通项 → [MenuItemButton]，有子项 → [SubmenuButton]。
 ///
 /// 子菜单里的分割线直接跳过 —— [SubmenuButton] 的 menuChildren 只收可点项。
@@ -182,8 +235,8 @@ class _MenuRow extends StatelessWidget {
     final fg = item.destructive
         ? accentRed
         : (ios26 && !item.enabled
-            ? tokens.colorScheme.onSurfaceVariant.withValues(alpha: 0.5)
-            : tokens.colorScheme.onSurface);
+              ? tokens.colorScheme.onSurfaceVariant.withValues(alpha: 0.5)
+              : tokens.colorScheme.onSurface);
     final itemIcon = item.icon;
     // HIG「Menus」：下拉菜单中符号放在标题左侧；尾部只放显式 trailingIcon 或子菜单箭头。
     final check = Icon(
@@ -193,11 +246,7 @@ class _MenuRow extends StatelessWidget {
     );
     final leading = itemIcon == null
         ? (item.selected ? check : null)
-        : Icon(
-            themedIcon(context, itemIcon),
-            size: 20,
-            color: fg,
-          );
+        : Icon(themedIcon(context, itemIcon), size: 20, color: fg);
     final trailing = item.trailingIcon != null
         ? Icon(
             themedIcon(context, item.trailingIcon!),

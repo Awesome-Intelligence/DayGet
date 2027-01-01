@@ -2,7 +2,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../i18n/kit_strings.dart';
 import '../../i18n/kit_strings_sidebar.dart';
+import '../../settings/theme_enums.dart';
 import '../../theme/kit_icons.dart';
+import '../../theme/kit_theme.dart';
+import '../components/liquid_glass.dart';
 import 'kit_push_sidebar.dart';
 
 /// 外壳动作作用域：把侧边栏开关能力下发给页面里的入口按钮。
@@ -78,8 +81,19 @@ class KitShellScope extends InheritedWidget {
 /// 放进 `Header.leading1` 等工具栏占位即可：窄屏推开 / 收起推挤式侧栏，
 /// 宽屏切换常驻侧栏折叠 / 展开。独立渲染（无外壳作用域）时渲染为空，
 /// 页面可照常显示。
+///
+/// **层级规则（对齐 iOS 导航惯例）**：侧边栏只属于一级页面（各分组根页面）。
+/// 页面在导航栈里可返回（`Navigator.canPop` 为 true，即二级及更深的详情页）时，
+/// 本按钮自动隐藏侧栏入口、改渲染**返回按钮**（`Icons.arrow_back` + 返回语义），
+/// 与推挤 / 抽屉 / 常驻侧栏三种形态无关；需要保留入口的下游可显式传
+/// [showOnSecondLevel] = true。
 class KitSidebarButton extends StatelessWidget {
-  const KitSidebarButton({super.key, this.tooltip, this.icon});
+  const KitSidebarButton({
+    super.key,
+    this.tooltip,
+    this.icon,
+    this.showOnSecondLevel = false,
+  });
 
   /// 无障碍标签 / 悬停提示；null 用 `KitStrings.navSidebar`。
   final String? tooltip;
@@ -87,17 +101,72 @@ class KitSidebarButton extends StatelessWidget {
   /// 图标；null 用底座统一的侧边栏图标（随主题换变体 / SF Symbol）。
   final IconData? icon;
 
+  /// 二级页面（导航栈可返回）是否仍显示侧边栏入口。默认 false：只留返回。
+  final bool showOnSecondLevel;
+
   @override
   Widget build(BuildContext context) {
+    final strings = KitStringsScope.of(context);
+    final tokens = KitTheme.of(context);
+    final ios26 = tokens.themeStyle == ThemeStyle.ios26;
+    final canPop = Navigator.maybeOf(context)?.canPop() ?? false;
+
+    Widget barButton({
+      required IconData iconData,
+      required String label,
+      required VoidCallback? onPressed,
+    }) {
+      if (!ios26) {
+        return IconButton(
+          onPressed: onPressed,
+          icon: Icon(themedIcon(context, iconData)),
+          tooltip: label,
+        );
+      }
+      // iOS 26 工具栏项属于 Liquid Glass 功能层：与 Header 里其它工具钮一致的
+      // 44×44 玻璃圆钮（HIG Toolbars / Materials；Buttons：热区 ≥44×44pt）。
+      return Tooltip(
+        message: label,
+        child: LiquidGlass(
+          borderRadius: BorderRadius.circular(999),
+          tintOpacity: tokens.isDark ? 0.22 : 0.30,
+          blurSigma: 28,
+          shadow: true,
+          enabled: onPressed != null,
+          onTap: onPressed,
+          semanticLabel: label,
+          child: SizedBox(
+            width: 44,
+            height: 44,
+            child: Center(
+              child: Icon(
+                themedIcon(context, iconData),
+                size: 20,
+                color: onPressed == null
+                    ? tokens.colorScheme.onSurfaceVariant
+                    : tokens.colorScheme.onSurface,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    if (canPop && !showOnSecondLevel) {
+      // 二级页面：侧边栏入口让位给返回（HIG：导航层级返回优先；
+      // 侧栏是顶层导航容器，只在分组的根页面出现）。
+      return barButton(
+        iconData: Icons.arrow_back,
+        label: strings.back,
+        onPressed: () => Navigator.maybePop(context),
+      );
+    }
     final scope = KitShellScope.maybeOf(context);
     if (scope == null) return const SizedBox.shrink();
-    final strings = KitStringsScope.of(context);
-    return IconButton(
+    return barButton(
+      iconData: icon ?? Icons.view_sidebar_outlined,
+      label: tooltip ?? strings.navSidebar,
       onPressed: scope.sidebarAvailable ? scope.toggleSidebar : null,
-      icon: Icon(
-        themedIcon(context, icon ?? Icons.view_sidebar_outlined),
-      ),
-      tooltip: tooltip ?? strings.navSidebar,
     );
   }
 }
