@@ -630,23 +630,26 @@ void main() {
     expect(find.text('仅供参考，不构成专业意见'), findsOneWidget);
   });
 
-  testWidgets('顶栏只留标题+导入：提问时导入隐藏、关闭后恢复；旧标注清单图标已移除', (tester) async {
+  testWidgets('顶栏：侧栏入口 + 新建对话 + 模型名；导入移到输入框附件；旧标注清单图标已移除', (tester) async {
     final store = await seedStore();
     await pumpSeeded(tester, store: store);
-    expect(find.text('导入'), findsOneWidget);
-    // 顶栏不再放标注清单/侧边栏/返回，只有标题 + 导入（标注清单走底部导航）。
+    expect(find.byKey(const ValueKey('composer-attach-button')), findsOneWidget);
+    expect(find.byTooltip('导入文件'), findsOneWidget);
+    // 导入不再是顶栏文字按钮；顶栏只有侧栏入口 + 标题 + 新建对话 + 模型名。
+    expect(find.text('导入'), findsNothing);
     expect(find.byTooltip('标注清单'), findsNothing);
     expect(find.byKey(const ValueKey('open-annotation-list')), findsNothing);
-    expect(find.byTooltip('侧边栏'), findsNothing);
+    expect(find.byTooltip('侧边栏'), findsOneWidget);
     expect(find.byTooltip('返回'), findsNothing);
+    expect(find.byTooltip('新建对话'), findsOneWidget);
+    expect(find.byKey(const ValueKey('chat-model-switcher')), findsOneWidget);
 
     await longPressAnswerText(tester);
     expect(find.byKey(const ValueKey('annotation-composer')), findsOneWidget);
-    expect(find.text('导入'), findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('composer-cancel')));
     await tester.pumpAndSettle();
-    expect(find.text('导入'), findsOneWidget);
+    expect(find.byKey(const ValueKey('composer-attach-button')), findsOneWidget);
   });
 
 }

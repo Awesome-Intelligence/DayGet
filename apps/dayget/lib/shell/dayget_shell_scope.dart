@@ -3,7 +3,8 @@ import 'package:material_ui/material_ui.dart';
 /// DayGet 导航外壳的顶级分区（顺序即侧边栏 / 底栏目的地顺序）。
 enum DayGetSection { home, chat, annotations, settings }
 
-/// 向页面下发外壳动作（打开侧边栏、切换分区、返回、标注清单跳回原文）。
+/// 向页面下发外壳动作（打开侧边栏、切换分区、返回、标注清单跳回原文、
+/// 打开 / 新建对话）。
 ///
 /// 页面单独渲染（没有外壳）时 `maybeOf` 返回 null，页面应退回流式导航。
 class DayGetShellScope extends InheritedWidget {
@@ -14,6 +15,8 @@ class DayGetShellScope extends InheritedWidget {
     required this.onBack,
     required this.canGoBack,
     required this.onJumpToAnnotation,
+    required this.onOpenConversation,
+    required this.onNewConversation,
     required super.child,
   });
 
@@ -32,6 +35,13 @@ class DayGetShellScope extends InheritedWidget {
   /// 从标注清单点条目跳回对话原文并展开标注。
   final void Function(String messageId, String annotationId) onJumpToAnnotation;
 
+  /// 打开指定对话并切到对话页（首页最近对话 / 侧栏历史共用）。
+  final ValueChanged<String> onOpenConversation;
+
+  /// 新建对话并切到对话页；[question] 非空时新对话里直接把该问题发给 AI
+  /// （首页空态示例问题用）。
+  final void Function(String? question) onNewConversation;
+
   static DayGetShellScope? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<DayGetShellScope>();
 
@@ -41,5 +51,7 @@ class DayGetShellScope extends InheritedWidget {
       onSelect != oldWidget.onSelect ||
       onBack != oldWidget.onBack ||
       canGoBack != oldWidget.canGoBack ||
-      onJumpToAnnotation != oldWidget.onJumpToAnnotation;
+      onJumpToAnnotation != oldWidget.onJumpToAnnotation ||
+      onOpenConversation != oldWidget.onOpenConversation ||
+      onNewConversation != oldWidget.onNewConversation;
 }

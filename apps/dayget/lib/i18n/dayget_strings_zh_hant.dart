@@ -366,4 +366,27 @@ class _ZhHantDayGetStrings extends _ZhDayGetStrings {
   String get privacyPolicy => '隱私政策';
   @override
   String get privacyPolicyPending => '隱私政策頁面即將上線';
+
+  @override
+  String get homeContinueTitle => '繼續學習';
+  @override
+  String get newChatAction => '新增對話';
+  @override
+  String get homeEmptyGuide => '還沒有對話，從下面選個問題開始，或新增一個對話。';
+  @override
+  String homeAnnotationCounts(int pending, int answered) =>
+      '待問 $pending · 已答 $answered';
+  @override
+  String get sidebarNoConversations => '還沒有對話';
+  @override
+  String get pinConversation => '釘選';
+  @override
+  String get unpinConversation => '取消釘選';
+  @override
+  String get renameConversation => '重新命名';
+  @override
+  String get deleteConversationConfirmTitle => '刪除這個對話？';
+  @override
+  String get deleteConversationConfirmMessage =>
+      '將刪除此對話的全部訊息、標註與參考資料，不可復原。';
 }

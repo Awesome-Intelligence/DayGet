@@ -1,3 +1,4 @@
 # DayGet app 的存量例外（fork 基线，不改底座的 file-size-baseline.tsv）
 # 格式：相对路径<TAB>当前行数<TAB>保留理由
-apps/dayget/lib/i18n/dayget_strings_en_ja.dart	836	英语/日语两份文案数据表，按语言分组；rules/FILE-SIZE.md 规定文案表不拆表、走基线
+# 2027-01-01：原 en_ja 合并文案表按语言拆为 dayget_strings_en.dart / dayget_strings_ja.dart
+#（均 < 800 行，与 dayget_strings_zh_hant.dart 同口径），基线清空。

@@ -35,7 +35,9 @@ KitSidebar _sidebar(WidgetTester tester) =>
     tester.widget<KitSidebar>(find.byType(KitSidebar, skipOffstage: false));
 
 void main() {
-  testWidgets('手机宽度：页头侧边栏入口可见，点开为推挤式，分组与条目齐全', (tester) async {
+  testWidgets('手机宽度：侧边栏为对话历史主体（新建/搜索/设置+导入标签），导航行已移除', (
+    tester,
+  ) async {
     await _pumpPhone(tester);
 
     final entry = find.byTooltip('侧边栏');
@@ -52,69 +54,80 @@ void main() {
     expect(tester.getTopLeft(content).dx, closeTo(256, 0.5));
 
     final sidebar = find.byType(KitSidebar);
+    // 顶部新建对话 + 搜索框 + 底部固定设置行 / 导入文件行（都带文字标签）。
     expect(
-      find.descendant(of: sidebar, matching: find.text('学习')),
+      find.descendant(
+        of: sidebar,
+        matching: find.byKey(const ValueKey('sidebar-new-conversation')),
+      ),
       findsOneWidget,
     );
     expect(
-      find.descendant(of: sidebar, matching: find.text('应用')),
+      find.descendant(of: sidebar, matching: find.text('新建对话')),
       findsOneWidget,
     );
-    for (final label in ['首页', '对话', '标注清单', '设置']) {
+    expect(
+      find.descendant(
+        of: sidebar,
+        matching: find.byKey(const ValueKey('sidebar-history-search')),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: sidebar,
+        matching: find.byKey(const ValueKey('sidebar-settings-row')),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: sidebar, matching: find.text('设置')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: sidebar,
+        matching: find.byKey(const ValueKey('sidebar-import-row')),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: sidebar, matching: find.text('导入文件')),
+      findsOneWidget,
+    );
+    // 侧栏不再有首页 / 对话 / 标注清单导航行（导航交给底部三 tab）。
+    for (final label in ['首页', '对话', '标注清单', '学习', '应用']) {
       expect(
         find.descendant(of: sidebar, matching: find.text(label)),
-        findsOneWidget,
-        reason: '侧边栏应包含「$label」',
+        findsNothing,
+        reason: '旧导航行「$label」不应再出现在侧栏',
       );
     }
-    // 底部栏：只留新建（导入）圆钮；设置圆钮去重（设置入口只在「应用」分组里出现一次）。
+    // 旧侧栏底部栏圆形导入钮已移除（导入文件改为底部带标签行）。
     expect(
       find.descendant(
         of: sidebar,
-        matching: find.byKey(const ValueKey('kit_sidebar_bottom_settings')),
+        matching: find.byKey(const ValueKey('kit_sidebar_bottom_new')),
       ),
       findsNothing,
     );
-    expect(
-      find.descendant(
-        of: sidebar,
-        matching: find.byTooltip('设置'),
-      ),
-      findsNothing,
-    );
-    expect(
-      find.descendant(
-        of: sidebar,
-        matching: find.byTooltip('导入'),
-      ),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(
-        of: sidebar,
-        matching: find.byKey(const ValueKey('kit_sidebar_bottom_search')),
-      ),
-      findsNothing,
-    );
-    // 首页当前选中（index 0）。
     expect(_sidebar(tester).selectedIndex, 0);
+    // 底部三 tab 仍在（被推到右侧露出区域里）。
+    expect(find.byType(AppBottomNavigation), findsOneWidget);
   });
 
-  testWidgets('点侧边栏条目切到对应页面并保持选中态；设置/对话/标注清单均可直达', (tester) async {
+  testWidgets('侧栏点「新建对话」切到对话页并收起侧栏；设置行直达设置页', (tester) async {
     await _pumpPhone(tester);
 
     await tester.tap(find.byTooltip('侧边栏'));
     await tester.pumpAndSettle();
-    await tester.tap(
-      find.descendant(of: find.byType(KitSidebar), matching: find.text('对话')),
-    );
+    await tester.tap(find.byKey(const ValueKey('sidebar-new-conversation')));
     await tester.pumpAndSettle();
     expect(find.byType(ChatPage), findsOneWidget);
-    expect(_sidebar(tester).selectedIndex, 1);
-    // 对话第一屏顶部只留导入，不再重复侧边栏/返回入口（底部导航直达）。
-    expect(find.byTooltip('侧边栏'), findsNothing);
+    final content = find.byKey(const ValueKey('kit_push_sidebar_content'));
+    expect(tester.getTopLeft(content).dx, closeTo(0, 0.5), reason: '点条目后侧栏收起');
 
-    // 底部 tab 直达标注清单（index 2），侧栏收起后也能切。
+    // 底部 tab 直达标注清单，再回首页。
     await tester.tap(
       find.descendant(
         of: find.byType(AppBottomNavigation),
@@ -123,8 +136,6 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(_sidebar(tester).selectedIndex, 2);
-
-    // 回到首页，再推开侧栏点「设置」（设置入口：侧栏「应用」分组唯一一项）。
     await tester.tap(
       find.descendant(
         of: find.byType(AppBottomNavigation),
@@ -132,32 +143,29 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+
+    // 侧栏底部设置行 → 设置页（并收起侧栏）。
     await tester.tap(find.byTooltip('侧边栏'));
     await tester.pumpAndSettle();
-    await tester.tap(
-      find.descendant(of: find.byType(KitSidebar), matching: find.text('设置')),
-    );
+    await tester.tap(find.byKey(const ValueKey('sidebar-settings-row')));
     await tester.pumpAndSettle();
     expect(find.byType(SettingsPage), findsOneWidget);
     expect(_sidebar(tester).selectedIndex, 3);
   });
 
-  testWidgets('侧边栏底部栏「导入」走对话页既有导入流程', (tester) async {
+  testWidgets('侧栏底部「导入文件」行走对话页既有导入流程', (tester) async {
     final picker = _CountingPicker();
     await _pumpPhone(tester, picker: picker);
 
     await tester.tap(find.byTooltip('侧边栏'));
     await tester.pumpAndSettle();
-    await tester.tap(
-      find.descendant(
-        of: find.byType(KitSidebar),
-        matching: find.byKey(const ValueKey('kit_sidebar_bottom_new')),
-      ),
-    );
+    await tester.tap(find.byKey(const ValueKey('sidebar-import-row')));
     await tester.pumpAndSettle();
 
     expect(picker.calls, 1);
     expect(find.byType(ChatPage), findsOneWidget);
+    final content = find.byKey(const ValueKey('kit_push_sidebar_content'));
+    expect(tester.getTopLeft(content).dx, closeTo(0, 0.5));
   });
 
   testWidgets('底部 tab 只留首页/对话/标注清单；设置页打开时底栏保持可见但不高亮任何一项', (
@@ -208,7 +216,7 @@ void main() {
     );
   });
 
-  testWidgets('宽屏：侧边栏常驻，页头按钮切换折叠', (tester) async {
+  testWidgets('宽屏：对话历史侧边栏常驻，页头按钮折叠成窄 Rail（图标列）', (tester) async {
     tester.view.physicalSize = const Size(1100 * 2, 800 * 2);
     tester.view.devicePixelRatio = 2;
     addTearDown(tester.view.reset);
@@ -218,12 +226,33 @@ void main() {
     expect(find.byType(KitSidebar), findsOneWidget);
     final expanded = tester.getSize(find.byType(KitSidebar)).width;
     expect(expanded, closeTo(KitSidebar.defaultExpandedWidth, 0.5));
+    final sidebar = find.byType(KitSidebar);
+    expect(
+      find.descendant(
+        of: sidebar,
+        matching: find.byKey(const ValueKey('sidebar-new-conversation')),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: sidebar, matching: find.text('导入文件')),
+      findsOneWidget,
+    );
 
     await tester.tap(find.byTooltip('侧边栏'));
     await tester.pumpAndSettle();
     expect(
       tester.getSize(find.byType(KitSidebar)).width,
       closeTo(KitSidebar.defaultCollapsedWidth, 0.5),
+    );
+    // 窄 Rail：侧栏只留图标（新建/设置/导入），无文字标签；首页主按钮文字照常。
+    expect(
+      find.descendant(of: sidebar, matching: find.text('导入文件')),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: sidebar, matching: find.byTooltip('导入文件')),
+      findsOneWidget,
     );
   });
 }

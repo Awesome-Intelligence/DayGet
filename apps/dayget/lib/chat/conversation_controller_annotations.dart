@@ -228,6 +228,7 @@ extension ConversationControllerAnnotations on ConversationController {
         extra,
       );
       _batchBusyMessageId = null;
+      _touchConversation(_currentConversationId);
       _releaseRetiredSessions();
       _notify();
       return BatchAskOutcome(

@@ -9,7 +9,6 @@ import 'package:kit/kit_ui.dart'
         KitNavDestination,
         KitShell,
         KitShellNavigation,
-        KitSidebarBottomBar,
         KitSidebarController,
         KitSidebarProfile,
         ThemeOptions;
@@ -36,6 +35,7 @@ import 'pages/chat_page.dart';
 import 'pages/home_page.dart';
 import 'pages/settings_page.dart';
 import 'shell/dayget_shell_scope.dart';
+import 'widgets/history_sidebar.dart';
 
 /// 当前版本号：构建时用 `--dart-define=APP_VERSION=x.y.z` 注入（与 pubspec
 /// version 同步，单一来源）；未注入时回退当前发布版本。
@@ -85,6 +85,7 @@ class DayGetApp extends StatefulWidget {
     this.initialSettings = const AppSettings(language: AppLanguage.chinese),
     this.themeOptions = dayGetThemeOptions,
     this.initialSidebarOpen = false,
+    this.initialHistoryQuery = '',
     this.storage,
     this.agentRuntime,
     this.documentPicker,
@@ -105,6 +106,9 @@ class DayGetApp extends StatefulWidget {
 
   /// 启动时侧边栏是否已展开（截图 / 验收用小钩子；默认收起）。
   final bool initialSidebarOpen;
+
+  /// 侧栏搜索框初始查询词（截图 / 验收用小钩子；默认空）。
+  final String initialHistoryQuery;
 
   /// 持久化；null 用内存实现（测试/拿不到目录时）。
   final DayGetStorage? storage;
@@ -162,7 +166,11 @@ class _DayGetAppState extends State<DayGetApp> {
         consentKey: 'aiConsentGiven.$presetId',
       );
   late AiConsentController _consent = _newConsent(_aiConfig.config.presetId);
-  late String _consentProviderId = _aiConfig.config.presetId;
+  // 必须与 [_consent] 在同一时刻（initState 同步段）取当前服务商：若留成
+  // late 惰性初始化，等到 `_aiConfig.load()` 读出非默认服务商后才首次读取，
+  // 会把「新服务商」当成旧值而跳过同意门与可用性控制器切换（旧同意门仍是
+  // 默认服务商的槽位，非默认服务商持久化配置会一直显示未同意）。
+  late String _consentProviderId;
   late AgentRuntime _runtime;
   late AiAvailabilityController _availability;
   late final ConversationController _chat;
@@ -204,6 +212,7 @@ class _DayGetAppState extends State<DayGetApp> {
       conversationsStore: _storage.conversations,
       skill: dayGetChatSkillWithModel(_aiConfig.config.model),
     );
+    _consentProviderId = _aiConfig.config.presetId;
     _availability = AiAvailabilityController(
       consent: _consent,
       configured: _isConfigured,
@@ -274,6 +283,7 @@ class _DayGetAppState extends State<DayGetApp> {
       settings: _settings,
       themeOptions: widget.themeOptions,
       initialSidebarOpen: widget.initialSidebarOpen,
+      initialHistoryQuery: widget.initialHistoryQuery,
       initialRoute: widget.initialRoute,
       chat: _chat,
       consent: _consent,
@@ -299,6 +309,7 @@ class DayGetAppShell extends StatelessWidget {
     required this.settings,
     this.themeOptions = dayGetThemeOptions,
     this.initialSidebarOpen = false,
+    this.initialHistoryQuery = '',
     this.initialRoute = appInitialRoute,
     this.chat,
     this.consent,
@@ -315,6 +326,7 @@ class DayGetAppShell extends StatelessWidget {
   final ValueNotifier<AppSettings> settings;
   final ThemeOptions themeOptions;
   final bool initialSidebarOpen;
+  final String initialHistoryQuery;
   final String initialRoute;
 
   /// 对话页依赖（可空：仅外壳测试时可省略）。
@@ -337,6 +349,7 @@ class DayGetAppShell extends StatelessWidget {
       title: title,
       themeOptions: themeOptions,
       initialSidebarOpen: initialSidebarOpen,
+      initialHistoryQuery: initialHistoryQuery,
       initialRoute: initialRoute,
       chat: chat,
       consent: consent,
@@ -359,6 +372,7 @@ class _DayGetShell extends StatefulWidget {
     required this.title,
     required this.themeOptions,
     required this.initialSidebarOpen,
+    required this.initialHistoryQuery,
     required this.initialRoute,
     this.chat,
     this.consent,
@@ -373,6 +387,7 @@ class _DayGetShell extends StatefulWidget {
   final String title;
   final ThemeOptions themeOptions;
   final bool initialSidebarOpen;
+  final String initialHistoryQuery;
   final String initialRoute;
   final ConversationController? chat;
   final AiConsentController? consent;
@@ -433,11 +448,31 @@ class _DayGetShellState extends State<_DayGetShell> {
     });
   }
 
-  /// 侧栏「导入」：切到对话页并走对话页既有的文件选择/导入流程。
+  /// 侧栏「导入文件」/ 输入框附件：切到对话页并走对话页既有的文件选择/导入流程。
   void _openImport() {
     _select(DayGetSection.chat);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _chatKey.currentState?.importDocument();
+    });
+  }
+
+  /// 打开指定对话（首页最近对话 / 侧栏历史）：切过去并到对话页。
+  void _openConversation(String id) {
+    final chat = widget.chat;
+    if (chat == null) return;
+    chat.switchConversation(id);
+    _select(DayGetSection.chat);
+  }
+
+  /// 新建对话并切到对话页；[question] 非空时新对话里直接发出该问题。
+  void _startNewConversation(String? question) {
+    final chat = widget.chat;
+    if (chat == null) return;
+    if (!chat.busy) chat.newConversation();
+    _select(DayGetSection.chat);
+    if (question == null || question.trim().isEmpty) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _chatKey.currentState?.askPreset(question);
     });
   }
 
@@ -502,21 +537,31 @@ class _DayGetShellState extends State<_DayGetShell> {
               ),
             ],
             sidebarHeader: const KitSidebarProfile(title: 'DayGet'),
-            bottomBar: KitSidebarBottomBar(
-              onNew: _openImport,
-              newTooltip: s.navImport,
-              newIcon: Icons.attach_file,
-            ),
+            // 侧栏改对话历史主体（自定义槽位）：首页/对话/标注清单导航行移除，
+            // 底部 tab 继续负责三页导航；设置行 + 导入文件行固定在侧栏底部。
+            sidebarContentBuilder: chat == null
+                ? null
+                : (context, collapsed) => HistorySidebar(
+                    controller: chat,
+                    collapsed: collapsed,
+                    initialQuery: widget.initialHistoryQuery,
+                    onNewConversation: () => _startNewConversation(null),
+                    onOpenConversation: _openConversation,
+                    onOpenSettings: () => _select(DayGetSection.settings),
+                    onImport: _openImport,
+                  ),
             body: DayGetShellScope(
               onOpenSidebar: _onSidebarButton,
               onSelect: _select,
               onBack: _back,
               canGoBack: _canGoBack,
               onJumpToAnnotation: _jumpToAnnotation,
+              onOpenConversation: _openConversation,
+              onNewConversation: _startNewConversation,
               child: IndexedStack(
                 index: _section.index,
                 children: [
-                  const HomePage(),
+                  HomePage(controller: chat),
                   if (chatReady)
                     ChatPage(
                       key: _chatKey,
@@ -526,6 +571,7 @@ class _DayGetShellState extends State<_DayGetShell> {
                       documentPicker: widget.documentPicker,
                       aiProviderName:
                           widget.aiConfig?.config.providerLabel ?? 'AI',
+                      aiConfig: widget.aiConfig,
                     )
                   else
                     const SizedBox.shrink(),

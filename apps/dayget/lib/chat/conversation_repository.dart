@@ -70,6 +70,15 @@ class ConversationRepository {
     return deleted;
   }
 
+  /// 删除若干条消息（按对话删除时用）；返回删除条数。
+  Future<int> deleteByIds(Iterable<String> ids) async {
+    var deleted = 0;
+    for (final id in ids) {
+      if (await _store.delete(subdir, id)) deleted++;
+    }
+    return deleted;
+  }
+
   /// 读一条消息；不存在返回 null。
   Future<ConversationMessage?> read(String id) async {
     final entity = await _store.read(subdir, id);

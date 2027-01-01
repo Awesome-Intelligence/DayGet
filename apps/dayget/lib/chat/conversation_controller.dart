@@ -16,6 +16,7 @@ import 'conversation_repository.dart';
 import 'dayget_skill.dart';
 
 part 'conversation_controller_annotations.dart';
+part 'conversation_controller_conversations.dart';
 
 /// 一次批问的结果（UI 据此提示回填/缺失/失败）。
 class BatchAskOutcome {
@@ -40,10 +41,25 @@ class ConversationMeta {
     required this.id,
     required this.title,
     required this.updatedAt,
+    this.pinned = false,
   });
   final String id;
   final String title;
   final DateTime updatedAt;
+
+  /// 置顶（侧栏 / 首页「继续学习」排序优先）。
+  final bool pinned;
+
+  ConversationMeta copyWith({
+    String? title,
+    DateTime? updatedAt,
+    bool? pinned,
+  }) => ConversationMeta(
+    id: id,
+    title: title ?? this.title,
+    updatedAt: updatedAt ?? this.updatedAt,
+    pinned: pinned ?? this.pinned,
+  );
 }
 
 /// 对话控制器：持有消息列表、驱动 kit-agent 运行时流式事件、把终态消息
@@ -233,6 +249,7 @@ class ConversationController extends ChangeNotifier {
       ..._otherConversations,
     };
     var titles = <String, String>{};
+    var pinnedIds = <String>{};
     try {
       final raw = await _conversationsStore?.read();
       if (raw != null && raw.isNotEmpty) {
@@ -241,12 +258,14 @@ class ConversationController extends ChangeNotifier {
           for (final item in decoded) {
             if (item is Map && item['id'] is String && item['title'] is String) {
               titles[item['id'] as String] = item['title'] as String;
+              if (item['pinned'] == true) pinnedIds.add(item['id'] as String);
             }
           }
         }
       }
     } catch (_) {
       titles = {};
+      pinnedIds = {};
     }
     _conversations
       ..clear()
@@ -259,6 +278,7 @@ class ConversationController extends ChangeNotifier {
                 ? DateTime.fromMillisecondsSinceEpoch(0)
                 : (entry.value.last.createdAt ??
                       DateTime.fromMillisecondsSinceEpoch(0)),
+            pinned: pinnedIds.contains(entry.key),
           ),
       ]);
     if (_conversations.isEmpty) {
@@ -270,7 +290,10 @@ class ConversationController extends ChangeNotifier {
         ),
       );
     }
-    _conversations.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    _conversations.sort((a, b) {
+      if (a.pinned != b.pinned) return a.pinned ? -1 : 1;
+      return b.updatedAt.compareTo(a.updatedAt);
+    });
   }
 
   Future<void> _saveConversationMeta() async {
@@ -278,7 +301,12 @@ class ConversationController extends ChangeNotifier {
       await _conversationsStore?.write(
         jsonEncode([
           for (final c in _conversations)
-            {'id': c.id, 'title': c.title, 'updatedAt': c.updatedAt.toIso8601String()},
+            {
+              'id': c.id,
+              'title': c.title,
+              'updatedAt': c.updatedAt.toIso8601String(),
+              'pinned': c.pinned,
+            },
         ]),
       );
     } catch (_) {}
@@ -358,6 +386,7 @@ class ConversationController extends ChangeNotifier {
     );
     _messages.add(message);
     unawaited(_safeSave(message));
+    _touchConversation(_currentConversationId);
     _notify();
   }
 
@@ -388,6 +417,7 @@ class ConversationController extends ChangeNotifier {
     );
     _messages.add(message);
     unawaited(_safeSave(message));
+    _touchConversation(_currentConversationId);
     _notify();
     return message;
   }
@@ -534,6 +564,17 @@ class ConversationController extends ChangeNotifier {
       conversationId: _currentConversationId,
       );
       _messages.add(user);
+      final index = _conversations.indexWhere(
+        (c) => c.id == _currentConversationId,
+      );
+      final defaultTitle =
+          index < 0 ||
+          _conversations[index].title == _strings.newConversationTitle ||
+          _conversations[index].title == _strings.legacyConversationTitle;
+      _touchConversation(
+        _currentConversationId,
+        title: defaultTitle ? _titleFor([user]) : null,
+      );
       _notify();
       unawaited(_safeSave(user));
     }
@@ -655,6 +696,7 @@ class ConversationController extends ChangeNotifier {
       }
     }
     _busy = false;
+    _touchConversation(_currentConversationId);
     _releaseRetiredSessions();
     _notify();
   }

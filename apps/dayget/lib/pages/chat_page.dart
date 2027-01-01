@@ -9,15 +9,19 @@ import 'package:kit/kit_ui.dart'
         Header,
         KitStringsExtra,
         KitStringsScope,
+        KitTheme,
         NoticeSeverity,
-        SelectDialog,
+        SimpleMenuButton,
+        SimpleMenuItem,
         TextActionButton,
+        themedIcon,
         themedInsets,
         themedSpace;
 import 'package:kit_agent/kit_agent.dart'
     show AiAvailabilityController, AiAvailabilityReason, AiConsentController;
 import 'package:material_ui/material_ui.dart';
 
+import '../ai/ai_config_controller.dart';
 import '../chat/conversation_controller.dart';
 import '../chat/document_import.dart';
 import '../chat/document_picker.dart';
@@ -26,6 +30,7 @@ import '../shell/dayget_shell_scope.dart';
 import '../widgets/annotation_composer.dart';
 import '../widgets/chat_bubbles.dart';
 import '../widgets/chat_empty_state.dart';
+import '../widgets/shell_controls.dart';
 
 /// 对话页：输入发送 → kit-agent 流式回复（带多轮历史）→ 历史落盘恢复。
 ///
@@ -40,6 +45,7 @@ class ChatPage extends StatefulWidget {
     required this.availability,
     this.documentPicker,
     this.aiProviderName = 'AI',
+    this.aiConfig,
   });
 
   final ConversationController controller;
@@ -51,6 +57,9 @@ class ChatPage extends StatefulWidget {
 
   /// 当前服务商显示名（同意弹窗点明数据接收方用）。
   final String aiProviderName;
+
+  /// AI 配置控制器（顶栏模型名 + 快速切换已配置模型；为 null 时不显示切换钮）。
+  final AiConfigController? aiConfig;
 
   @override
   State<ChatPage> createState() => ChatPageState();
@@ -202,33 +211,57 @@ class ChatPageState extends State<ChatPage> {
   }
 
   /// 导入 txt / md 文件为对话上下文（PDF 等不支持的格式明确提示，不假装成功）。
-  /// 供顶栏导入按钮与侧边栏「导入」入口共用。
+  /// 供输入框附件按钮与侧边栏「导入文件」行共用。
   Future<void> importDocument() => _importDocument();
 
-  Future<void> _openConversationList(BuildContext context) async {
-    final s = DayGetStrings.of(context);
-    final controller = widget.controller;
-    final conversations = controller.conversations;
-    final options = [
-      s.newConversationTitle,
-      for (final c in conversations) c.title,
-    ];
-    final currentIndex = conversations.indexWhere(
-      (c) => c.id == controller.currentConversationId,
-    );
-    final picked = await SelectDialog.show(
-      context,
-      title: s.conversationListTitle,
-      options: options,
-      selectedIndex: currentIndex < 0 ? 0 : currentIndex + 1,
-      immediate: true,
-    );
-    if (picked == null || !context.mounted) return;
-    if (picked == 0) {
-      controller.newConversation();
-    } else {
-      controller.switchConversation(conversations[picked - 1].id);
+  /// 供外壳调用：在当前新对话里把预设问题直接发给 AI（首页空态示例问题）。
+  Future<void> askPreset(String question) => _sendPreset(question);
+
+  /// 新建对话（顶栏新建图标）：外壳内走外壳回调（切到对话页并新建；
+  /// 侧栏在旁自动刷新）；独立渲染时直接建新对话。
+  void _newConversation() {
+    final shell = DayGetShellScope.maybeOf(context);
+    if (shell != null) {
+      shell.onNewConversation(null);
+      return;
     }
+    widget.controller.newConversation();
+  }
+
+  /// 顶栏当前模型名 + 点开快速切换已配置模型（当前服务商目录内模型 +
+  /// 自定义模型；点选即切，不离开对话页、不进设置）。
+  Widget? _buildModelSwitcher(BuildContext context, DayGetStrings s) {
+    final ai = widget.aiConfig;
+    if (ai == null) return null;
+    return ListenableBuilder(
+      listenable: ai,
+      builder: (context, _) {
+        final preset = ai.config.preset;
+        final current = ai.config.model.trim();
+        final models = <String>[
+          for (final m in preset.models)
+            if (m.trim().isNotEmpty) m,
+        ];
+        if (current.isNotEmpty && !models.contains(current)) {
+          models.insert(0, current);
+        }
+        if (models.isEmpty) return const SizedBox.shrink();
+        return SimpleMenuButton(
+          key: const ValueKey('chat-model-switcher'),
+          label: current.isEmpty ? s.aiModelUnselected : current,
+          icon: Icons.expand_more,
+          contentDescription: s.aiModelTitle,
+          items: [
+            for (final m in models)
+              SimpleMenuItem(title: m, selected: m == current),
+          ],
+          onItemSelected: (index, _) {
+            final picked = models[index];
+            if (picked != current) ai.setModel(picked);
+          },
+        );
+      },
+    );
   }
 
   Future<void> _importDocument() async {
@@ -295,31 +328,22 @@ class ChatPageState extends State<ChatPage> {
           final availability = widget.availability.current;
           final showBanner = !availability.isAvailable;
           final busy = widget.controller.busy;
-          // 顶部只留标题 + 导入（Juno 第四轮）：侧边栏/返回收进底部导航与左缘手势，
-          // 标注清单走底部导航，不再在顶栏堆五颗钮；提问状态导入隐藏。
+          // 顶栏：侧栏入口（对话历史）+ 标题 + 新建对话图标 + 当前模型名
+          // （点模型名快速切换已配置模型）。导入文件移到输入框附件按钮。
           // 第一屏标题直接用「划线提问」，不再重复「AI 对话」。
           final firstScreen = messages.isEmpty;
-          final showActions = !_questioning;
           return Column(
             children: [
               Header(
                 title: firstScreen ? s.emptyChatTitle : s.chatTitle,
-                action1: showActions
-                    ? TextActionButton(
-                        key: const ValueKey('import-file-button'),
-                        text: s.importFileShort,
-                        icon: Icons.attach_file,
-                        enabled: !busy,
-                        onPressed: _importDocument,
-                      )
-                    : null,
-                action2: TextActionButton(
-                  key: const ValueKey('conversation-list-button'),
-                  text: s.conversationListTitle,
-                  icon: Icons.forum_outlined,
-                  enabled: !busy,
-                  onPressed: () => _openConversationList(context),
+                leading1: dayGetSidebarButton(context),
+                action1: IconButton(
+                  key: const ValueKey('chat-new-conversation-button'),
+                  onPressed: busy ? null : _newConversation,
+                  icon: Icon(themedIcon(context, Icons.add_comment_outlined)),
+                  tooltip: s.newChatAction,
                 ),
+                action2: _buildModelSwitcher(context, s),
               ),
               if (widget.controller.loadFailed)
                 Padding(
@@ -474,6 +498,18 @@ class ChatPageState extends State<ChatPage> {
                           onMicTap: () {},
                           micContentDescription: s.composerPlaceholder,
                           onSubmit: busy ? null : _send,
+                          leading: IconButton(
+                            key: const ValueKey('composer-attach-button'),
+                            onPressed: busy ? null : _importDocument,
+                            tooltip: s.importFileTooltip,
+                            icon: Icon(
+                              Icons.attach_file,
+                              size: 20,
+                              color: KitTheme.of(
+                                context,
+                              ).colorScheme.onSurfaceVariant,
+                            ),
+                          ),
                         ),
                       ),
                       SizedBox(width: themedSpace(context, 8)),

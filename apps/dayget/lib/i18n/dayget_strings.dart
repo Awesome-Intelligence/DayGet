@@ -2,7 +2,8 @@ import 'package:kit/kit.dart' show AppLanguage;
 import 'package:kit/kit_ui.dart' show AppStrings, AppStringsScope;
 import 'package:material_ui/material_ui.dart';
 
-part 'dayget_strings_en_ja.dart';
+part 'dayget_strings_en.dart';
+part 'dayget_strings_ja.dart';
 part 'dayget_strings_zh_hant.dart';
 
 /// DayGet 自有文案 —— 按 `docs/I18N.md` 的 AppStrings 方案（ADR-0009）：
@@ -226,6 +227,18 @@ abstract class DayGetStrings extends AppStrings {
   String get privacyPolicy;
   String get privacyPolicyPending;
   String get storageMemoryNotice;
+
+  // 首页「继续学习」/ 侧栏对话历史 / 顶栏模型切换
+  String get homeContinueTitle;
+  String get newChatAction;
+  String get homeEmptyGuide;
+  String homeAnnotationCounts(int pending, int answered);
+  String get sidebarNoConversations;
+  String get pinConversation;
+  String get unpinConversation;
+  String get renameConversation;
+  String get deleteConversationConfirmTitle;
+  String get deleteConversationConfirmMessage;
 }
 
 class _ZhDayGetStrings extends DayGetStrings {
@@ -622,4 +635,27 @@ class _ZhDayGetStrings extends DayGetStrings {
   String get privacyPolicy => '隐私政策';
   @override
   String get privacyPolicyPending => '隐私政策页面即将上线';
+
+  @override
+  String get homeContinueTitle => '继续学习';
+  @override
+  String get newChatAction => '新建对话';
+  @override
+  String get homeEmptyGuide => '还没有对话，从下面选个问题开始，或新建一个对话。';
+  @override
+  String homeAnnotationCounts(int pending, int answered) =>
+      '待问 $pending · 已答 $answered';
+  @override
+  String get sidebarNoConversations => '还没有对话';
+  @override
+  String get pinConversation => '置顶';
+  @override
+  String get unpinConversation => '取消置顶';
+  @override
+  String get renameConversation => '重命名';
+  @override
+  String get deleteConversationConfirmTitle => '删除这个对话？';
+  @override
+  String get deleteConversationConfirmMessage =>
+      '将删除该对话的全部消息、标注与参考资料，不可恢复。';
 }

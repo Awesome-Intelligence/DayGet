@@ -20,10 +20,10 @@ Future<void> sendText(WidgetTester tester, String text) async {
 }
 
 void main() {
-  testWidgets('点击首页「开始对话」进入对话页', (tester) async {
+  testWidgets('点击首页「新建对话」进入对话页', (tester) async {
     await tester.pumpWidget(const DayGetApp());
     await tester.pumpAndSettle();
-    await tester.tap(find.text('开始对话'));
+    await tester.tap(find.byKey(const ValueKey('home-new-chat')));
     await tester.pumpAndSettle();
     expect(find.text('划线提问'), findsOneWidget, reason: '第一屏顶栏只留一个标题');
     expect(find.text('AI 对话'), findsNothing, reason: '去掉重复的 AI 对话标题');
@@ -167,13 +167,17 @@ void main() {
     for (var i = 0; i < DayGetStrings.chinese.emptyChatPresets.length; i++) {
       expect(find.byKey(ValueKey('preset-chip-$i')), findsOneWidget);
     }
-    // 导入入口带文字标签；标注清单入口等有标注后才出现（第一屏隐藏）。
-    expect(find.text('导入'), findsOneWidget);
+    // 导入入口移到输入框附件按钮；旧顶栏「导入」文字按钮已移除。
+    expect(find.byKey(const ValueKey('composer-attach-button')), findsOneWidget);
+    expect(find.byTooltip('导入文件'), findsOneWidget);
+    expect(find.text('导入'), findsNothing);
     expect(find.byKey(const ValueKey('open-annotation-list')), findsNothing);
     expect(find.textContaining('导入 txt'), findsNothing);
-    // 第一屏顶部只留导入（带文字），不再重复侧边栏/返回入口。
-    expect(find.byTooltip('侧边栏'), findsNothing);
+    // 顶栏：侧栏入口（对话历史）+ 新建对话图标 + 当前模型名；无返回。
+    expect(find.byTooltip('侧边栏'), findsOneWidget);
     expect(find.byTooltip('返回'), findsNothing);
+    expect(find.byTooltip('新建对话'), findsOneWidget);
+    expect(find.byKey(const ValueKey('chat-model-switcher')), findsOneWidget);
     // 输入框占位改成引导式文案。
     expect(find.text('问点什么，或者划一句试试'), findsOneWidget);
     // 现成问题 chip：保留一个轻 chip（社保/纯知识类）平衡情绪，不与示例重复。
