@@ -6,6 +6,13 @@
 ## [未发布]
 
 ### 变更
+- **设置移出底部 tab，保留侧边栏唯一入口（2027-01-01）**：`apps/dayget/lib/app.dart`
+  的设置目的地标 `showInBottomNavigation: false` —— 窄屏底部 tab 只留 首页 / 对话 /
+  标注清单，设置页打开时底栏保持可见但不高亮任何一项；侧边栏设置入口去重：保留
+  「应用」分组的「设置」目的地行（有选中态、与其它分区一致），去掉
+  `KitSidebarBottomBar` 的设置圆钮（底部栏只留导入圆钮）。测试：
+  `navigation_shell_test.dart` 新增 1 例（底部三 tab / 设置页底栏不高亮 / 点底栏切回对话），
+  并按新入口更新既有侧栏用例。
 - **侧栏专属目的地标记 `KitNavDestination.showInBottomNavigation`（2027-01-01）**：
   默认 `true`（下游零改动）；设为 `false` 的目的地只在侧栏（宽屏 / 推挤 / 抽屉）
   出现，窄屏底栏按标记过滤且点击回调映射回 `destinations` 原始索引；当前页是该

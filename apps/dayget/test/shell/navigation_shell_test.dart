@@ -4,7 +4,7 @@ import 'package:dayget/chat/document_picker.dart';
 import 'package:dayget/pages/chat_page.dart';
 import 'package:dayget/pages/settings_page.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:kit/kit_ui.dart' show KitSidebar;
+import 'package:kit/kit_ui.dart' show AppBottomNavigation, KitSidebar;
 import 'package:material_ui/material_ui.dart';
 
 class _CountingPicker implements DocumentPicker {
@@ -67,13 +67,20 @@ void main() {
         reason: '侧边栏应包含「$label」',
       );
     }
-    // 底部栏：设置圆钮 + 新建（导入）圆钮；搜索槽位未配置，隐藏。
+    // 底部栏：只留新建（导入）圆钮；设置圆钮去重（设置入口只在「应用」分组里出现一次）。
+    expect(
+      find.descendant(
+        of: sidebar,
+        matching: find.byKey(const ValueKey('kit_sidebar_bottom_settings')),
+      ),
+      findsNothing,
+    );
     expect(
       find.descendant(
         of: sidebar,
         matching: find.byTooltip('设置'),
       ),
-      findsOneWidget,
+      findsNothing,
     );
     expect(
       find.descendant(
@@ -107,14 +114,32 @@ void main() {
     // 对话第一屏顶部只留导入，不再重复侧边栏/返回入口（底部导航直达）。
     expect(find.byTooltip('侧边栏'), findsNothing);
 
-    await tester.tap(find.text('设置'));
+    // 底部 tab 直达标注清单（index 2），侧栏收起后也能切。
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AppBottomNavigation),
+        matching: find.text('标注清单'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(_sidebar(tester).selectedIndex, 2);
+
+    // 回到首页，再推开侧栏点「设置」（设置入口：侧栏「应用」分组唯一一项）。
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AppBottomNavigation),
+        matching: find.text('首页'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('侧边栏'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(of: find.byType(KitSidebar), matching: find.text('设置')),
+    );
     await tester.pumpAndSettle();
     expect(find.byType(SettingsPage), findsOneWidget);
     expect(_sidebar(tester).selectedIndex, 3);
-
-    await tester.tap(find.text('标注清单'));
-    await tester.pumpAndSettle();
-    expect(_sidebar(tester).selectedIndex, 2);
   });
 
   testWidgets('侧边栏底部栏「导入」走对话页既有导入流程', (tester) async {
@@ -133,6 +158,54 @@ void main() {
 
     expect(picker.calls, 1);
     expect(find.byType(ChatPage), findsOneWidget);
+  });
+
+  testWidgets('底部 tab 只留首页/对话/标注清单；设置页打开时底栏保持可见但不高亮任何一项', (
+    tester,
+  ) async {
+    await _pumpPhone(tester);
+    final bottomBar = find.byType(AppBottomNavigation);
+    expect(bottomBar, findsOneWidget);
+    expect(
+      tester
+          .widget<AppBottomNavigation>(bottomBar)
+          .items
+          .map((e) => e.label)
+          .toList(),
+      ['首页', '对话', '标注清单'],
+      reason: '设置是侧栏专属目的地，不应出现在底部 tab',
+    );
+    expect(
+      find.descendant(of: bottomBar, matching: find.text('设置')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const ValueKey('kit_bottom_nav_indicator')),
+      findsOneWidget,
+      reason: '首页选中时底栏有选中态',
+    );
+
+    // 首页右上角齿轮进设置页（非侧栏入口）。
+    await tester.tap(find.byTooltip('设置'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SettingsPage), findsOneWidget);
+    expect(find.byType(AppBottomNavigation), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('kit_bottom_nav_indicator')),
+      findsNothing,
+      reason: '设置页是侧栏专属项，底栏不应高亮任何 tab',
+    );
+
+    // 点底栏「对话」：映射回 destinations 原索引 1，切到对话页并恢复高亮。
+    await tester.tap(
+      find.descendant(of: bottomBar, matching: find.text('对话')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(ChatPage), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('kit_bottom_nav_indicator')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('宽屏：侧边栏常驻，页头按钮切换折叠', (tester) async {

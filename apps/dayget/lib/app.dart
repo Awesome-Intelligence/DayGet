@@ -496,11 +496,13 @@ class _DayGetShellState extends State<_DayGetShell> {
                 icon: Icons.settings_outlined,
                 selectedIcon: Icons.settings,
                 group: s.navGroupApp,
+                // 设置是侧栏专属目的地：不进窄屏底部 tab（底部只留首页/对话/标注清单）；
+                // 侧栏入口只保留「应用」分组这一项，底部圆钮的设置槽位去掉避免重复。
+                showInBottomNavigation: false,
               ),
             ],
             sidebarHeader: const KitSidebarProfile(title: 'DayGet'),
             bottomBar: KitSidebarBottomBar(
-              onSettings: () => _select(DayGetSection.settings),
               onNew: _openImport,
               newTooltip: s.navImport,
               newIcon: Icons.attach_file,
