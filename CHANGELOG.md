@@ -5,6 +5,9 @@
 
 ## [未发布]
 
+### 新增
+- **`KitSlider`（kit_ui 滑块封装，2027-01-02，DayGet 播客批 3 回流）**：封装 Material `Slider`（值/范围/分档/起止回调/禁用态/读屏标签与值格式化），外观走底座 `SliderTheme`（iOS 26 圆钮/10pt 圆角轨），作为下游 app 的合规滑块出口（LAYER-GUARD R5）；`kit/lib/src/ui/components/kit_slider.dart` + `kit_ui.dart` 导出 + `kit/test/ui/kit_slider_test.dart` 3 例。
+
 ### 变更
 - **DayGet 播客 MVP 批 2：主题生成 + 播客库（2027-01-02）**：
   - **入口与信息架构**：首页「继续学习」下方新增唯一「播客」入口（底座 `AppListItem` + `GroupedSection`，副标题「输入主题，生成可听的口播稿」）；播客库 / 生成表单 / 详情页走路由栈推入，不加底栏 tab、不改设置出底栏与双保险、不与现有入口重复。
