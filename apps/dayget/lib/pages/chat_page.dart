@@ -205,6 +205,11 @@ class ChatPageState extends State<ChatPage> {
     }
   }
 
+  /// 确认弹窗关闭后等退场动画走完再触发重绘/流式：避免在弹窗路由还在退场时
+  /// 重建页头（此时 `Navigator.canPop()` 仍为 true，侧栏钮会误判成二级页返回钮）。
+  Future<void> _afterDialogClosed() =>
+      Future<void>.delayed(const Duration(milliseconds: 320));
+
   /// 重新生成某条回答（或出错消息）：之后还有消息时先弹确认明示删除条数。
   Future<void> _regenerate(ConversationMessage message) async {
     if (widget.controller.busy) return;
@@ -221,6 +226,8 @@ class ChatPageState extends State<ChatPage> {
         destructive: true,
       );
       if (!confirmed || !mounted) return;
+      await _afterDialogClosed();
+      if (!mounted) return;
     }
     if (message.role == MessageRole.error) {
       await widget.controller.regenerateFailed(message.id);
@@ -257,6 +264,8 @@ class ChatPageState extends State<ChatPage> {
         destructive: true,
       );
       if (!confirmed || !mounted) return;
+      await _afterDialogClosed();
+      if (!mounted) return;
     }
     if (!mounted) return;
     setState(() => _editingMessageId = null);

@@ -84,6 +84,30 @@ Future<void> pumpDayGet(
   await tester.pumpAndSettle();
 }
 
+/// 点确认弹窗按钮：弹窗关闭后页面等退场动画（320ms）才继续，推进时钟再 settle。
+Future<void> tapDialogButton(WidgetTester tester, String label) async {
+  await tester.tap(
+    find.descendant(
+      of: find.byType(ConfirmDialog),
+      matching: find.text(label),
+    ),
+  );
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 400));
+  await tester.pumpAndSettle();
+}
+
+/// 页头左侧应保持侧栏入口图标（不能因确认弹窗退场时重建而误判为二级页返回钮）。
+void expectSidebarHeader(WidgetTester tester) {
+  final button = find.byKey(const ValueKey('dayget_sidebar_button'));
+  expect(button, findsOneWidget);
+  final ctx = tester.element(button);
+  final icon = tester.widget<Icon>(
+    find.descendant(of: button, matching: find.byType(Icon)),
+  );
+  expect(icon.icon, themedIcon(ctx, Icons.view_sidebar_outlined));
+}
+
 void main() {
   testWidgets('操作行：已完成回答显示复制/重新生成/朗读 + 用户提问编辑入口；流式中不显示且保留停止钮', (
     tester,
@@ -213,13 +237,7 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('msg-regenerate-a1')));
     await tester.pumpAndSettle();
-    await tester.tap(
-      find.descendant(
-        of: find.byType(ConfirmDialog),
-        matching: find.text('重新生成'),
-      ),
-    );
-    await tester.pumpAndSettle();
+    await tapDialogButton(tester, '重新生成');
     expect(runtime.inputs, ['原问题']);
     expect(find.text('新回答。'), findsOneWidget);
     expect(find.text('原回答。'), findsNothing);
@@ -227,6 +245,7 @@ void main() {
     expect(find.text('后续回答。'), findsNothing);
     final saved = await ConversationRepository(store).loadAll();
     expect(saved.map((m) => m.text).toList(), ['原问题', '新回答。']);
+    expectSidebarHeader(tester);
   });
 
   testWidgets('编辑提问：原位编辑、取消原样恢复、空内容不可提交、确认后截断重答并落盘', (tester) async {
@@ -285,13 +304,7 @@ void main() {
     // 确认：截断后续全部消息并立即按新提问重答。
     await tester.tap(find.byKey(const ValueKey('message-edit-save')));
     await tester.pumpAndSettle();
-    await tester.tap(
-      find.descendant(
-        of: find.byType(ConfirmDialog),
-        matching: find.text('删除并重答'),
-      ),
-    );
-    await tester.pumpAndSettle();
+    await tapDialogButton(tester, '删除并重答');
     expect(runtime.inputs, ['新问题']);
     expect(find.byKey(const ValueKey('edit-field-u1')), findsNothing);
     expect(find.text('新问题'), findsWidgets);
@@ -301,6 +314,7 @@ void main() {
     expect(find.text('后续回答。'), findsNothing);
     final saved = await ConversationRepository(store).loadAll();
     expect(saved.map((m) => m.text).toList(), ['新问题', '编辑后回答。']);
+    expectSidebarHeader(tester);
   });
 
   testWidgets('编辑最后一条提问：确认明示删除 1 条（原回答）后替换并重答', (tester) async {
@@ -325,18 +339,13 @@ void main() {
     // 该提问之后还有原回答 1 条 → 截断前如实明示条数。
     expect(find.text('保存并重答？'), findsOneWidget);
     expect(find.textContaining('1 条'), findsOneWidget);
-    await tester.tap(
-      find.descendant(
-        of: find.byType(ConfirmDialog),
-        matching: find.text('删除并重答'),
-      ),
-    );
-    await tester.pumpAndSettle();
+    await tapDialogButton(tester, '删除并重答');
     expect(runtime.inputs, ['新问题']);
     expect(find.text('新回答。'), findsOneWidget);
     expect(find.text('原回答。'), findsNothing);
     final saved = await ConversationRepository(store).loadAll();
     expect(saved.map((m) => m.text).toList(), ['新问题', '新回答。']);
+    expectSidebarHeader(tester);
   });
 
   testWidgets('朗读：去 Markdown/跳代码块、播放中可见状态、单条互斥、重生成/编辑/离开对话自动停', (
