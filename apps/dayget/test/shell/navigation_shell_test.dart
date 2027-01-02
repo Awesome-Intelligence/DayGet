@@ -4,7 +4,8 @@ import 'package:dayget/chat/document_picker.dart';
 import 'package:dayget/pages/chat_page.dart';
 import 'package:dayget/pages/settings_page.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:kit/kit_ui.dart' show AppBottomNavigation, KitSidebar;
+import 'package:kit/kit_ui.dart'
+    show AppBottomNavigation, Header, KitSidebar, LiquidGlass;
 import 'package:material_ui/material_ui.dart';
 
 class _CountingPicker implements DocumentPicker {
@@ -281,5 +282,83 @@ void main() {
     await tester.tap(find.byTooltip('侧边栏'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('sidebar-settings-row')), findsOneWidget);
+  });
+
+  testWidgets('标注清单页顶栏只留返回（无侧栏/新建/搜索入口），热区 ≥44pt，返回回上一页不错位', (
+    tester,
+  ) async {
+    await _pumpPhone(tester);
+    // 首页 → 底栏「对话」→ 底栏「标注清单」；点返回应回上一页（对话页）。
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AppBottomNavigation),
+        matching: find.text('对话'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(ChatPage), findsOneWidget);
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AppBottomNavigation),
+        matching: find.text('标注清单'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(_sidebar(tester).selectedIndex, 2);
+
+    // 页头保留标题明示所在页；除返回与标题外顶栏无其他元素。
+    final header = find.byType(Header);
+    expect(header, findsOneWidget);
+    expect(
+      find.descendant(of: header, matching: find.text('标注清单')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: header, matching: find.byTooltip('返回')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: header, matching: find.byType(LiquidGlass)),
+      findsOneWidget,
+      reason: '顶栏只有返回这一颗玻璃圆钮，没有侧栏/新建/搜索等入口',
+    );
+    expect(find.byKey(const ValueKey('dayget_sidebar_button')), findsNothing);
+    expect(find.byTooltip('侧边栏'), findsNothing);
+    expect(find.byTooltip('新建对话'), findsNothing);
+    expect(find.byTooltip('搜索'), findsNothing);
+    expect(find.byKey(const ValueKey('chat-model-switcher')), findsNothing);
+
+    // 返回热区不小于 44pt（HIG）。
+    final back = tester.getRect(find.byTooltip('返回'));
+    expect(back.width, greaterThanOrEqualTo(44));
+    expect(back.height, greaterThanOrEqualTo(44));
+
+    // 点返回回上一页（对话页），不是回首页也不停留在清单页。
+    await tester.tap(find.byTooltip('返回'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ChatPage), findsOneWidget);
+    expect(_sidebar(tester).selectedIndex, 1);
+
+    // 同样从首页直接开标注清单：返回回首页。
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AppBottomNavigation),
+        matching: find.text('首页'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AppBottomNavigation),
+        matching: find.text('标注清单'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(_sidebar(tester).selectedIndex, 2);
+    await tester.tap(find.byTooltip('返回'));
+    await tester.pumpAndSettle();
+    expect(_sidebar(tester).selectedIndex, 0);
+    expect(find.text('和 AI 一起学习'), findsOneWidget);
   });
 }

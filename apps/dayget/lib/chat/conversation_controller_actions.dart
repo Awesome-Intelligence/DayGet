@@ -66,6 +66,8 @@ extension ConversationControllerActions on ConversationController {
     await _streamAssistant(
       prompt: _promptWithDocument(question.text, document),
       history: history,
+      commitPendingDocument:
+          document != null && document.id == _pendingDocument?.id,
     );
     return true;
   }
@@ -99,6 +101,8 @@ extension ConversationControllerActions on ConversationController {
     await _streamAssistant(
       prompt: _promptWithDocument(text, document),
       history: history,
+      commitPendingDocument:
+          document != null && document.id == _pendingDocument?.id,
     );
     return true;
   }
@@ -176,6 +180,10 @@ extension ConversationControllerActions on ConversationController {
       for (final m in _messages) {
         if (m.id == refId && m.role == MessageRole.document) return m;
       }
+      // 上一次发送失败时附件还处于待发送态（未落成消息卡片）：重新生成 /
+      // 编辑重答仍要带上它，成功后由本次成功一并落成文件卡片。
+      final pending = _pendingDocument;
+      if (pending != null && pending.id == refId) return pending;
     }
     for (var i = questionIndex - 1; i >= 0; i--) {
       final m = _messages[i];

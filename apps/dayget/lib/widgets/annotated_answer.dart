@@ -350,9 +350,9 @@ class _AnnotatedAnswerState extends State<AnnotatedAnswer>
                   children: [
                     SmallSecondaryButton(
                       key: ValueKey('batch-ask-${message.id}'),
-                      text: batchBusy
-                          ? s.batchAsking
-                          : s.batchAskButton(candidates.length),
+                      // 只留「批问」入口文字，不再挂「批问 N 条」计数 chip：
+                      // 批问功能与问题列表照旧，不因删计数丢入口。
+                      text: batchBusy ? s.batchAsking : s.batchAskButton,
                       enabled:
                           !batchBusy && controller.batchBusyMessageId == null,
                       onPressed: () {

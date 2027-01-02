@@ -396,6 +396,7 @@ class ChatPageState extends State<ChatPage> {
       builder: (context, _) {
         final preset = ai.config.preset;
         final current = ai.config.model.trim();
+        final catalogModel = preset.modelById(current);
         final models = <String>[
           for (final m in preset.models)
             if (m.trim().isNotEmpty) m,
@@ -406,10 +407,16 @@ class ChatPageState extends State<ChatPage> {
         if (models.isEmpty) return const SizedBox.shrink();
         return SimpleMenuButton(
           key: const ValueKey('chat-model-switcher'),
-          // 紧凑小字 + 短名：把顶栏空间让给对话题目；点开仍是完整模型目录。
-          label: current.isEmpty ? s.aiModelUnselected : shortModelLabel(current),
+          // 紧凑小字 + 完整短名（显示名优先，否则从 id 派生，不再用省略号
+          // 截断）：把顶栏空间让给对话题目；点开仍是完整模型目录（全名）。
+          label: current.isEmpty
+              ? s.aiModelUnselected
+              : shortModelLabel(
+                  current,
+                  displayName: catalogModel?.displayName,
+                ),
           compact: true,
-          maxLabelWidth: 72,
+          maxLabelWidth: 220,
           icon: Icons.expand_more,
           contentDescription: current.isEmpty
               ? s.aiModelTitle
@@ -564,13 +571,7 @@ class ChatPageState extends State<ChatPage> {
                 ),
               Expanded(
                 child: messages.isEmpty
-                    ? ChatEmptyState(
-                        busy: busy,
-                        questioning: _questioning,
-                        onAsk: _sendExampleQuestion,
-                        onAskPreset: _sendPreset,
-                        onQuestioningChanged: _setQuestioning,
-                      )
+                    ? ChatEmptyState(busy: busy)
                     : NotificationListener<ScrollStartNotification>(
                         // 用户拖动滚动时取消文本选区与选区菜单（失焦收起选区）；
                         // 程序性滚动（键盘弹起把光标滚入视野）不算，别把刚选的字清掉。

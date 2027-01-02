@@ -137,7 +137,7 @@ class _EnDayGetStrings extends DayGetStrings {
   @override
   String get batchAsking => 'Asking…';
   @override
-  String batchAskButton(int count) => 'Ask $count';
+  String get batchAskButton => 'Ask';
   @override
   String get deleteAction => 'Delete';
   @override

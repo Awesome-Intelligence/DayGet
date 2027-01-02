@@ -630,6 +630,8 @@ void main() {
     expect(docMsg.attachmentNote, isNull);
     expect(DocumentImporter.charCount(docMsg.text), 20);
     expect(controller.activeDocument()?.id, docMsg.id);
+    // 待发送不提前上卡：消息列表里还没有文档消息。
+    expect(controller.messages, isEmpty);
 
     await controller.send('请总结资料');
     expect(runtime.inputs.length, 1);

@@ -92,7 +92,7 @@ abstract class DayGetStrings extends AppStrings {
   String get highlightLabel;
   String get reselectOnDocumentNotice;
   String get batchAsking;
-  String batchAskButton(int count);
+  String get batchAskButton;
   String get deleteAction;
   String get questionLabel;
   String get answerLabel;
@@ -394,7 +394,7 @@ class _ZhDayGetStrings extends DayGetStrings {
   @override
   String get batchAsking => '批问中…';
   @override
-  String batchAskButton(int count) => '批问 $count 条';
+  String get batchAskButton => '批问';
   @override
   String get deleteAction => '删除';
   @override

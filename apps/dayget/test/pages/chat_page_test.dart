@@ -120,7 +120,9 @@ void main() {
     expect(find.text('记住的回复'), findsOneWidget);
   });
 
-  testWidgets('第一屏空状态：学习副标题 + 可动手示例（高亮句/批问/简短回答/提示）', (tester) async {
+  testWidgets('第一屏空状态：只留一个划线提问小示例（高亮短语 + 提问小气泡），示例不可点、无按钮感', (
+    tester,
+  ) async {
     await tester.pumpWidget(const DayGetApp(initialRoute: 'chat'));
     await tester.pumpAndSettle();
 
@@ -129,7 +131,7 @@ void main() {
     expect(find.text('AI 对话'), findsNothing);
     expect(find.text('开始和 AI 对话吧'), findsNothing);
     expect(find.text('在 AI 的回答上划一句，追问看不懂的地方'), findsOneWidget);
-    // 小尺寸「划线就能问」示例条：高亮划线 + 冒出的小气泡，明示示例、不可点。
+    // 唯一保留的示例：小尺寸「划线就能问」示例条，明示示例、不可点、无按钮感。
     final demoStrip = find.byKey(const ValueKey('ask-demo-strip'));
     expect(demoStrip, findsOneWidget);
     expect(
@@ -211,6 +213,8 @@ void main() {
       DayGetStrings.english,
       DayGetStrings.japanese,
     ]) {
+      expect(strings.demoStripLabel, isNotEmpty);
+      expect(strings.demoStripQuestion, isNotEmpty);
       expect(strings.demoStripHighlight, isNotEmpty);
       expect(
         strings.demoStripText.indexOf(strings.demoStripHighlight),
@@ -219,48 +223,17 @@ void main() {
       );
     }
     expect(tester.getSize(demoStrip).height, lessThan(140), reason: '小尺寸，不占大块');
-    expect(find.byKey(const ValueKey('example-answer')), findsOneWidget);
-    expect(find.text('示例回答'), findsOneWidget);
-    expect(find.text('试试划一下上面高亮这句'), findsOneWidget);
-    expect(find.text(DayGetStrings.chinese.exampleQuestion), findsOneWidget);
-    expect(find.text(DayGetStrings.chinese.exampleAnswerShort), findsOneWidget);
-    // 示例句已划线高亮：明确标注样式（浅底 + 下划线），不是系统灰底选区。
-    expect(find.byType(SelectableText), findsOneWidget);
-    final exampleSpan = tester
-        .widget<SelectableText>(find.byType(SelectableText))
-        .textSpan!;
-    final highlighted = <TextSpan>[];
-    void collect(InlineSpan span) {
-      if (span is TextSpan) {
-        if (span.style?.backgroundColor != null && span.text != null) {
-          highlighted.add(span);
-        }
-        for (final child in span.children ?? const <InlineSpan>[]) {
-          collect(child);
-        }
-      }
-    }
-
-    collect(exampleSpan);
-    expect(highlighted, isNotEmpty);
-    expect(
-      highlighted.any(
-        (span) => span.style?.decoration == TextDecoration.underline,
-      ),
-      isTrue,
-      reason: '高亮必须带明确下划线',
-    );
-    // 示例句去掉了与高亮叠加的加粗。
-    expect(
-      highlighted.any((span) => span.style?.fontWeight == FontWeight.w700),
-      isFalse,
-      reason: '高亮与加粗分工清楚：示例高亮句不再加粗',
-    );
-    // 成人学习向现成问题 chip：2-3 个，点一下开始。
+    // 空状态恰好一个示例：其余预设示例 chip / 大示例回答 / 可交互示例全部移除。
+    expect(find.byKey(const ValueKey('ask-demo-bubble')), findsOneWidget);
     for (var i = 0; i < DayGetStrings.chinese.emptyChatPresets.length; i++) {
-      expect(find.byKey(ValueKey('preset-chip-$i')), findsOneWidget);
+      expect(find.byKey(ValueKey('preset-chip-$i')), findsNothing);
     }
-    // 导入入口移到输入框附件按钮；旧顶栏「导入」文字按钮已移除。
+    expect(find.text(DayGetStrings.chinese.examplePresetsLabel), findsNothing);
+    expect(find.byKey(const ValueKey('example-answer')), findsNothing);
+    expect(find.text('示例回答'), findsNothing);
+    expect(find.text('试试划一下上面高亮这句'), findsNothing);
+    expect(find.byType(SelectableText), findsNothing);
+    // 空状态其余必要元素（标题 / 输入框入口）不动。
     expect(find.byKey(const ValueKey('composer-attach-button')), findsOneWidget);
     expect(find.byTooltip('导入文件'), findsOneWidget);
     expect(find.text('导入'), findsNothing);
@@ -271,101 +244,8 @@ void main() {
     expect(find.byTooltip('返回'), findsNothing);
     expect(find.byTooltip('新建对话'), findsOneWidget);
     expect(find.byKey(const ValueKey('chat-model-switcher')), findsOneWidget);
-    // 输入框占位改成引导式文案。
+    // 输入框占位保持引导式文案。
     expect(find.text('问点什么，或者划一句试试'), findsOneWidget);
-    // 现成问题 chip：保留一个轻 chip（社保/纯知识类）平衡情绪，不与示例重复。
-    expect(DayGetStrings.chinese.emptyChatPresets, [
-      '劳动合同试用期？',
-      '社保断缴有影响吗？',
-      '天空为什么是蓝的？',
-    ]);
-    // 示例回答默认露两行，点回答任意处展开/收起（不再放展开按钮），带轻量可点暗示。
-    final answerText = tester.widget<Text>(
-      find.byKey(const ValueKey('example-answer-text')),
-    );
-    expect(answerText.maxLines, 2);
-    expect(find.text('仅供参考，不构成专业意见'), findsOneWidget);
-    await tester.ensureVisible(
-      find.byKey(const ValueKey('example-answer-toggle')),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('展开'), findsOneWidget);
-    expect(
-      tester.widget(find.byKey(const ValueKey('example-answer-toggle'))),
-      isA<GestureDetector>(),
-      reason: '展开不是按钮，点回答任意处即可',
-    );
-    await tester.tap(find.byKey(const ValueKey('example-answer-text')));
-    await tester.pumpAndSettle();
-    expect(
-      tester
-          .widget<Text>(find.byKey(const ValueKey('example-answer-text')))
-          .maxLines,
-      isNull,
-    );
-    expect(find.text('收起'), findsOneWidget);
-    // 点任意处收起。
-    await tester.tap(find.byKey(const ValueKey('example-answer-text')));
-    await tester.pumpAndSettle();
-    expect(
-      tester
-          .widget<Text>(find.byKey(const ValueKey('example-answer-text')))
-          .maxLines,
-      2,
-    );
-  });
-
-  testWidgets('示例上划一句 → 弹出提问框（带引用句）→ 提问发给 AI', (tester) async {
-    final consentBackend = MemoryStorageBackend();
-    await seedConsented(consentBackend);
-    final runtime = FakeAgentRuntime(
-      replies: [const FakeReply.text('叶绿体是光合作用的场所。')],
-    );
-    await tester.pumpWidget(
-      DayGetApp(
-        initialRoute: 'chat',
-        storage: DayGetStorage(
-          chatMessages: MemoryEntityStore(const JsonCodec()),
-          aiConsent: consentBackend,
-        ),
-        agentRuntime: runtime,
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    // 在示例回答文字上长按选中一句话。
-    final text = tester.getTopLeft(
-      find.descendant(
-        of: find.byKey(const ValueKey('example-answer')),
-        matching: find.byType(SelectableText),
-      ),
-    );
-    await tester.longPressAt(text + const Offset(30, 14));
-    await tester.pumpAndSettle();
-    // 松手出现底部横排选区菜单，点「标注提问」进提问框。
-    expect(find.byKey(const ValueKey('selection-menu-ask')), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('selection-menu-ask')));
-    await tester.pumpAndSettle();
-
-    // 点菜单「标注提问」才弹提问框，引用句可见，原文仍在。
-    expect(find.byKey(const ValueKey('annotation-composer')), findsOneWidget);
-    expect(find.byKey(const ValueKey('composer-quote')), findsOneWidget);
-    expect(find.text('重新划选'), findsOneWidget);
-    expect(find.text('标注'), findsOneWidget);
-    expect(find.text('仅高亮'), findsNothing, reason: '示例区不落库纯高亮');
-    expect(find.byType(SelectableText), findsOneWidget, reason: '原文仍可见');
-
-    await tester.enterText(find.byType(TextField).last, '这句话为什么重要？');
-    await tester.pump();
-    await tester.tap(find.byKey(const ValueKey('composer-ask')));
-    await tester.pumpAndSettle();
-
-    expect(runtime.inputs.length, 1);
-    final prompt = runtime.inputs.single;
-    expect(prompt, contains('关于「'));
-    expect(prompt, contains('这句话为什么重要？'));
-    expect(find.text('叶绿体是光合作用的场所。'), findsOneWidget);
-    expect(find.byKey(const ValueKey('example-answer')), findsNothing);
   });
 
   testWidgets('多轮对话：第二轮请求带上此前完成的问答历史', (tester) async {
@@ -395,36 +275,6 @@ void main() {
       AgentTurn.user('第一轮问题'),
       AgentTurn.assistant('第一轮回答'),
     ]);
-  });
-
-  testWidgets('第一屏现成问题 chip：点一下直接发问（成人学习向）', (tester) async {
-    final consentBackend = MemoryStorageBackend();
-    await seedConsented(consentBackend);
-    final runtime = FakeAgentRuntime(
-      replies: [const FakeReply.text('复利按本金加已有利息计息。')],
-    );
-    await tester.pumpWidget(
-      DayGetApp(
-        initialRoute: 'chat',
-        storage: DayGetStorage(
-          chatMessages: MemoryEntityStore(const JsonCodec()),
-          aiConsent: consentBackend,
-        ),
-        agentRuntime: runtime,
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    final preset = DayGetStrings.chinese.emptyChatPresets.first;
-    await tester.ensureVisible(find.byKey(const ValueKey('preset-chip-0')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('preset-chip-0')));
-    await tester.pumpAndSettle();
-
-    expect(runtime.inputs, [preset]);
-    // 预设问题成为首问：用户气泡 + 顶栏题目各一处。
-    expect(find.text(preset), findsWidgets);
-    expect(find.text('复利按本金加已有利息计息。'), findsOneWidget);
   });
 
   testWidgets('运行时出错：显示错误提示，不显示半截助手回复', (tester) async {

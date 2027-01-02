@@ -232,7 +232,10 @@ void main() {
     expect(find.byType(SelectableText), findsOneWidget);
     expect(find.byKey(const ValueKey('annotation-badge-o1')), findsOneWidget);
     expect(find.byKey(const ValueKey('annotation-badge-o2')), findsOneWidget);
-    expect(find.text('批问 2 条'), findsOneWidget);
+    // 批问入口在（不挂数量），界面上不再出现「批问 N 条」计数 chip。
+    expect(find.byKey(const ValueKey('batch-ask-m2')), findsOneWidget);
+    expect(find.text('批问'), findsOneWidget);
+    expect(find.textContaining(RegExp(r'批问\s*\d')), findsNothing);
     expect(highlightedTexts(tester).join(), contains('光合作用'));
     expect(highlightedTexts(tester).join(), contains('利用'));
 
@@ -267,7 +270,9 @@ void main() {
     );
     await pumpSeeded(tester, store: store, runtime: runtime);
 
-    expect(find.text('批问 2 条'), findsOneWidget);
+    expect(find.byKey(const ValueKey('batch-ask-m1')), findsOneWidget);
+    expect(find.text('批问'), findsOneWidget);
+    expect(find.textContaining(RegExp(r'批问\s*\d')), findsNothing);
     await tester.tap(find.byKey(const ValueKey('batch-ask-m1')));
     await tester.pumpAndSettle();
 
@@ -436,7 +441,10 @@ void main() {
 
     expect(find.byKey(const ValueKey('annotation-composer')), findsNothing);
     expect(find.text('这句话什么意思？'), findsWidgets);
-    expect(find.text('批问 1 条'), findsOneWidget);
+    // 批问入口仍在（按条数变文案的计数 chip 已删）。
+    expect(find.byKey(const ValueKey('batch-ask-m4')), findsOneWidget);
+    expect(find.text('批问'), findsOneWidget);
+    expect(find.textContaining(RegExp(r'批问\s*\d')), findsNothing);
     // 落库的标注范围严格等于所选词，不扩大成整句。
     expect(highlightedTexts(tester), contains(selected));
     expect(highlightedTexts(tester).join(), isNot(contains(text)));

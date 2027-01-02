@@ -35,7 +35,10 @@ void main() {
 
     expect(find.byKey(const ValueKey('annotation-composer')), findsNothing);
     expect(find.text('解释一下'), findsWidgets);
-    expect(find.text('批问 1 条'), findsOneWidget);
+    // 批问入口仍在（不挂数量）；「批问 N 条」计数 chip 已删。
+    expect(find.byKey(const ValueKey('batch-ask-m8')), findsOneWidget);
+    expect(find.text('批问'), findsOneWidget);
+    expect(find.textContaining(RegExp(r'批问\s*\d')), findsNothing);
   });
 
   testWidgets('键盘弹起：引用原句与「标注」按钮仍在键盘上方可见', (tester) async {

@@ -88,17 +88,75 @@ class AiConfig {
   String toString() => 'AiConfig($presetId, $model)';
 }
 
-/// 顶栏模型短名：去掉厂商前缀（最后一个 `/` 及之前的部分，如
-/// `deepseek/deepseek-chat` → `deepseek-chat`）；超过 [maxChars] 个码点时
-/// 截断并加省略号（界面 Text 还有一层 maxWidth + ellipsis 兜底）。
-/// 完整模型名保留在菜单项与无障碍标签里，不丢信息。
-String shortModelLabel(String model, {int maxChars = 10}) {
-  var label = model.trim();
+/// 顶栏模型短名（**完整显示，不截断、不加省略号**）：
+///
+/// 1. 优先用已有配置里的显示名 [displayName]（底座模型目录的 `displayName`，
+///    如 `GPT-5 mini` / `Claude Sonnet 5.5` / `MiniMax M4 高速版`），原样完整显示；
+/// 2. 没有显示名（自定义 / 手填模型 id）时从 id 派生可读短名：
+///    - 去掉服务商前缀：最后一个 `/` 及之前的路径段（`deepseek/deepseek-chat`
+///      → `deepseek-chat`、`openrouter/anthropic/claude` → `claude`）；
+///    - 去掉冗余后缀：末尾的日期戳（`-20250929` / `-2024-07-18` / `-04-17`）与
+///      发布通道标记（`-latest` / `-preview` / `-experimental` / `-exp` /
+///      `-beta` / `-alpha` / `-stable`），剥空则保留原段；
+///    - 仍超过 [maxChars] 个码点时，先按 `-`/`_` 分段丢弃开头不含数字的
+///      厂商/品牌段（`claude-sonnet-4-5` → `sonnet-4-5`，`MiniMax-M4-Highspeed`
+///      → `M4-Highspeed`）；还超再丢末尾分段（`llama-3.3-70b-instruct-turbo`
+///      → `3.3-70b-instruct`）。单段超长（无分隔符）不硬砍，原样返回。
+///
+/// 完整模型 id 仍保留在切换菜单项与无障碍标签里，不丢信息。
+String shortModelLabel(
+  String model, {
+  String? displayName,
+  int maxChars = 16,
+}) {
+  final trimmed = model.trim();
+  if (trimmed.isEmpty) return '';
+  final configured = displayName?.trim() ?? '';
+  if (configured.isNotEmpty) return configured;
+  var label = trimmed;
   final slash = label.lastIndexOf('/');
   if (slash >= 0 && slash < label.length - 1) {
     label = label.substring(slash + 1);
   }
-  final runes = label.runes.toList();
-  if (runes.length <= maxChars) return label;
-  return '${String.fromCharCodes(runes.take(maxChars))}…';
+  label = _stripModelSuffixes(label);
+  // 超长时按分段收短：先丢开头的品牌/厂商段（不含数字的段），再丢末尾段。
+  // 保底至少留一段能区分模型的正文。
+  while (label.runes.length > maxChars) {
+    final match = RegExp(r'^([^\-_]+)[\-_](.+)$').firstMatch(label);
+    if (match == null) break;
+    final head = match.group(1)!;
+    if (RegExp(r'\d').hasMatch(head)) break;
+    label = match.group(2)!;
+  }
+  while (label.runes.length > maxChars) {
+    final match = RegExp(r'^(.+)[\-_]([^\-_]+)$').firstMatch(label);
+    if (match == null) break;
+    label = match.group(1)!;
+  }
+  return label;
+}
+
+final RegExp _modelDateSuffix = RegExp(
+  r'[-_](\d{8}|\d{4}-\d{2}-\d{2}|\d{2}-\d{2})$',
+);
+final RegExp _modelMarkerSuffix = RegExp(
+  r'[-_](latest|preview|experimental|exp|beta|alpha|stable)$',
+  caseSensitive: false,
+);
+final RegExp _modelColonTagSuffix = RegExp(
+  r':(latest|preview|experimental|exp|beta|alpha|stable|free)$',
+  caseSensitive: false,
+);
+
+/// 反复剥掉末尾的日期戳、发布通道标记与 `:tag` 冗余标签；不会把整段剥空。
+String _stripModelSuffixes(String label) {
+  var current = label;
+  while (true) {
+    final next = current
+        .replaceFirst(_modelDateSuffix, '')
+        .replaceFirst(_modelMarkerSuffix, '')
+        .replaceFirst(_modelColonTagSuffix, '');
+    if (next == current || next.isEmpty) return current;
+    current = next;
+  }
 }

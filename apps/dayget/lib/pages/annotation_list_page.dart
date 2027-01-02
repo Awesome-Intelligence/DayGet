@@ -9,6 +9,7 @@ import 'package:kit/kit_ui.dart'
         KitTheme,
         NoticeSeverity,
         TextActionButton,
+        themedIcon,
         themedInsets,
         themedSpace;
 import 'package:material_ui/material_ui.dart';
@@ -205,19 +206,23 @@ class _AnnotationListPageState extends State<AnnotationListPage> {
   Widget build(BuildContext context) {
     final tokens = KitTheme.of(context);
     final s = DayGetStrings.of(context);
-    final sidebar = dayGetSidebarButton(context);
-    final back = dayGetBackButton(
-      context,
-      onPopFallback: () => Navigator.of(context).maybePop(),
-    );
+    // 顶栏导航控件只留返回（HIG：用标准 Back 符号、热区不小于 44pt）；
+    // 侧栏 / 新建 / 搜索等其他图标入口不在本页出现。返回走外壳上一分区，
+    // 独立渲染时退回流式 maybePop。
+    final back =
+        dayGetBackButton(
+          context,
+          onPopFallback: () => Navigator.of(context).maybePop(),
+        ) ??
+        IconButton(
+          onPressed: () => Navigator.of(context).maybePop(),
+          icon: Icon(themedIcon(context, Icons.arrow_back)),
+          tooltip: KitStringsScope.of(context).back,
+        );
     return Scaffold(
       body: Column(
         children: [
-          Header(
-            title: s.annotationListTitle,
-            leading1: sidebar ?? back,
-            leading2: sidebar == null ? null : back,
-          ),
+          Header(title: s.annotationListTitle, leading1: back),
           Expanded(
             child: ListenableBuilder(
               listenable: widget.controller,

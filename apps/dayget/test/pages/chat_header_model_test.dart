@@ -11,6 +11,7 @@ import 'package:dayget/chat/document_import.dart';
 import 'package:dayget/chat/document_picker.dart';
 import 'package:dayget/pages/chat_page.dart';
 import 'package:dayget/pages/settings_page.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kit/kit.dart'
     show JsonCodec, MemoryEntityStore, MemoryStorageBackend;
@@ -93,11 +94,12 @@ void main() {
     // 已同意 + 已配置：不应出现不可用横幅。
     expect(find.text('需要同意后才能使用 AI 功能'), findsNothing);
 
-    // 顶栏显示当前模型名，点开是当前服务商的模型目录（当前项勾选）。
+    // 顶栏显示当前模型短名（目录显示名，完整不截断），点开是当前服务商的
+    // 完整模型目录（菜单用全名，当前项勾选）。
     final switcher = find.byKey(const ValueKey('chat-model-switcher'));
     expect(switcher, findsOneWidget);
     expect(
-      find.descendant(of: switcher, matching: find.text('gpt-5')),
+      find.descendant(of: switcher, matching: find.text('GPT-5')),
       findsOneWidget,
     );
     await tester.tap(switcher);
@@ -108,12 +110,16 @@ void main() {
     await tester.tap(find.text('gpt-5-mini'));
     await tester.pumpAndSettle();
 
-    // 仍在对话页（不进设置），顶栏标签更新为新模型。
+    // 仍在对话页（不进设置），顶栏标签更新为新模型的显示名（无省略号）。
     expect(find.byType(SettingsPage), findsNothing);
     expect(find.byType(ChatPage), findsOneWidget);
     expect(
-      find.descendant(of: switcher, matching: find.text('gpt-5-mini')),
+      find.descendant(of: switcher, matching: find.text('GPT-5 mini')),
       findsOneWidget,
+    );
+    expect(
+      find.descendant(of: switcher, matching: find.textContaining('…')),
+      findsNothing,
     );
     // 配置落盘 + runtime 按新模型重建。
     final saved = jsonDecode((await storage.aiConfig!.read())!) as Map;
@@ -277,7 +283,9 @@ void main() {
     expect(find.text('合同试用期多久？'), findsWidgets);
   });
 
-  testWidgets('顶栏模型选择紧凑：短名小字、热区 ≥44pt，点开仍是完整模型目录', (tester) async {
+  testWidgets('顶栏模型选择：短名完整显示无省略号（派生短名/显示名两条路），热区 ≥44pt，点开仍是完整模型目录', (
+    tester,
+  ) async {
     const longModel = 'claude-sonnet-4-5-20250929';
     tester.view.physicalSize = const Size(390 * 3, 844 * 3);
     tester.view.devicePixelRatio = 3;
@@ -293,30 +301,128 @@ void main() {
 
     final switcher = find.byKey(const ValueKey('chat-model-switcher'));
     expect(switcher, findsOneWidget);
-    // 短名（截断到 10 个码点 + 省略号）小字显示。
+    // 自定义长 id（不在底座模型目录）：派生短名 sonnet-4-5，完整显示、无省略号。
+    final derived = find.descendant(
+      of: switcher,
+      matching: find.text('sonnet-4-5'),
+    );
+    expect(derived, findsOneWidget);
     expect(
-      find.descendant(of: switcher, matching: find.text('claude-son…')),
-      findsOneWidget,
+      find.descendant(of: switcher, matching: find.textContaining('…')),
+      findsNothing,
+      reason: '顶栏模型短名不再用省略号截断',
+    );
+    final derivedParagraph = tester.renderObject<RenderParagraph>(derived);
+    expect(
+      derivedParagraph.didExceedMaxLines,
+      isFalse,
+      reason: '派生短名必须完整可见',
     );
     final size = tester.getSize(switcher);
     expect(size.height, greaterThanOrEqualTo(44), reason: '热区不小于 44pt');
-    expect(size.width, lessThanOrEqualTo(130), reason: '紧凑形态比旧大字标签窄');
-    final label = tester.widget<Text>(
-      find.descendant(of: switcher, matching: find.text('claude-son…')),
-    );
+    // 紧凑形态（12px 小字）比旧大字标签窄；测试字体是等宽方块，折算留余量。
+    expect(size.width, lessThanOrEqualTo(170), reason: '紧凑形态不挤标题');
+    final label = tester.widget<Text>(derived);
     expect(label.style?.fontSize, 12);
 
-    // 点开仍是该服务商完整模型目录；当前模型完整名出现在菜单里。
+    // 点开仍是该服务商完整模型目录（列表用全名，能看清/区分）；当前模型完整名在菜单里。
     await tester.tap(switcher);
     await tester.pumpAndSettle();
     expect(find.text(longModel), findsOneWidget);
     expect(find.text('claude-opus-5-5'), findsOneWidget);
     await tester.tap(find.text('claude-opus-5-5'));
     await tester.pumpAndSettle();
-    expect(
-      find.descendant(of: switcher, matching: find.text('claude-opu…')),
-      findsOneWidget,
+    // 目录内模型优先用已有配置显示名（displayName），完整显示无省略号。
+    final display = find.descendant(
+      of: switcher,
+      matching: find.text('Claude Opus 5.5'),
     );
+    expect(display, findsOneWidget);
+    expect(
+      find.descendant(of: switcher, matching: find.textContaining('…')),
+      findsNothing,
+    );
+    final displayParagraph = tester.renderObject<RenderParagraph>(display);
+    expect(displayParagraph.didExceedMaxLines, isFalse);
+  });
+
+  testWidgets('顶栏最长显示名（Claude Sonnet 5.5）完整显示：不截断、不压标题（标题两侧 ≥8pt）、不重叠', (
+    tester,
+  ) async {
+    const longTitle = '光合作用发生在叶绿体的哪个部位以及需要哪些条件才能顺利进行？';
+    final store = MemoryEntityStore(const JsonCodec());
+    final repo = ConversationRepository(store);
+    await repo.save(
+      ConversationMessage(
+        id: 'm1',
+        seq: 1,
+        role: MessageRole.user,
+        text: '光合作用发生在哪里？',
+        createdAt: DateTime.now(),
+        conversationId: 'c1',
+      ),
+    );
+    await repo.save(
+      ConversationMessage(
+        id: 'm2',
+        seq: 2,
+        role: MessageRole.assistant,
+        text: '叶绿体是光合作用的场所。',
+        document: AnswerDocument.parse('叶绿体是光合作用的场所。', messageId: 'm2'),
+        complete: true,
+        createdAt: DateTime.now(),
+        conversationId: 'c1',
+      ),
+    );
+    final conversations = MemoryStorageBackend();
+    await conversations.write(
+      jsonEncode([
+        {
+          'id': 'c1',
+          'title': longTitle,
+          'updatedAt': DateTime.now().toIso8601String(),
+          'pinned': false,
+        },
+      ]),
+    );
+    tester.view.physicalSize = const Size(390 * 3, 844 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      DayGetApp(
+        initialRoute: 'chat',
+        storage: await _storage(
+          preset: 'anthropic',
+          model: 'claude-sonnet-5-5',
+          store: store,
+          conversations: conversations,
+        ),
+        aiKeyStore: MemoryAiKeyStore(initialKeys: {'anthropic': 'sk-test-key'}),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final switcher = find.byKey(const ValueKey('chat-model-switcher'));
+    final display = find.descendant(
+      of: switcher,
+      matching: find.text('Claude Sonnet 5.5'),
+    );
+    expect(display, findsOneWidget);
+    expect(
+      find.descendant(of: switcher, matching: find.textContaining('…')),
+      findsNothing,
+    );
+    expect(tester.renderObject<RenderParagraph>(display).didExceedMaxLines, isFalse);
+
+    final sidebar = tester.getRect(find.byTooltip('侧边栏'));
+    final title = tester.getRect(find.text(longTitle));
+    final newChat = tester.getRect(find.byTooltip('新建对话'));
+    final sw = tester.getRect(switcher);
+    expect(title.left - sidebar.right, greaterThanOrEqualTo(8.0 - 0.01));
+    expect(newChat.left - title.right, greaterThanOrEqualTo(8.0 - 0.01));
+    expect(title.width, greaterThan(0), reason: '长显示名不把标题挤没');
+    expect(newChat.right, lessThanOrEqualTo(sw.left + 0.5));
+    expect(sw.right, lessThanOrEqualTo(390));
   });
 
   testWidgets('输入框附件按钮：点一下就地唤起文件选择（复用现有导入逻辑）', (tester) async {

@@ -122,7 +122,7 @@ class _ZhHantDayGetStrings extends _ZhDayGetStrings {
   @override
   String get batchAsking => '批問中…';
   @override
-  String batchAskButton(int count) => '批問 $count 條';
+  String get batchAskButton => '批問';
   @override
   String get deleteAction => '刪除';
   @override

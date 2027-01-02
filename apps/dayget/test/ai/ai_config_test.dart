@@ -39,16 +39,62 @@ AiConfigController _controller({
 );
 
 void main() {
-  group('shortModelLabel（顶栏模型短名）', () {
-    test('去掉厂商前缀，超长按码点截断加省略号', () {
-      expect(shortModelLabel('gpt-5-mini'), 'gpt-5-mini');
-      expect(shortModelLabel('deepseek/deepseek-chat'), 'deepseek-c…');
-      expect(shortModelLabel('openrouter/anthropic/claude'), 'claude');
-      expect(shortModelLabel('claude-sonnet-4-5-20250929'), 'claude-son…');
+  group('shortModelLabel（顶栏模型短名：完整显示不截断）', () {
+    test('优先用已有配置显示名（底座模型目录 displayName），原样完整返回', () {
+      for (final preset in providerCatalog) {
+        for (final model in preset.modelCatalog) {
+          final label = shortModelLabel(
+            model.id,
+            displayName: model.displayName,
+          );
+          expect(label, model.displayName.trim());
+          expect(label.contains('…'), isFalse);
+        }
+      }
+      expect(
+        shortModelLabel(
+          'claude-sonnet-4-5-20250929',
+          displayName: 'Claude Sonnet 4.5',
+        ),
+        'Claude Sonnet 4.5',
+      );
+      // 空白显示名视为没配置，回退到从 id 派生。
+      expect(shortModelLabel('gpt-5-mini', displayName: '   '), 'gpt-5-mini');
       expect(shortModelLabel('   '), '');
-      // 去掉前缀后正好 10 个码点：原样保留。
-      expect(shortModelLabel('模型/中文名超长测试模型名'), '中文名超长测试模型名');
-      expect(shortModelLabel('模型/中文名超长测试模型名字'), '中文名超长测试模型名…');
+    });
+
+    test('无显示名时从 id 派生：去服务商前缀与冗余日期/通道后缀，超长丢冗余段，不出现省略号', () {
+      expect(shortModelLabel('gpt-5-mini'), 'gpt-5-mini');
+      expect(shortModelLabel('deepseek/deepseek-chat'), 'deepseek-chat');
+      expect(shortModelLabel('openrouter/anthropic/claude'), 'claude');
+      // 典型长名：日期戳 / 发布标记 / 超长时丢品牌段或尾段。
+      expect(shortModelLabel('claude-sonnet-4-5-20250929'), 'sonnet-4-5');
+      expect(shortModelLabel('claude-opus-5-5-20250929'), 'claude-opus-5-5');
+      expect(shortModelLabel('gpt-4o-mini-2024-07-18'), 'gpt-4o-mini');
+      expect(
+        shortModelLabel('gemini-2.5-flash-preview-04-17'),
+        'gemini-2.5-flash',
+      );
+      expect(shortModelLabel('MiniMax-M4-Highspeed'), 'M4-Highspeed');
+      expect(
+        shortModelLabel('meta-llama/llama-3.3-70b-instruct-turbo'),
+        '3.3-70b-instruct',
+      );
+      expect(
+        shortModelLabel('openrouter/anthropic/claude-3.5-sonnet:beta'),
+        '3.5-sonnet',
+      );
+      expect(shortModelLabel('qwen/qwen3:32b'), 'qwen3:32b');
+      // 中文模型名不截断（不出现「…」）。
+      for (final name in [
+        '中文名超长测试模型名',
+        '中文名超长测试模型名字',
+        '中文名超过十六个字符的测试模型名称',
+      ]) {
+        final label = shortModelLabel('模型/$name');
+        expect(label, name);
+        expect(label.contains('…'), isFalse);
+      }
     });
   });
 

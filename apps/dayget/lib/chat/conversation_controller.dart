@@ -109,6 +109,10 @@ class ConversationController extends ChangeNotifier {
   /// 其它对话的消息（切换时与 [_messages] 互换；标注清单看全部）。
   final Map<String, List<ConversationMessage>> _otherConversations = {};
 
+  /// 待发送附件（选好文件、尚未发送成功）：只在输入区 chip 可见，不进消息
+  /// 列表、不落盘；发送成功后才由 [_commitPendingDocument] 落成消息里的卡片。
+  ConversationMessage? _pendingDocument;
+
   /// 被截断回答上的标注快照（跨对话，标注清单看全部）。
   final List<DetachedAnnotation> _detached = <DetachedAnnotation>[];
   final List<ConversationMeta> _conversations = [];
@@ -331,6 +335,7 @@ class ConversationController extends ChangeNotifier {
   /// 新建对话并切换过去（旧对话消息保留隔离）。
   void newConversation() {
     if (busy) return;
+    _pendingDocument = null;
     _otherConversations[_currentConversationId] = List.of(_messages);
     _messages.clear();
     _currentConversationId = 'c-${DateTime.now().microsecondsSinceEpoch}';
@@ -348,6 +353,7 @@ class ConversationController extends ChangeNotifier {
 
   void switchConversation(String id) {
     if (busy || id == _currentConversationId) return;
+    _pendingDocument = null;
     _otherConversations[_currentConversationId] = List.of(_messages);
     _messages
       ..clear()
@@ -359,6 +365,7 @@ class ConversationController extends ChangeNotifier {
   /// 删除全部本地对话数据（消息+标注+列表）；AI 配置与 key 不动。
   Future<void> deleteAllData() async {
     await _repository.deleteAll();
+    _pendingDocument = null;
     _messages.clear();
     _otherConversations.clear();
     _detached.clear();
@@ -407,18 +414,10 @@ class ConversationController extends ChangeNotifier {
     _notify();
   }
 
-  /// 记一条导入文档消息（作为对话上下文，可继续提问），并落盘。
-  /// 返回落盘的消息；空内容不导入（由 [DocumentImporter] 先校验）。
+  /// 记一份待发送附件（只在输入区 chip 显示，对话区不提前出文件卡片）。
+  /// 再次导入会替换上一份尚未发送的附件；返回待发送消息对象。
+  /// 空内容不导入（由 [DocumentImporter] 先校验）。
   ConversationMessage addDocument(ImportedDocument document) {
-    // 新导入的文档成为当前参考资料，旧的自动退出（状态落盘，重启一致）。
-    for (var i = 0; i < _messages.length; i++) {
-      final m = _messages[i];
-      if (m.role == MessageRole.document && m.documentActive) {
-        final updated = m.copyWith(documentActive: false);
-        _messages[i] = updated;
-        unawaited(_safeSave(updated));
-      }
-    }
     final message = ConversationMessage(
       id: _nextId(),
       seq: _nextSeq++,
@@ -430,52 +429,35 @@ class ConversationController extends ChangeNotifier {
       attachmentNote: document.notice,
       createdAt: DateTime.now(),
       conversationId: _currentConversationId,
-      documentActive: true,
     );
-    _messages.add(message);
-    unawaited(_safeSave(message));
-    _touchConversation(_currentConversationId);
+    _pendingDocument = message;
     _notify();
     return message;
   }
 
-  /// 当前参考资料（会随提问一起发送的导入文档）；没有返回 null。
-  /// 旧数据多份文档都标 active 时取最新一份。
-  ConversationMessage? activeDocument() {
-    for (var i = _messages.length - 1; i >= 0; i--) {
-      final m = _messages[i];
-      if (m.role == MessageRole.document && m.documentActive) return m;
-    }
-    return null;
-  }
+  /// 待发送附件（会随下一问一起发送）；没有返回 null。
+  /// 旧数据里带 `documentActive` 的文档消息只作为已发送卡片展示，
+  /// 不再回到待发送态（状态机：待发送 → 发送成功才落成消息卡片）。
+  ConversationMessage? activeDocument() => _pendingDocument;
 
-  /// 移除当前参考资料：之后的提问不再附带文档，状态落盘。
-  /// 文档消息本身保留在对话里，只是不再作为上下文发送。
+  /// 移除待发送附件（输入区 chip 上的 ×）：之后的提问不再附带文档。
+  /// 附件尚未发送过，对话区不留任何卡片。
   void removeActiveDocument() {
-    var changed = false;
-    for (var i = 0; i < _messages.length; i++) {
-      final m = _messages[i];
-      if (m.role == MessageRole.document && m.documentActive) {
-        final updated = m.copyWith(documentActive: false);
-        _messages[i] = updated;
-        unawaited(_safeSave(updated));
-        changed = true;
-      }
-    }
-    if (changed) _notify();
+    if (_pendingDocument == null) return;
+    _pendingDocument = null;
+    _notify();
   }
 
-  /// 发送成功后收起待发送状态：参考资料标记为已发送并落盘，输入框上方
-  /// 的待发送 chip 消失；附件只作为已发送卡片留在对话消息里。
-  void _clearActiveDocumentAfterSend() {
-    for (var i = 0; i < _messages.length; i++) {
-      final m = _messages[i];
-      if (m.role == MessageRole.document && m.documentActive) {
-        final updated = m.copyWith(documentActive: false);
-        _messages[i] = updated;
-        unawaited(_safeSave(updated));
-      }
-    }
+  /// 发送成功后把待发送附件落成消息里的文件卡片：按导入时取的 seq 插到提问
+  /// 前面（与实时顺序、重启读回顺序一致）并落盘；输入区 chip 随即消失。
+  void _commitPendingDocument() {
+    final pending = _pendingDocument;
+    if (pending == null) return;
+    _pendingDocument = null;
+    var index = _messages.indexWhere((m) => m.seq > pending.seq);
+    if (index < 0) index = _messages.length;
+    _messages.insert(index, pending);
+    unawaited(_safeSave(pending));
   }
 
   /// 把已完成的历史消息转成模型可见的多轮上下文（旧 → 新）：
@@ -619,16 +601,20 @@ class ConversationController extends ChangeNotifier {
     await _streamAssistant(
       prompt: _promptWithDocument(text, doc),
       history: history,
+      commitPendingDocument: true,
     );
   }
 
   /// 在消息列表末尾追加一条占位助手消息并流式接收回复
   /// （发送 / 重试 / 重新生成 / 编辑重答共用同一套落盘与停止语义）。
   ///
+  /// [commitPendingDocument] 为 true 且本轮发送成功时，把待发送附件落成
+  /// 消息里的文件卡片（重新生成 / 编辑只在引用的正是待发送附件时才置 true）。
   /// 调用前须已置 `_busy = true`、`_stopRequested = false`；本函数结束时复位。
   Future<void> _streamAssistant({
     required String prompt,
     required List<AgentTurn> history,
+    bool commitPendingDocument = false,
   }) async {
     var assistant = ConversationMessage(
       id: _nextId(),
@@ -747,9 +733,9 @@ class ConversationController extends ChangeNotifier {
         sentOk = true;
       }
     }
-    // 只有本轮真的发送成功才清待发送 chip；失败/空回复/取消保留待发送状态，
-    // 重试或下一问仍能带上这份参考资料。
-    if (sentOk) _clearActiveDocumentAfterSend();
+    // 只有本轮真的发送成功才把待发送附件落成消息卡片并清 chip；失败/空回复/
+    // 取消保留待发送状态（对话区不出卡片），重试或下一问仍能带上这份参考资料。
+    if (sentOk && commitPendingDocument) _commitPendingDocument();
     _busy = false;
     _touchConversation(_currentConversationId);
     _releaseRetiredSessions();

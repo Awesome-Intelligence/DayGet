@@ -128,7 +128,7 @@ class _JaDayGetStrings extends DayGetStrings {
   @override
   String get batchAsking => '一括質問中…';
   @override
-  String batchAskButton(int count) => '$count 件を一括質問';
+  String get batchAskButton => '一括質問';
   @override
   String get deleteAction => '削除';
   @override
