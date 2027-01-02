@@ -189,6 +189,8 @@ class _JaDayGetStrings extends DayGetStrings {
   @override
   String get importDocumentLabel => 'インポートした文書';
   @override
+  String get documentDefaultQuestion => 'この資料の要点をまとめてください。';
+  @override
   String charCount(int count) => '$count 文字';
 
   @override

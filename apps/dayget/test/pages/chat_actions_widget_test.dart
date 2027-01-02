@@ -130,6 +130,7 @@ void main() {
 
     // 发一条新问题进入流式生成：流式中的助手气泡不显示操作行，停止钮仍在。
     await tester.enterText(find.byType(TextField), '流式问题');
+    await tester.pump();
     await tester.tap(find.byTooltip('发送'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 20));
@@ -480,6 +481,7 @@ void main() {
     );
     await pumpDayGet(tester, store: store, runtime: runtime);
     await tester.enterText(find.byType(TextField), '会失败的问题');
+    await tester.pump();
     await tester.tap(find.byTooltip('发送'));
     await tester.pumpAndSettle();
     expect(find.text('网络连接失败，请检查网络后重试'), findsOneWidget);

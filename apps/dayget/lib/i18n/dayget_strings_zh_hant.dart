@@ -179,6 +179,8 @@ class _ZhHantDayGetStrings extends _ZhDayGetStrings {
   @override
   String get importDocumentLabel => '匯入文件';
   @override
+  String get documentDefaultQuestion => '請總結這份資料的主要內容';
+  @override
   String get annotationListEmptyHint => '還沒有標註：在 AI 回答上劃一句試試';
   @override
   String get noAnswerYet => '還沒回答';

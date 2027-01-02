@@ -205,6 +205,9 @@ class _EnDayGetStrings extends DayGetStrings {
   @override
   String get importDocumentLabel => 'Imported document';
   @override
+  String get documentDefaultQuestion =>
+      'Please summarize the main points of this document.';
+  @override
   String charCount(int count) => '$count chars';
 
   @override

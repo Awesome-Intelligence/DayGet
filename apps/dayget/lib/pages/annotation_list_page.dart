@@ -319,7 +319,13 @@ class _AnnotationListPageState extends State<AnnotationListPage> {
                     SliverFillRemaining(
                       hasScrollBody: false,
                       child: Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                        // 复习小结停在悬浮胶囊上方（底边距含外壳注入的胶囊高度）。
+                        padding: EdgeInsets.fromLTRB(
+                          16,
+                          8,
+                          16,
+                          16 + MediaQuery.paddingOf(context).bottom,
+                        ),
                         child: Align(
                           alignment: Alignment.bottomCenter,
                           child: ReviewSummaryCard(

@@ -125,6 +125,9 @@ abstract class DayGetStrings extends AppStrings {
 
   // 文档消息
   String get importDocumentLabel;
+
+  /// 附件待发送 + 文字为空直接发送时的默认问题（作为用户消息正文发给模型）。
+  String get documentDefaultQuestion;
   String charCount(int count);
 
   // 标注清单页
@@ -454,6 +457,8 @@ class _ZhDayGetStrings extends DayGetStrings {
 
   @override
   String get importDocumentLabel => '导入文档';
+  @override
+  String get documentDefaultQuestion => '请总结这份资料的主要内容';
   @override
   String charCount(int count) => '$count 字';
 

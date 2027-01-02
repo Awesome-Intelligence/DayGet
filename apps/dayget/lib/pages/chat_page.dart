@@ -12,7 +12,6 @@ import 'package:kit/kit_ui.dart'
         AppNotice,
         ComposerField,
         ConfirmDialog,
-        FilledIconButton,
         Header,
         KitStringsExtra,
         KitStringsScope,
@@ -24,8 +23,7 @@ import 'package:kit/kit_ui.dart'
         TextActionButton,
         showAppNotice,
         themedIcon,
-        themedInsets,
-        themedSpace;
+        themedInsets;
 import 'package:kit_agent/kit_agent.dart'
     show AiAvailabilityController, AiAvailabilityReason, AiConsentController;
 import 'package:material_ui/material_ui.dart';
@@ -325,7 +323,9 @@ class ChatPageState extends State<ChatPage> {
 
   Future<void> _send() async {
     final text = _input.text.trim();
-    if (text.isEmpty || widget.controller.busy) return;
+    // 有文字可发；只有附件待发送时（文字为空）也可发 —— 由控制器补默认问题。
+    final hasAttachment = widget.controller.activeDocument() != null;
+    if ((text.isEmpty && !hasAttachment) || widget.controller.busy) return;
     if (!await _ensureAiAvailable()) return;
     if (!mounted) return;
     unawaited(_tts.stop());
@@ -673,52 +673,42 @@ class ChatPageState extends State<ChatPage> {
                     ),
                   ),
                 ),
+              // 发送/停止钮只留框内一枚（底座 ComposerField inlineSend 状态机）：
+              // 空输入且无待发送附件时隐藏、有文字可发、附件待发送空文字也可发、
+              // 流式生成中同一框内位置切停止态；框外不再有发送/停止钮，输入框
+              // 宽度回收。SafeArea 底边距由外壳注入（悬浮胶囊占用高度），让输入框
+              // 停在胶囊上方；键盘弹起时该余量归零、输入框紧贴键盘。
               SafeArea(
                 top: false,
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      Expanded(
-                        child: ComposerField(
-                          value: _input.text,
-                          controller: _input,
-                          onValueChange: (_) {},
-                          placeholder: s.composerPlaceholder,
-                          showMic: false,
-                          onMicTap: () {},
-                          micContentDescription: s.composerPlaceholder,
-                          onSubmit: busy ? null : _send,
-                          leading: IconButton(
-                            key: const ValueKey('composer-attach-button'),
-                            onPressed: busy ? null : _importDocument,
-                            tooltip: s.importFileTooltip,
-                            icon: Icon(
-                              Icons.attach_file,
-                              size: 20,
-                              color: KitTheme.of(
-                                context,
-                              ).colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ),
+                  child: ComposerField(
+                    key: const ValueKey('chat-composer'),
+                    value: _input.text,
+                    controller: _input,
+                    onValueChange: (_) {},
+                    placeholder: s.composerPlaceholder,
+                    showMic: false,
+                    onMicTap: () {},
+                    micContentDescription: s.composerPlaceholder,
+                    onSubmit: _send,
+                    busy: busy,
+                    onStop: widget.controller.stopGenerating,
+                    stopLabel: s.stopGenerating,
+                    allowEmptySend:
+                        widget.controller.activeDocument() != null,
+                    sendKey: const ValueKey('composer-send-button'),
+                    stopKey: const ValueKey('stop-generating-button'),
+                    leading: IconButton(
+                      key: const ValueKey('composer-attach-button'),
+                      onPressed: busy ? null : _importDocument,
+                      tooltip: s.importFileTooltip,
+                      icon: Icon(
+                        Icons.attach_file,
+                        size: 20,
+                        color: KitTheme.of(context).colorScheme.onSurfaceVariant,
                       ),
-                      SizedBox(width: themedSpace(context, 8)),
-                      if (busy)
-                        FilledIconButton(
-                          key: const ValueKey('stop-generating-button'),
-                          icon: Icons.stop,
-                          tooltip: s.stopGenerating,
-                          onPressed: widget.controller.stopGenerating,
-                        )
-                      else
-                        FilledIconButton(
-                          icon: Icons.arrow_upward,
-                          tooltip: strings.send,
-                          onPressed: _send,
-                        ),
-                    ],
+                    ),
                   ),
                 ),
               ),

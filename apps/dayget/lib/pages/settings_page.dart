@@ -429,9 +429,13 @@ class _SettingsPageState extends State<SettingsPage> {
                   builder: (context) {
                     final avail = availability?.current;
                     return ListView(
+                      // 底部留白含悬浮胶囊底栏占用高度（外壳注入），
+                      // 最后一项可完整滚到胶囊上方。
                       padding: themedInsets(
                         context,
-                        const EdgeInsets.only(bottom: 24),
+                        EdgeInsets.only(
+                          bottom: 24 + MediaQuery.paddingOf(context).bottom,
+                        ),
                       ),
                       children: [
                         if (ai != null && consent != null && avail != null) ...[

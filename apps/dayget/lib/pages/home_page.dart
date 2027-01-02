@@ -106,8 +106,14 @@ class HomePage extends StatelessWidget {
     final headingStyle = tokens.textTheme.titleMedium?.copyWith(
       fontWeight: FontWeight.w600,
     );
+    // 外壳把悬浮胶囊底栏占用高度注入 MediaQuery.padding.bottom：在原有留白
+    // 上再加这段高度，最后一项才能完整滚到胶囊上方（不被永久遮挡）。
+    final barInset = MediaQuery.paddingOf(context).bottom;
     return ListView(
-      padding: themedInsets(context, const EdgeInsets.fromLTRB(16, 8, 16, 24)),
+      padding: themedInsets(
+        context,
+        EdgeInsets.fromLTRB(16, 8, 16, 24 + barInset),
+      ),
       children: [
         Text(
           s.homeTagline,

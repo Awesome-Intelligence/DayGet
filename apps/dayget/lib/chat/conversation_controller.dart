@@ -559,7 +559,11 @@ class ConversationController extends ChangeNotifier {
   }
 
   Future<void> _send(String input, {bool reuseLastUserMessage = false}) async {
-    final text = input.trim();
+    final doc = activeDocument();
+    // 附件待发送时允许空文字直接发送：用默认问题（请总结这份资料）作为用户问题。
+    final text = input.trim().isEmpty && doc != null
+        ? _strings.documentDefaultQuestion
+        : input.trim();
     if (text.isEmpty || busy || _disposed) return;
     await load();
     if (_disposed) return;
@@ -572,7 +576,6 @@ class ConversationController extends ChangeNotifier {
     if (reuseLastUserMessage && history.isNotEmpty) {
       history = history.sublist(0, history.length - 1);
     }
-    final doc = activeDocument();
     if (!reuseLastUserMessage) {
       final user = ConversationMessage(
         id: _nextId(),
