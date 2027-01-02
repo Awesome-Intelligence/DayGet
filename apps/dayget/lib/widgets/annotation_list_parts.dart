@@ -1,6 +1,7 @@
 part of '../pages/annotation_list_page.dart';
 
-/// 底部复习小结：条数统计 + 「只看还没答」筛选入口（全部基于现有数据）。
+/// 底部复习小结：接底座 [StatsCard]（四条真实统计）+ 「只看还没答」筛选入口
+/// （底座 [KitFilterChip]）。
 class ReviewSummaryCard extends StatelessWidget {
   const ReviewSummaryCard({
     super.key,
@@ -24,99 +25,86 @@ class ReviewSummaryCard extends StatelessWidget {
     final tokens = KitTheme.of(context);
     final scheme = tokens.colorScheme;
     final s = DayGetStrings.of(context);
-    return Container(
+    return Column(
       key: const ValueKey('list-review-summary'),
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
-      decoration: BoxDecoration(
-        color: tokens.extras.surfaceVariant,
-        borderRadius: tokens.shapes.medium,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(
-                Icons.insights_outlined,
-                size: 16,
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Icon(
+              Icons.insights_outlined,
+              size: 16,
+              color: scheme.onSurfaceVariant,
+            ),
+            const SizedBox(width: 6),
+            Text(
+              s.reviewSummaryTitle,
+              style: tokens.textTheme.labelLarge?.copyWith(
                 color: scheme.onSurfaceVariant,
               ),
-              const SizedBox(width: 6),
-              Text(
-                s.reviewSummaryTitle,
-                style: tokens.textTheme.labelLarge?.copyWith(
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Semantics(
+          container: true,
+          label: s.reviewSummary(total, answered, unanswered, highlights),
+          child: ExcludeSemantics(
+            child: StatsCard(
+              key: const ValueKey('list-review-stats'),
+              stats: [
+                StatItemData(
+                  title: s.reviewTotalLabel,
+                  value: '$total',
+                  icon: Icons.bookmarks_outlined,
+                  color: scheme.primary,
+                ),
+                StatItemData(
+                  title: s.reviewAnsweredLabel,
+                  value: '$answered',
+                  icon: Icons.check_circle_outline,
+                  color: scheme.primary,
+                ),
+                StatItemData(
+                  title: s.unansweredLabel,
+                  value: '$unanswered',
+                  icon: Icons.schedule_outlined,
                   color: scheme.onSurfaceVariant,
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Expanded(
-                child: Text(
-                  s.reviewSummary(total, answered, unanswered, highlights),
-                  key: const ValueKey('list-review-summary-text'),
-                  style: tokens.textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
+                StatItemData(
+                  title: s.noQuestionYetLabel,
+                  value: '$highlights',
+                  icon: Icons.highlight_outlined,
+                  color: scheme.onSurfaceVariant,
                 ),
-              ),
-              // 可点筛选样式：未选中灰胶囊、选中墨色反白胶囊（底座 KitFilterChip）。
-              Opacity(
-                opacity: (unanswered > 0 || onlyUnanswered) ? 1 : 0.45,
-                child: KitFilterChip(
-                  key: const ValueKey('list-review-filter'),
-                  title: s.reviewOnlyUnanswered,
-                  isSelected: onlyUnanswered,
-                  onTap: () {
-                    if (unanswered > 0 || onlyUnanswered) onToggleFilter();
-                  },
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ],
-      ),
+        ),
+        const SizedBox(height: 8),
+        // 可点筛选样式：未选中灰胶囊、选中墨色反白胶囊（底座 KitFilterChip）。
+        Align(
+          alignment: AlignmentDirectional.centerEnd,
+          child: Opacity(
+            opacity: (unanswered > 0 || onlyUnanswered) ? 1 : 0.45,
+            child: KitFilterChip(
+              key: const ValueKey('list-review-filter'),
+              title: s.reviewOnlyUnanswered,
+              isSelected: onlyUnanswered,
+              onTap: () {
+                if (unanswered > 0 || onlyUnanswered) onToggleFilter();
+              },
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
 
-/// 左滑露出的删除背景（红底白字）。
-class SwipeDeleteBackground extends StatelessWidget {
-  const SwipeDeleteBackground({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = KitTheme.of(context);
-    final scheme = tokens.colorScheme;
-    final s = DayGetStrings.of(context);
-    return Container(
-      alignment: AlignmentDirectional.centerEnd,
-      padding: const EdgeInsetsDirectional.only(end: 20),
-      decoration: BoxDecoration(
-        color: scheme.error,
-        borderRadius: tokens.shapes.medium,
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.delete_outline, size: 20, color: scheme.onError),
-          const SizedBox(width: 6),
-          Text(
-            s.deleteAction,
-            style: tokens.textTheme.labelLarge?.copyWith(color: scheme.onError),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// 还没回答时的状态：生成中 / 失败原因 + 手动重试。
+/// 还没回答时的状态：生成中 / 失败原因 + 手动重试（接在底座
+/// [AnnotationExpansionPanel.noAnswerBuilder] 槽位里，不另造状态组件）。
 class AnswerStatus extends StatelessWidget {
   const AnswerStatus({
     super.key,
@@ -182,7 +170,11 @@ class AnswerStatus extends StatelessWidget {
 }
 
 /// 被截断回答上的标注快照卡片：保留引用句 / 问题 / 答案文字快照，
-/// 明确标注「来源回答已删除」，不再提供定位原文（不留死链）；可展开阅读与删除。
+/// 明确标注「来源回答已删除」，不再提供定位原文（不留死链）。
+///
+/// 折叠行接底座 [AnnotationBadgeChip]（长按删除已移除，只留左滑 + 二次确认），
+/// 展开卡接底座 [AnnotationExpansionPanel]（槽位接线：状态 / 箭头 / 回答分层 /
+/// 底部来源说明与收起）。
 class DetachedAnnotationCard extends StatelessWidget {
   const DetachedAnnotationCard({
     super.key,
@@ -190,14 +182,12 @@ class DetachedAnnotationCard extends StatelessWidget {
     required this.expanded,
     required this.status,
     required this.onToggle,
-    required this.onLongPress,
   });
 
   final DetachedAnnotation annotation;
   final bool expanded;
   final AnnotationStatusKind status;
   final VoidCallback onToggle;
-  final VoidCallback onLongPress;
 
   @override
   Widget build(BuildContext context) {
@@ -206,125 +196,122 @@ class DetachedAnnotationCard extends StatelessWidget {
     final s = DayGetStrings.of(context);
     final ann = annotation.annotation;
     final summary = ann.hasQuestion ? ann.question! : '「${ann.quote}」';
+    final statusLabel = AnnotationStatusLabel(
+      key: ValueKey('detached-status-${status.name}-${annotation.key}'),
+      kind: status,
+    );
+    if (!expanded) {
+      return AnnotationBadgeChip(
+        label: summary,
+        highlightOnly: !ann.hasQuestion,
+        expand: true,
+        maxWidth: double.infinity,
+        supporting: ann.hasQuestion
+            ? null
+            : Row(
+                children: [
+                  const AnnotationTagBadge(),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: AnnotationContextText(
+                      annotation: ann,
+                      maxLines: 1,
+                      contextChars: 12,
+                    ),
+                  ),
+                ],
+              ),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            statusLabel,
+            const SizedBox(width: 4),
+            Icon(
+              Icons.expand_more,
+              size: 20,
+              color: scheme.onSurfaceVariant,
+            ),
+          ],
+        ),
+        onTap: onToggle,
+      );
+    }
+    final answerText = annotation.answerText;
     return Material(
       color: tokens.extras.surfaceVariant,
       borderRadius: tokens.shapes.medium,
       clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onToggle,
-        onLongPress: onLongPress,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  if (!ann.hasQuestion) ...[
-                    const AnnotationTagBadge(),
-                    SizedBox(width: themedSpace(context, 8)),
-                  ],
-                  Expanded(
-                    child: Text(
-                      summary,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: tokens.textTheme.titleSmall?.copyWith(
-                        color: scheme.onSurface,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  AnnotationStatusLabel(
-                    key: ValueKey('detached-status-${status.name}-${annotation.key}'),
-                    kind: status,
-                  ),
-                  const SizedBox(width: 4),
-                  Icon(
-                    expanded ? Icons.expand_less : Icons.expand_more,
-                    size: 20,
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ],
-              ),
-              if (!ann.hasQuestion && !expanded) ...[
-                const SizedBox(height: 4),
+      child: AnnotationExpansionPanel(
+        annotation: toKitAnnotation(ann),
+        showTopSeparator: false,
+        leading: ann.hasQuestion ? null : const AnnotationTagBadge(),
+        status: statusLabel,
+        trailing: Icon(
+          Icons.expand_less,
+          size: 20,
+          color: scheme.onSurfaceVariant,
+        ),
+        showQuestionLabel: false,
+        answer: toKitAnswer(
+          answerText == null
+              ? null
+              : AnnotationAnswer(id: 'detached-${ann.id}', text: answerText),
+        ),
+        answerBuilder: (context, text) => AnswerDigestView(text: text),
+        noAnswerBuilder: (context) => Text(
+          s.noAnswerYet,
+          style: tokens.textTheme.bodyMedium?.copyWith(
+            color: scheme.onSurfaceVariant,
+          ),
+        ),
+        highlightBody: AnnotationContextText(annotation: ann),
+        footerActions: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
                 Padding(
-                  padding: const EdgeInsetsDirectional.only(end: 6),
-                  child: AnnotationContextText(
-                    annotation: ann,
-                    maxLines: 1,
-                    contextChars: 12,
-                  ),
-                ),
-              ],
-              if (expanded) ...[
-                SizedBox(height: themedSpace(context, 8)),
-                Padding(
-                  padding: const EdgeInsetsDirectional.only(end: 6),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Row(
                     children: [
-                      if (ann.hasQuestion) ...[
-                        Text(
-                          '「${ann.quote}」',
+                      Icon(
+                        Icons.info_outline,
+                        size: 14,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Text(
+                          s.detachedSourceMissing,
+                          key: ValueKey(
+                            'detached-source-missing-${annotation.key}',
+                          ),
                           style: tokens.textTheme.bodySmall?.copyWith(
                             color: scheme.onSurfaceVariant,
                           ),
                         ),
-                        const SizedBox(height: 6),
-                        if (annotation.answerText != null)
-                          AnswerDigestView(text: annotation.answerText!)
-                        else
-                          Text(
-                            s.noAnswerYet,
-                            style: tokens.textTheme.bodyMedium?.copyWith(
-                              color: scheme.onSurfaceVariant,
-                            ),
-                          ),
-                      ] else
-                        AnnotationContextText(annotation: ann),
-                      const SizedBox(height: 6),
-                      Row(
-                        children: [
-                          Icon(
-                            Icons.info_outline,
-                            size: 14,
-                            color: scheme.onSurfaceVariant,
-                          ),
-                          const SizedBox(width: 4),
-                          Flexible(
-                            child: Text(
-                              s.detachedSourceMissing,
-                              key: ValueKey(
-                                'detached-source-missing-${annotation.key}',
-                              ),
-                              style: tokens.textTheme.bodySmall?.copyWith(
-                                color: scheme.onSurfaceVariant,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Row(
-                        children: [
-                          TextActionButton(
-                            key: ValueKey(
-                              'detached-collapse-${annotation.key}',
-                            ),
-                            text: s.collapseAction,
-                            icon: Icons.expand_less,
-                            onPressed: onToggle,
-                          ),
-                        ],
                       ),
                     ],
                   ),
                 ),
+                Row(
+                  children: [
+                    TextActionButton(
+                      key: ValueKey('detached-collapse-${annotation.key}'),
+                      text: s.collapseAction,
+                      icon: Icons.expand_less,
+                      onPressed: onToggle,
+                    ),
+                  ],
+                ),
               ],
-            ],
+            ),
           ),
+        ],
+        onTap: onToggle,
+        padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+        quoteStyle: tokens.textTheme.bodySmall?.copyWith(
+          color: scheme.onSurfaceVariant,
         ),
       ),
     );

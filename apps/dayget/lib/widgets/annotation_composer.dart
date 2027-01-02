@@ -1,8 +1,7 @@
-import 'dart:math' as math;
-
 import 'package:kit/kit_ui.dart'
     show
         AnswerChip,
+        KitBottomSheet,
         KitStringsExtra,
         KitStringsScope,
         KitTheme,
@@ -10,7 +9,6 @@ import 'package:kit/kit_ui.dart'
         SimpleTextField,
         SmallSecondaryButton,
         TextActionButton,
-        themedInsets,
         themedSpace;
 import 'package:material_ui/material_ui.dart';
 
@@ -84,41 +82,17 @@ Future<AnnotationComposerResult?> showAnnotationComposer(
   bool allowHighlightOnly = true,
   ValueChanged<double>? onSheetHeightChanged,
 }) {
-  // ui:allow-raw: 标注提问底部半屏浮层：半屏呼出不遮原文，kit 无半屏 sheet 封装
-  return showModalBottomSheet<AnnotationComposerResult>(
-    context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
-    barrierColor: Colors.black.withValues(alpha: 0.12),
+  // 半屏浮层统一走底座 KitBottomSheet（圆角 24 + 把手 + 实底 + 键盘避让 +
+  // 高度上报），不再手拼底部弹窗调用或加门禁豁免注释。
+  return KitBottomSheet.show<AnnotationComposerResult>(
+    context,
+    onHeightChanged: onSheetHeightChanged,
     builder: (sheetContext) => _AnnotationComposerSheet(
       key: const ValueKey('annotation-composer'),
       quote: quote,
       allowHighlightOnly: allowHighlightOnly,
-      onSheetHeightChanged: onSheetHeightChanged,
     ),
   );
-}
-
-/// 浮层高度上报：布局完成后量一次，变化超过 1pt 才回调。
-mixin _SheetHeightReporter<T extends StatefulWidget> on State<T> {
-  final GlobalKey _sheetKey = GlobalKey();
-  double? _lastHeight;
-
-  ValueChanged<double>? get onSheetHeightChanged;
-
-  void _reportSheetHeight() {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      final box = _sheetKey.currentContext?.findRenderObject();
-      if (box is! RenderBox || !box.hasSize) return;
-      // 浮层本身高度 + 键盘高度 = 屏幕底部被遮住的总高度（页面侧拿不到键盘高度时也能居中）。
-      final keyboard = MediaQuery.maybeOf(context)?.viewInsets.bottom ?? 0;
-      final total = box.size.height + keyboard;
-      if (_lastHeight != null && (_lastHeight! - total).abs() < 1) return;
-      _lastHeight = total;
-      onSheetHeightChanged?.call(total);
-    });
-  }
 }
 
 class _AnnotationComposerSheet extends StatefulWidget {
@@ -126,24 +100,18 @@ class _AnnotationComposerSheet extends StatefulWidget {
     super.key,
     required this.quote,
     required this.allowHighlightOnly,
-    this.onSheetHeightChanged,
   });
 
   final String quote;
   final bool allowHighlightOnly;
-  final ValueChanged<double>? onSheetHeightChanged;
 
   @override
   State<_AnnotationComposerSheet> createState() =>
       _AnnotationComposerSheetState();
 }
 
-class _AnnotationComposerSheetState extends State<_AnnotationComposerSheet>
-    with _SheetHeightReporter<_AnnotationComposerSheet> {
+class _AnnotationComposerSheetState extends State<_AnnotationComposerSheet> {
   String _question = '';
-
-  @override
-  ValueChanged<double>? get onSheetHeightChanged => widget.onSheetHeightChanged;
 
   void _finish(AnnotationComposerAction action, {String? question}) {
     Navigator.of(context).pop(
@@ -156,46 +124,17 @@ class _AnnotationComposerSheetState extends State<_AnnotationComposerSheet>
     );
   }
 
-  double _sheetMaxHeight(BuildContext context) {
-    final media = MediaQuery.of(context);
-    final keyboard = media.viewInsets.bottom;
-    final available = media.size.height - keyboard - media.padding.top;
-    // 键盘升起后可用高度骤减：上限跟着可用高度走，保证引用与主按钮可见。
-    return math.max(180.0, math.min(media.size.height * 0.62, available - 8));
-  }
-
   @override
   Widget build(BuildContext context) {
     final tokens = KitTheme.of(context);
     final s = DayGetStrings.of(context);
     final keyboard = MediaQuery.of(context).viewInsets.bottom;
     final keyboardVisible = keyboard > 0;
-    final maxHeight = _sheetMaxHeight(context);
     final canAsk = _question.trim().isNotEmpty;
-    _reportSheetHeight();
-    return Padding(
-      padding: EdgeInsets.only(bottom: keyboard),
-      child: Align(
-        alignment: Alignment.bottomCenter,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: 560, maxHeight: maxHeight),
-          child: Material(
-            key: _sheetKey,
-            // 浮层必须是实底（surfaceVariant 是半透明填充色，会透出下方输入栏）。
-            color: tokens.colorScheme.surface,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-            clipBehavior: Clip.antiAlias,
-            child: SafeArea(
-              top: false,
-              child: SingleChildScrollView(
-                padding: themedInsets(
-                  context,
-                  const EdgeInsets.fromLTRB(16, 10, 16, 10),
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
                     Row(
                       children: [
                         Expanded(
@@ -304,13 +243,7 @@ class _AnnotationComposerSheetState extends State<_AnnotationComposerSheet>
                         ),
                       ],
                     ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
+      ],
     );
   }
 }
@@ -400,12 +333,10 @@ Future<String?> showFollowUpComposer(
   BuildContext context, {
   required String quote,
 }) {
-  // ui:allow-raw: 追问底部半屏浮层：复用标注提问半屏样式，kit 无半屏 sheet 封装
-  return showModalBottomSheet<String>(
-    context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
-    barrierColor: Colors.black.withValues(alpha: 0.12),
+  // 复用底座半屏浮层封装（与标注提问同一口径）。
+  return KitBottomSheet.show<String>(
+    context,
+    contentPadding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
     builder: (sheetContext) => _FollowUpComposerSheet(
       key: const ValueKey('follow-up-composer'),
       quote: quote,
@@ -422,12 +353,8 @@ class _FollowUpComposerSheet extends StatefulWidget {
   State<_FollowUpComposerSheet> createState() => _FollowUpComposerSheetState();
 }
 
-class _FollowUpComposerSheetState extends State<_FollowUpComposerSheet>
-    with _SheetHeightReporter<_FollowUpComposerSheet> {
+class _FollowUpComposerSheetState extends State<_FollowUpComposerSheet> {
   String _question = '';
-
-  @override
-  ValueChanged<double>? get onSheetHeightChanged => null;
 
   bool get _canSend => _question.trim().isNotEmpty;
 
@@ -440,36 +367,10 @@ class _FollowUpComposerSheetState extends State<_FollowUpComposerSheet>
     final tokens = KitTheme.of(context);
     final s = DayGetStrings.of(context);
     final strings = KitStringsScope.of(context);
-    final media = MediaQuery.of(context);
-    final keyboard = media.viewInsets.bottom;
-    final available = media.size.height - keyboard - media.padding.top;
-    final maxHeight = math.max(
-      180.0,
-      math.min(media.size.height * 0.62, available - 8),
-    );
-    _reportSheetHeight();
-    return Padding(
-      padding: EdgeInsets.only(bottom: keyboard),
-      child: Align(
-        alignment: Alignment.bottomCenter,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: 560, maxHeight: maxHeight),
-          child: Material(
-            key: _sheetKey,
-            color: tokens.colorScheme.surface,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-            clipBehavior: Clip.antiAlias,
-            child: SafeArea(
-              top: false,
-              child: SingleChildScrollView(
-                padding: themedInsets(
-                  context,
-                  const EdgeInsets.fromLTRB(16, 12, 16, 12),
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
                     Text(
                       s.continueAsk,
                       style: tokens.textTheme.titleMedium?.copyWith(
@@ -535,13 +436,7 @@ class _FollowUpComposerSheetState extends State<_FollowUpComposerSheet>
                         ),
                       ],
                     ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
+      ],
     );
   }
 }

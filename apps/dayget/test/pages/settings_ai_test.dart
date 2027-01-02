@@ -9,7 +9,13 @@ import 'package:dayget/pages/settings_page.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kit/kit.dart'
     show JsonCodec, MemoryEntityStore, MemoryStorageBackend;
-import 'package:kit/kit_ui.dart' show ConfirmDialog;
+import 'package:kit/kit_ui.dart'
+    show
+        AiApiKeyField,
+        AiConnectionStatusRow,
+        AiConnectionTestButton,
+        DeleteConfirmDialog,
+        InputDialog;
 import 'package:kit_agent/kit_agent.dart' hide AiConnectionTester;
 import 'package:material_ui/material_ui.dart';
 
@@ -72,8 +78,11 @@ Finder _rowValue(String rowKey, String value) => find.descendant(
   matching: find.text(value),
 );
 
+AiConnectionStatusRow _statusRow(WidgetTester tester) =>
+    tester.widget<AiConnectionStatusRow>(find.byType(AiConnectionStatusRow));
+
 void main() {
-  testWidgets('设置页 AI 分组：未配置状态真实反映（状态/服务商/模型/Key/同意）', (
+  testWidgets('设置页 AI 分组：未配置状态真实反映（状态/同意/底座面板服务商/模型/Key/连接）', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -86,16 +95,27 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    // DayGet 自己的可用状态 + 同意门行保留。
     expect(find.text('AI'), findsOneWidget);
     expect(_rowValue('ai-status-row', '未配置'), findsOneWidget);
-    expect(_rowValue('ai-provider-row', 'Anthropic'), findsOneWidget);
-    expect(_rowValue('ai-model-row', defaultModelId), findsOneWidget);
-    expect(_rowValue('ai-api-key-row', '未设置'), findsOneWidget);
-    expect(find.byKey(const ValueKey('ai-clear-key-row')), findsNothing);
     expect(_rowValue('ai-consent-row', 'Anthropic · 未同意'), findsOneWidget);
+
+    // 服务商 / 模型 / API Key / 连接测试整段接底座 AiProviderSettingsPanel。
+    expect(find.text('供应商'), findsOneWidget);
+    expect(find.text('Anthropic'), findsOneWidget);
+    expect(find.text('Claude Opus 5.5'), findsOneWidget);
+    expect(find.text('未配置 API Key'), findsOneWidget);
+    expect(find.byType(AiConnectionStatusRow), findsOneWidget);
+    expect(_statusRow(tester).providerStatus, AiProviderStatus.notConfigured);
+    expect(find.text('测试连接'), findsOneWidget);
+    // 未配置时连接测试按钮禁用。
+    expect(
+      tester.widget<AiConnectionTestButton>(find.byType(AiConnectionTestButton)).enabled,
+      isFalse,
+    );
   });
 
-  testWidgets('API Key：密码输入 → 保存后只显示掩码、不回显明文 → 清除回未配置', (
+  testWidgets('API Key：密码输入 → 保存后只显示掩码、不回显明文 → 清除（二次确认）回未配置', (
     tester,
   ) async {
     final keys = MemoryAiKeyStore();
@@ -110,39 +130,68 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const ValueKey('ai-api-key-row')));
-    await tester.pumpAndSettle();
-    final field = tester.widget<TextField>(find.byType(TextField));
+    final field = tester.widget<TextField>(
+      find.descendant(
+        of: find.byType(AiApiKeyField),
+        matching: find.byType(TextField),
+      ),
+    );
     expect(field.obscureText, isTrue);
 
     const fakeKey = 'sk-test-dayget-fake-1234567890';
-    await tester.enterText(find.byType(TextField), fakeKey);
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(AiApiKeyField),
+        matching: find.byType(TextField),
+      ),
+      fakeKey,
+    );
+    await tester.pump();
     await tester.tap(find.text('保存'));
     await tester.pumpAndSettle();
 
     expect(keys.valueFor('anthropic'), fakeKey);
     expect(find.textContaining('1234567890'), findsNothing);
     expect(find.textContaining(fakeKey), findsNothing);
-    expect(_rowValue('ai-api-key-row', 'sk-…7890'), findsOneWidget);
+    // 底座掩码口径（前 3 + 圆点 + 后 4），只显示掩码。
+    expect(find.text('已保存：sk-••••••7890'), findsOneWidget);
     // 有 key 但未同意：状态为未同意，不是假绿。
     expect(_rowValue('ai-status-row', '未同意'), findsOneWidget);
-    expect(find.byKey(const ValueKey('ai-clear-key-row')), findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey('ai-clear-key-row')));
+    // 清除 API Key：底座 DeleteConfirmDialog 二次确认（先取消保留）。
+    await tester.tap(find.text('清除'));
     await tester.pumpAndSettle();
-    expect(find.byType(ConfirmDialog), findsOneWidget);
+    expect(find.byType(DeleteConfirmDialog), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(DeleteConfirmDialog),
+        matching: find.text('清除 API Key？'),
+      ),
+      findsOneWidget,
+    );
     await tester.tap(
       find.descendant(
-        of: find.byType(ConfirmDialog),
-        matching: find.text('清除 API Key'),
+        of: find.byType(DeleteConfirmDialog),
+        matching: find.text('取消'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(keys.valueFor('anthropic'), fakeKey);
+
+    await tester.tap(find.text('清除'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(DeleteConfirmDialog),
+        matching: find.text('删除'),
       ),
     );
     await tester.pumpAndSettle();
 
     expect(keys.valueFor('anthropic'), isNull);
-    expect(_rowValue('ai-api-key-row', '未设置'), findsOneWidget);
+    expect(find.text('未配置 API Key'), findsOneWidget);
     expect(_rowValue('ai-status-row', '未配置'), findsOneWidget);
-    expect(find.byKey(const ValueKey('ai-clear-key-row')), findsNothing);
+    expect(find.text('清除'), findsNothing);
   });
 
   testWidgets('服务商 / 模型选择（预设与自定义）持久化，重启恢复', (tester) async {
@@ -159,30 +208,36 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Anthropic 预设模型选择。
-    await tester.tap(find.byKey(const ValueKey('ai-model-row')));
+    // Anthropic 预设模型选择（底座模型弹窗：显示名 + id 副标题）。
+    await tester.tap(find.text('Claude Opus 5.5'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('claude-sonnet-5-5'));
+    await tester.tap(find.text('Claude Sonnet 5.5'));
     await tester.pumpAndSettle();
-    expect(_rowValue('ai-model-row', 'claude-sonnet-5-5'), findsOneWidget);
+    expect(find.text('Claude Sonnet 5.5'), findsOneWidget);
 
     // 切服务商到 OpenAI：模型重置为该服务商默认模型。
-    await tester.tap(find.byKey(const ValueKey('ai-provider-row')));
+    await tester.tap(find.text('Anthropic'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('OpenAI'));
     await tester.pumpAndSettle();
-    expect(_rowValue('ai-provider-row', 'OpenAI'), findsOneWidget);
-    expect(_rowValue('ai-model-row', 'gpt-5'), findsOneWidget);
+    expect(find.text('OpenAI'), findsOneWidget);
+    expect(find.text('GPT-5'), findsOneWidget);
 
-    // OpenAI 走自定义模型输入框。
-    await tester.tap(find.byKey(const ValueKey('ai-model-row')));
+    // OpenAI 走底座模型弹窗里的「自定义模型…」入口（DayGet 注入文案「自定义…」）。
+    await tester.tap(find.text('GPT-5'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('自定义…'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), 'gpt-test-model');
-    await tester.tap(find.text('保存'));
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(InputDialog),
+        matching: find.byType(TextField),
+      ),
+      'gpt-test-model',
+    );
+    await tester.tap(find.text('保存').last);
     await tester.pumpAndSettle();
-    expect(_rowValue('ai-model-row', 'gpt-test-model'), findsOneWidget);
+    expect(find.text('gpt-test-model'), findsOneWidget);
 
     // 模拟重启：同一份存储重新挂载。
     await tester.pumpWidget(const SizedBox.shrink());
@@ -197,11 +252,11 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(_rowValue('ai-provider-row', 'OpenAI'), findsOneWidget);
-    expect(_rowValue('ai-model-row', 'gpt-test-model'), findsOneWidget);
+    expect(find.text('OpenAI'), findsOneWidget);
+    expect(find.text('gpt-test-model'), findsOneWidget);
   });
 
-  testWidgets('连接测试：成功/失败明确提示，测试中防重复点击', (tester) async {
+  testWidgets('连接测试：成功/失败明确反映在底座状态行，测试中防重复点击', (tester) async {
     final keys = MemoryAiKeyStore(initialKey: 'sk-test-conn-1234567890');
     final consentBackend = MemoryStorageBackend();
     await consentBackend.write('{"aiConsentGiven.anthropic":true}');
@@ -216,48 +271,77 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(_rowValue('ai-status-row', '已配置可用'), findsOneWidget);
+    expect(_statusRow(tester).providerStatus, AiProviderStatus.configured);
 
-    await tester.tap(find.byKey(const ValueKey('ai-connection-test-row')));
-    await tester.pump();
-    expect(_rowValue('ai-connection-test-row', '测试中…'), findsOneWidget);
+    Future<void> tapTestButton() async {
+      final button = find.byType(AiConnectionTestButton);
+      await tester.ensureVisible(button);
+      await tester.pumpAndSettle();
+      await tester.tap(button);
+      await tester.pump();
+    }
+
+    await tapTestButton();
+    expect(
+      tester.widget<AiConnectionTestButton>(find.byType(AiConnectionTestButton)).testing,
+      isTrue,
+    );
     expect(testerFake.calls, 1);
 
     // 测试中再点：不重复发请求。
-    await tester.tap(find.byKey(const ValueKey('ai-connection-test-row')));
+    await tester.tap(find.byType(AiConnectionTestButton), warnIfMissed: false);
     await tester.pump();
     expect(testerFake.calls, 1);
 
-    testerFake.completeNext(const AiConnectionResult(AiConnectionOutcome.success));
+    testerFake.completeNext(
+      const AiConnectionResult(AiConnectionOutcome.success),
+    );
     await tester.pumpAndSettle();
-    expect(_rowValue('ai-connection-test-row', '连接成功'), findsOneWidget);
-    expect(find.text('连接测试成功，AI 服务可访问'), findsOneWidget);
+    expect(_statusRow(tester).providerStatus, AiProviderStatus.verified);
+    expect(
+      _statusRow(tester).result?.status,
+      AiConnectionTestStatus.success,
+    );
     expect(testerFake.requests.single.apiKey, 'sk-test-conn-1234567890');
 
-    await tester.tap(find.byKey(const ValueKey('ai-connection-test-row')));
-    await tester.pump();
-    testerFake.completeNext(const AiConnectionResult(AiConnectionOutcome.authFailed));
+    // 鉴权失败。
+    await tapTestButton();
+    testerFake.completeNext(
+      const AiConnectionResult(AiConnectionOutcome.authFailed),
+    );
     await tester.pumpAndSettle();
-    expect(_rowValue('ai-connection-test-row', '鉴权失败'), findsOneWidget);
-    expect(find.text('连接测试失败：鉴权失败'), findsOneWidget);
+    expect(_statusRow(tester).providerStatus, AiProviderStatus.failed);
+    expect(
+      _statusRow(tester).result?.status,
+      AiConnectionTestStatus.unauthorized,
+    );
 
-    await tester.tap(find.byKey(const ValueKey('ai-connection-test-row')));
-    await tester.pump();
-    testerFake.completeNext(const AiConnectionResult(AiConnectionOutcome.timeout));
+    // 请求超时。
+    await tapTestButton();
+    testerFake.completeNext(
+      const AiConnectionResult(AiConnectionOutcome.timeout),
+    );
     await tester.pumpAndSettle();
-    expect(_rowValue('ai-connection-test-row', '请求超时'), findsOneWidget);
-    expect(find.text('连接测试失败：请求超时'), findsOneWidget);
+    expect(
+      _statusRow(tester).result?.status,
+      AiConnectionTestStatus.timeout,
+    );
 
-    await tester.tap(find.byKey(const ValueKey('ai-connection-test-row')));
-    await tester.pump();
+    // 服务端错误（503）。
+    await tapTestButton();
     testerFake.completeNext(
       const AiConnectionResult(AiConnectionOutcome.serverError, statusCode: 503),
     );
     await tester.pumpAndSettle();
-    expect(_rowValue('ai-connection-test-row', '服务端错误（503）'), findsOneWidget);
+    expect(
+      _statusRow(tester).result?.status,
+      AiConnectionTestStatus.serverError,
+    );
+    expect(_statusRow(tester).result?.httpStatus, 503);
     expect(testerFake.calls, 4);
   });
 
-  testWidgets('未保存 key / 模型时点连接测试：提示先补齐，不发请求', (tester) async {
+  testWidgets('未保存 key 时连接测试按钮禁用：点击不发请求', (tester) async {
     final testerFake = _ControllableTester();
     await tester.pumpWidget(
       DayGetApp(
@@ -268,9 +352,13 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('ai-connection-test-row')));
+    final button = find.byType(AiConnectionTestButton);
+    expect(
+      tester.widget<AiConnectionTestButton>(button).enabled,
+      isFalse,
+    );
+    await tester.tap(button, warnIfMissed: false);
     await tester.pumpAndSettle();
-    expect(find.text('请先保存 API Key 再测试连接'), findsOneWidget);
     expect(testerFake.calls, 0);
   });
 
@@ -366,7 +454,7 @@ void main() {
     expect(created.last.runtime.skillModels.last, defaultModelId);
 
     // 切 OpenAI：新建 runtime 用新服务商与默认模型；key 按服务商隔离，不沿用旧 key。
-    await tester.tap(find.byKey(const ValueKey('ai-provider-row')));
+    await tester.tap(find.text('Anthropic'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('OpenAI'));
     await tester.pumpAndSettle();
@@ -375,20 +463,31 @@ void main() {
     expect(created.last.runtime.skillModels.last, 'gpt-5');
 
     // 选模型：rebind 后 skill 带新模型。
-    await tester.tap(find.byKey(const ValueKey('ai-model-row')));
+    await tester.tap(find.text('GPT-5'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('自定义…'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), 'gpt-runtime-model');
-    await tester.tap(find.text('保存'));
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(InputDialog),
+        matching: find.byType(TextField),
+      ),
+      'gpt-runtime-model',
+    );
+    await tester.tap(find.text('保存').last);
     await tester.pumpAndSettle();
     expect(created.last.config.provider, ModelProvider.openAi);
     expect(created.last.runtime.skillModels.last, 'gpt-runtime-model');
 
     // 换 key：新建 runtime 用新 key。
-    await tester.tap(find.byKey(const ValueKey('ai-api-key-row')));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), 'sk-test-runtime-new-654321');
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(AiApiKeyField),
+        matching: find.byType(TextField),
+      ),
+      'sk-test-runtime-new-654321',
+    );
+    await tester.pump();
     await tester.tap(find.text('保存'));
     await tester.pumpAndSettle();
     expect(created.last.apiKey, 'sk-test-runtime-new-654321');

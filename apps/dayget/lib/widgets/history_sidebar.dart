@@ -2,16 +2,16 @@ import 'dart:async';
 
 import 'package:kit/kit_ui.dart'
     show
-        ConfirmDialog,
+        DeleteConfirmDialog,
         InputDialog,
-        KitSearchBar,
+        KitIconButton,
         KitShellScope,
         KitStringsScope,
         KitTheme,
-        SecondaryButton,
         SimpleMenuAnchor,
         SimpleMenuItem,
-        themedIcon;
+        themedIcon,
+        themedInsets;
 import 'package:material_ui/material_ui.dart';
 
 import '../chat/conversation_controller.dart';
@@ -20,13 +20,15 @@ import 'conversation_time.dart';
 
 /// 侧边栏主体：对话历史。
 ///
-/// 结构（自上而下）：新建对话按钮 → 搜索框 → 历史列表（置顶优先、其余按
-/// 更新时间新 → 旧；当前对话高亮；每行右侧菜单：置顶/取消置顶、重命名、
-/// 删除需确认）→ 底部固定「设置」行（带标签）+「导入文件」行（回形针 + 标签）。
+/// 结构（自上而下）：历史列表（置顶优先、其余按更新时间新 → 旧；当前对话
+/// 高亮；每行右侧菜单：置顶/取消置顶、重命名、删除需确认）。新建对话 / 设置 /
+/// 搜索统一由底座 [KitSidebarBottomBar]（设置圆钮 + 搜索胶囊 + 新建圆钮）承载，
+/// 接入在 app.dart 的 `KitShell.navigation.bottomBar`；导入文件入口只保留对话页
+/// 输入框附件钮，侧栏不再有导入行/图标。
 ///
-/// 窄屏推挤式侧栏里点任一条目（对话 / 新建 / 设置 / 导入）先收起侧栏再执行；
+/// 窄屏推挤式侧栏里点任一条目（对话 / 新建 / 设置）先收起侧栏再执行；
 /// 宽屏常驻侧栏不折叠。`collapsed == true`（宽屏折叠成 72pt 窄 Rail）时
-/// 只渲染紧凑图标列。
+/// 只渲染紧凑图标列（新建 + 设置）。
 class HistorySidebar extends StatefulWidget {
   const HistorySidebar({
     super.key,
@@ -34,30 +36,22 @@ class HistorySidebar extends StatefulWidget {
     required this.onNewConversation,
     required this.onOpenConversation,
     required this.onOpenSettings,
-    required this.onImport,
     this.collapsed = false,
-    this.initialQuery = '',
   });
 
   final ConversationController controller;
   final VoidCallback onNewConversation;
   final ValueChanged<String> onOpenConversation;
   final VoidCallback onOpenSettings;
-  final VoidCallback onImport;
 
   /// 宽屏折叠成窄 Rail（由 KitSidebar.contentBuilder 传入）。
   final bool collapsed;
-
-  /// 搜索框初始查询词（截图 / 验收用小钩子；默认空）。
-  final String initialQuery;
 
   @override
   State<HistorySidebar> createState() => _HistorySidebarState();
 }
 
 class _HistorySidebarState extends State<HistorySidebar> {
-  late String _query = widget.initialQuery;
-
   /// 窄屏推挤/抽屉态先把侧栏收起来再切换；宽屏常驻侧栏保持展开。
   void _closeNarrowSidebar(BuildContext context) {
     final scope = KitShellScope.maybeOf(context);
@@ -74,214 +68,209 @@ class _HistorySidebarState extends State<HistorySidebar> {
     widget.onNewConversation();
   }
 
-  Future<void> _rename(
-    BuildContext context,
-    ConversationMeta conversation,
-  ) async {
-    final s = DayGetStrings.of(context);
-    final next = await InputDialog.show(
-      context,
-      title: s.renameConversation,
-      initialValue: conversation.title,
-      confirmText: s.renameConversation,
-    );
-    if (next == null) return;
-    widget.controller.renameConversation(conversation.id, next);
-  }
-
-  Future<void> _delete(
-    BuildContext context,
-    ConversationMeta conversation,
-  ) async {
-    final s = DayGetStrings.of(context);
-    final ok = await ConfirmDialog.show(
-      context,
-      title: s.deleteConversationConfirmTitle,
-      message: s.deleteConversationConfirmMessage,
-      confirmText: s.deleteAction,
-      destructive: true,
-    );
-    if (!ok) return;
-    await widget.controller.deleteConversation(conversation.id);
-  }
-
   @override
   Widget build(BuildContext context) {
     if (widget.collapsed) return _buildRail(context);
     final s = DayGetStrings.of(context);
     final tokens = KitTheme.of(context);
-    final strings = KitStringsScope.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
-          child: SecondaryButton(
-            key: const ValueKey('sidebar-new-conversation'),
-            text: s.newChatAction,
-            icon: Icons.edit_outlined,
-            expand: true,
-            onPressed: () => _newConversation(context),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
-          child: KitSearchBar(
-            key: const ValueKey('sidebar-history-search'),
-            query: _query,
-            onQueryChange: (value) => setState(() => _query = value),
-            onSearch: () {},
-          ),
-        ),
-        Expanded(
-          child: ListenableBuilder(
-            listenable: widget.controller,
-            builder: (context, _) {
-              final items = widget.controller.searchConversations(_query);
-              if (items.isEmpty) {
-                return Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 24,
-                  ),
-                  child: Text(
-                    _query.trim().isEmpty
-                        ? s.sidebarNoConversations
-                        : strings.noResultsFound,
-                    textAlign: TextAlign.center,
-                    style: tokens.textTheme.bodyMedium?.copyWith(
-                      color: tokens.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                );
-              }
-              // 置顶与选中用两套视觉语言：置顶 = 独立「置顶」分区标题 + 中性
-              // 图钉；当前选中 = 行背景高亮 + 标题强调色加粗。两者同时成立
-              // （置顶且正打开）时既在置顶分区里、又有选中底色，一眼能分清。
-              final pinned = [
-                for (final item in items)
-                  if (item.pinned) item,
-              ];
-              final recent = [
-                for (final item in items)
-                  if (!item.pinned) item,
-              ];
-              Widget row(ConversationMeta item) => _HistoryRow(
-                key: ValueKey('sidebar-conversation-${item.id}'),
-                conversation: item,
-                selected: item.id == widget.controller.currentConversationId,
-                onTap: () => _openConversation(context, item.id),
-                onAction: (index) {
-                  switch (index) {
-                    case 0:
-                      widget.controller.setPinned(item.id, !item.pinned);
-                    case 1:
-                      unawaited(_rename(context, item));
-                    case 2:
-                      unawaited(_delete(context, item));
-                  }
-                },
-              );
-              final hasSections = pinned.isNotEmpty && recent.isNotEmpty;
-              return ListView(
-                padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-                children: [
-                  if (pinned.isNotEmpty) ...[
-                    _SidebarSectionLabel(
-                      key: const ValueKey('sidebar-pinned-header'),
-                      text: s.pinnedSectionTitle,
-                    ),
-                    for (final item in pinned) row(item),
-                  ],
-                  if (hasSections) const SizedBox(height: 8),
-                  if (recent.isNotEmpty) ...[
-                    if (hasSections)
-                      _SidebarSectionLabel(
-                        key: const ValueKey('sidebar-recent-header'),
-                        text: s.recentSectionTitle,
-                      ),
-                    for (final item in recent) row(item),
-                  ],
-                ],
-              );
-            },
-          ),
-        ),
-        Container(height: 1, color: tokens.ios26Surfaces.separator),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-          child: Column(
-            children: [
-              _FooterRow(
-                key: const ValueKey('sidebar-settings-row'),
-                icon: Icons.settings_outlined,
-                label: s.navSettings,
-                onTap: () {
-                  _closeNarrowSidebar(context);
-                  widget.onOpenSettings();
-                },
+    return ListenableBuilder(
+      listenable: widget.controller,
+      builder: (context, _) {
+        final items = widget.controller.searchConversations('');
+        if (items.isEmpty) {
+          return Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+            child: Text(
+              s.sidebarNoConversations,
+              textAlign: TextAlign.center,
+              style: tokens.textTheme.bodyMedium?.copyWith(
+                color: tokens.colorScheme.onSurfaceVariant,
               ),
-              _FooterRow(
-                key: const ValueKey('sidebar-import-row'),
-                icon: Icons.attach_file,
-                label: s.importFileTooltip,
-                onTap: () {
-                  _closeNarrowSidebar(context);
-                  widget.onImport();
-                },
-              ),
-            ],
-          ),
-        ),
-      ],
+            ),
+          );
+        }
+        // 置顶与选中用两套视觉语言：置顶 = 独立「置顶」分区标题 + 中性
+        // 图钉；当前选中 = 行背景高亮 + 标题强调色加粗。两者同时成立
+        // （置顶且正打开）时既在置顶分区里、又有选中底色，一眼能分清。
+        return _HistoryList(
+          controller: widget.controller,
+          items: items,
+          onTap: (id) => _openConversation(context, id),
+        );
+      },
     );
   }
 
-  /// 宽屏折叠成窄 Rail：只留图标（新建对话 / 设置 / 导入文件）。
+  /// 宽屏折叠成窄 Rail：只留图标（新建对话 + 设置；导入入口不在侧栏）。
   Widget _buildRail(BuildContext context) {
     final s = DayGetStrings.of(context);
-    final tokens = KitTheme.of(context);
-    Widget iconButton({
-      required Key key,
-      required IconData icon,
-      required String tooltip,
-      required VoidCallback onPressed,
-    }) => IconButton(
-      key: key,
-      onPressed: onPressed,
-      tooltip: tooltip,
-      icon: Icon(
-        themedIcon(context, icon),
-        size: 22,
-        color: tokens.colorScheme.onSurface,
-      ),
-    );
     return SingleChildScrollView(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Column(
         children: [
-          iconButton(
+          KitIconButton(
             key: const ValueKey('sidebar-new-conversation'),
             icon: Icons.edit_outlined,
             tooltip: s.newChatAction,
-            onPressed: widget.onNewConversation,
+            onPressed: () => _newConversation(context),
           ),
-          iconButton(
+          KitIconButton(
             key: const ValueKey('sidebar-settings-row'),
             icon: Icons.settings_outlined,
             tooltip: s.navSettings,
             onPressed: widget.onOpenSettings,
           ),
-          iconButton(
-            key: const ValueKey('sidebar-import-row'),
-            icon: Icons.attach_file,
-            tooltip: s.importFileTooltip,
-            onPressed: widget.onImport,
-          ),
         ],
       ),
     );
   }
+}
+
+/// 全屏搜索页结果（由 `KitSidebarSearch.builder` 注入）：按标题 / 正文过滤历史。
+///
+/// 与侧栏主体共用同一套行与置顶/最近分区；点条目先关闭搜索页再打开对话。
+class HistorySidebarSearchResults extends StatelessWidget {
+  const HistorySidebarSearchResults({
+    super.key,
+    required this.controller,
+    required this.query,
+    required this.onOpenConversation,
+  });
+
+  final ConversationController controller;
+  final String query;
+  final ValueChanged<String> onOpenConversation;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = KitTheme.of(context);
+    final s = DayGetStrings.of(context);
+    final strings = KitStringsScope.of(context);
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) {
+        final items = controller.searchConversations(query);
+        if (items.isEmpty) {
+          return Padding(
+            padding: themedInsets(context, const EdgeInsets.all(24)),
+            child: Text(
+              query.trim().isEmpty ? s.sidebarNoConversations : strings.noResultsFound,
+              key: const ValueKey('sidebar-search-empty'),
+              textAlign: TextAlign.center,
+              style: tokens.textTheme.bodyMedium?.copyWith(
+                color: tokens.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          );
+        }
+        return _HistoryList(
+          controller: controller,
+          items: items,
+          onTap: (id) {
+            Navigator.of(context).maybePop();
+            onOpenConversation(id);
+          },
+        );
+      },
+    );
+  }
+}
+
+/// 历史列表主体（侧栏与搜索页共用）：置顶 / 最近分区 + 每行操作菜单。
+class _HistoryList extends StatelessWidget {
+  const _HistoryList({
+    required this.controller,
+    required this.items,
+    required this.onTap,
+  });
+
+  final ConversationController controller;
+  final List<ConversationMeta> items;
+  final ValueChanged<String> onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = DayGetStrings.of(context);
+    final pinned = [
+      for (final item in items)
+        if (item.pinned) item,
+    ];
+    final recent = [
+      for (final item in items)
+        if (!item.pinned) item,
+    ];
+    final hasSections = pinned.isNotEmpty && recent.isNotEmpty;
+    Widget row(ConversationMeta item) => _HistoryRow(
+      key: ValueKey('sidebar-conversation-${item.id}'),
+      conversation: item,
+      selected: item.id == controller.currentConversationId,
+      onTap: () => onTap(item.id),
+      onAction: (index) {
+        switch (index) {
+          case 0:
+            controller.setPinned(item.id, !item.pinned);
+          case 1:
+            unawaited(renameConversationDialog(context, controller, item));
+          case 2:
+            unawaited(deleteConversationDialog(context, controller, item));
+        }
+      },
+    );
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+      children: [
+        if (pinned.isNotEmpty) ...[
+          _SidebarSectionLabel(
+            key: const ValueKey('sidebar-pinned-header'),
+            text: s.pinnedSectionTitle,
+          ),
+          for (final item in pinned) row(item),
+        ],
+        if (hasSections) const SizedBox(height: 8),
+        if (recent.isNotEmpty) ...[
+          if (hasSections)
+            _SidebarSectionLabel(
+              key: const ValueKey('sidebar-recent-header'),
+              text: s.recentSectionTitle,
+            ),
+          for (final item in recent) row(item),
+        ],
+      ],
+    );
+  }
+}
+
+/// 重命名对话弹窗（侧栏与搜索页共用）。
+Future<void> renameConversationDialog(
+  BuildContext context,
+  ConversationController controller,
+  ConversationMeta conversation,
+) async {
+  final s = DayGetStrings.of(context);
+  final next = await InputDialog.show(
+    context,
+    title: s.renameConversation,
+    initialValue: conversation.title,
+    confirmText: s.renameConversation,
+  );
+  if (next == null) return;
+  controller.renameConversation(conversation.id, next);
+}
+
+/// 删除对话二次确认（底座 DeleteConfirmDialog，全仓口径一致）。
+Future<void> deleteConversationDialog(
+  BuildContext context,
+  ConversationController controller,
+  ConversationMeta conversation,
+) async {
+  final s = DayGetStrings.of(context);
+  final ok = await DeleteConfirmDialog.show(
+    context,
+    title: s.deleteConversationConfirmTitle,
+    message: s.deleteConversationConfirmMessage,
+  );
+  if (!ok) return;
+  await controller.deleteConversation(conversation.id);
 }
 
 /// 侧栏历史分区标题（置顶 / 最近）：小号灰字，与列表行区分开。
@@ -300,58 +289,6 @@ class _SidebarSectionLabel extends StatelessWidget {
         style: tokens.textTheme.labelMedium?.copyWith(
           color: tokens.colorScheme.onSurfaceVariant,
           fontWeight: FontWeight.w600,
-        ),
-      ),
-    );
-  }
-}
-
-/// 侧栏底部固定行（设置 / 导入文件）：图标 + 文字标签，44pt 热区。
-class _FooterRow extends StatelessWidget {
-  const _FooterRow({
-    super.key,
-    required this.icon,
-    required this.label,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = KitTheme.of(context);
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 44),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            child: Row(
-              children: [
-                Icon(
-                  themedIcon(context, icon),
-                  size: 20,
-                  color: tokens.colorScheme.onSurface,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: tokens.textTheme.bodyLarge?.copyWith(
-                      color: tokens.colorScheme.onSurface,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
         ),
       ),
     );
@@ -454,17 +391,15 @@ class _HistoryRow extends StatelessWidget {
                     ),
                   ],
                   onItemSelected: (index, _) => onAction(index),
-                  builder: (context, toggle) => IconButton(
+                  builder: (context, toggle) => KitIconButton(
                     key: ValueKey(
                       'sidebar-conversation-menu-${conversation.id}',
                     ),
                     tooltip: strings.moreOptions,
+                    icon: Icons.more_horiz,
+                    iconSize: 20,
+                    color: tokens.colorScheme.onSurfaceVariant,
                     onPressed: toggle,
-                    icon: Icon(
-                      themedIcon(context, Icons.more_horiz),
-                      size: 20,
-                      color: tokens.colorScheme.onSurfaceVariant,
-                    ),
                   ),
                 ),
               ],

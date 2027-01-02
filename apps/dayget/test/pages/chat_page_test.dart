@@ -4,7 +4,7 @@ import 'package:dayget/i18n/dayget_strings.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kit/kit.dart'
     show JsonCodec, MemoryEntityStore, MemoryStorageBackend;
-import 'package:kit/kit_ui.dart' show Ios26TextMarks, KitTheme;
+import 'package:kit/kit_ui.dart' show AnswerChip, Header, Ios26TextMarks, KitTheme;
 import 'package:kit_agent/kit_agent.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -223,12 +223,28 @@ void main() {
       );
     }
     expect(tester.getSize(demoStrip).height, lessThan(140), reason: '小尺寸，不占大块');
-    // 空状态恰好一个示例：其余预设示例 chip / 大示例回答 / 可交互示例全部移除。
+    // 口径区分：示例仍恰好一个（划线小示例，不可点）；示例下方是恰好三个
+    // 可点的问题 chip（底座 AnswerChip，沿用删除前文案，不是第二个示例）。
     expect(find.byKey(const ValueKey('ask-demo-bubble')), findsOneWidget);
-    for (var i = 0; i < DayGetStrings.chinese.emptyChatPresets.length; i++) {
-      expect(find.byKey(ValueKey('preset-chip-$i')), findsNothing);
+    expect(DayGetStrings.chinese.emptyChatPresets, hasLength(3));
+    for (var i = 0; i < 3; i++) {
+      final chip = find.byKey(ValueKey('preset-chip-$i'));
+      expect(chip, findsOneWidget);
+      expect(
+        tester.widget(chip),
+        isA<AnswerChip>(),
+        reason: '问题 chip 接底座 AnswerChip，不是自造 GestureDetector chip',
+      );
+      expect(
+        find.descendant(
+          of: chip,
+          matching: find.text(DayGetStrings.chinese.emptyChatPresets[i]),
+        ),
+        findsOneWidget,
+      );
     }
-    expect(find.text(DayGetStrings.chinese.examplePresetsLabel), findsNothing);
+    expect(find.byType(AnswerChip), findsNWidgets(3));
+    expect(find.text(DayGetStrings.chinese.examplePresetsLabel), findsOneWidget);
     expect(find.byKey(const ValueKey('example-answer')), findsNothing);
     expect(find.text('示例回答'), findsNothing);
     expect(find.text('试试划一下上面高亮这句'), findsNothing);
@@ -239,13 +255,56 @@ void main() {
     expect(find.text('导入'), findsNothing);
     expect(find.byKey(const ValueKey('open-annotation-list')), findsNothing);
     expect(find.textContaining('导入 txt'), findsNothing);
-    // 顶栏：侧栏入口（对话历史）+ 新建对话图标 + 当前模型名；无返回。
+    // 顶栏：侧栏入口（对话历史）+ 当前模型名；无返回、无新建对话钮（新建入口
+    // 只留首页主按钮 + 侧栏新建，对话页头与侧栏同屏可达不重复）。
     expect(find.byTooltip('侧边栏'), findsOneWidget);
     expect(find.byTooltip('返回'), findsNothing);
-    expect(find.byTooltip('新建对话'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('chat-new-conversation-button')),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(Header),
+        matching: find.byTooltip('新建对话'),
+      ),
+      findsNothing,
+    );
     expect(find.byKey(const ValueKey('chat-model-switcher')), findsOneWidget);
     // 输入框占位保持引导式文案。
     expect(find.text('问点什么，或者划一句试试'), findsOneWidget);
+  });
+
+  testWidgets('空状态三个问题 chip：点一下直接把该问题发给 AI（沿用删除前点击行为）', (
+    tester,
+  ) async {
+    final consentBackend = MemoryStorageBackend();
+    await seedConsented(consentBackend);
+    final runtime = FakeAgentRuntime(
+      replies: [const FakeReply.text('预设问题的回答')],
+    );
+    await tester.pumpWidget(
+      DayGetApp(
+        initialRoute: 'chat',
+        storage: DayGetStorage(
+          chatMessages: MemoryEntityStore(const JsonCodec()),
+          aiConsent: consentBackend,
+        ),
+        agentRuntime: runtime,
+      ),
+    );
+    await tester.pumpAndSettle();
+    final s = DayGetStrings.chinese;
+    expect(find.byKey(const ValueKey('ask-demo-strip')), findsOneWidget);
+    expect(find.byType(AnswerChip), findsNWidgets(3));
+
+    // 点第一个问题 chip → 直接把该问题发给 AI，进入对话并显示回答。
+    await tester.tap(find.byKey(const ValueKey('preset-chip-0')));
+    await tester.pumpAndSettle();
+    expect(runtime.inputs, [s.emptyChatPresets.first]);
+    expect(find.text(s.emptyChatPresets.first), findsWidgets);
+    expect(find.text('预设问题的回答'), findsOneWidget);
+    expect(find.byKey(const ValueKey('ask-demo-strip')), findsNothing);
   });
 
   testWidgets('多轮对话：第二轮请求带上此前完成的问答历史', (tester) async {

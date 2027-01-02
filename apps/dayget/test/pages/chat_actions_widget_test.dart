@@ -595,11 +595,14 @@ void main() {
     expect(find.byKey(const ValueKey('list-jump-ann-q')), findsNothing);
     expect(find.text('原文已变化，无法定位'), findsNothing);
 
-    // 左滑删除：列表移除且快照从持久化删除。
+    // 左滑删除：先弹 DeleteConfirmDialog 二次确认，确认后列表移除且快照从持久化删除。
     await tester.drag(
       find.byKey(const ValueKey('detached-dismiss-a1_ann-q')),
       const Offset(-600, 0),
     );
+    await tester.pumpAndSettle();
+    expect(find.text('删除这条标注？'), findsOneWidget);
+    await tester.tap(find.text('删除').last);
     await tester.pumpAndSettle();
     expect(find.byKey(cardKey), findsNothing);
     expect(await ConversationRepository(store).loadDetached(), isEmpty);

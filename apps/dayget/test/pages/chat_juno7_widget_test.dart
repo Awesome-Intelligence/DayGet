@@ -22,6 +22,7 @@ import 'package:kit/kit_ui.dart'
     show
         AppBottomNavigation,
         ConfirmDialog,
+        Header,
         KitAnchoredMenu,
         KitMessageActionBar,
         KitSelectionMenu,
@@ -312,38 +313,53 @@ void main() {
     expect(find.byType(AppBottomNavigation), findsOneWidget);
   });
 
-  testWidgets('③编辑图标与新建对话图标区分：图形不同、无障碍/工具提示标签不混用', (tester) async {
+  testWidgets('③编辑图标与新建对话入口区分：图形不同、无障碍/工具提示标签不混用', (tester) async {
     final store = MemoryEntityStore(const JsonCodec());
     await saveMsg(store, id: 'u1', seq: 1, role: MessageRole.user, text: '问');
     await saveMsg(store, id: 'a1', seq: 2, role: MessageRole.assistant, text: '答。');
     await pumpDayGet(tester, store: store);
 
-    final newChat = find.byKey(const ValueKey('chat-new-conversation-button'));
+    // 对话页头不再放新建对话钮：只留编辑入口（裸铅笔）。
     final edit = find.byKey(const ValueKey('msg-edit-u1'));
-    expect(newChat, findsOneWidget);
     expect(edit, findsOneWidget);
-    expect(find.byTooltip('新建对话'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('chat-new-conversation-button')),
+      findsNothing,
+    );
     expect(find.byTooltip('编辑提问'), findsOneWidget);
-
-    final newIcon = tester
-        .widget<Icon>(find.descendant(of: newChat, matching: find.byType(Icon)))
-        .icon!;
+    expect(
+      find.descendant(
+        of: find.byType(Header),
+        matching: find.byTooltip('新建对话'),
+      ),
+      findsNothing,
+    );
     final editIcon = tester
-        .widget<Icon>(find.descendant(of: edit, matching: find.byType(Icon)))
+        .widget<Icon>(
+          find.descendant(of: edit, matching: find.byType(Icon)),
+        )
         .icon!;
-    expect(newIcon, themedIcon(tester.element(newChat), Icons.add_comment_outlined));
-    expect(editIcon, themedIcon(tester.element(edit), Icons.mode_edit_outline));
+    expect(
+      editIcon,
+      themedIcon(tester.element(edit), Icons.mode_edit_outline),
+    );
+
+    // 侧栏底部新建圆钮（加号）与编辑（裸铅笔）图形不同、标签不混用。
+    await tester.tap(find.byTooltip('侧边栏'));
+    await tester.pumpAndSettle();
+    final newChat = find.byKey(const ValueKey('kit_sidebar_bottom_new'));
+    expect(newChat, findsOneWidget);
+    expect(find.byTooltip('新建对话'), findsOneWidget);
+    final newIcon = tester
+        .widget<Icon>(
+          find.descendant(of: newChat, matching: find.byType(Icon)),
+        )
+        .icon!;
+    expect(newIcon, themedIcon(tester.element(newChat), Icons.add));
     expect(
       editIcon != newIcon,
       isTrue,
-      reason: '编辑（裸铅笔）与新建（带加号对话气泡）图形不同，不再同形/近形',
-    );
-    expect(editIcon.codePoint, isNot(newIcon.codePoint));
-    expect(
-      tester.widget<Tooltip>(
-        find.descendant(of: newChat, matching: find.byType(Tooltip)),
-      ).message,
-      '新建对话',
+      reason: '编辑（裸铅笔）与新建（加号）图形不同，不再同形/近形',
     );
   });
 

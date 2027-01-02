@@ -1,11 +1,12 @@
 import 'package:kit/kit.dart' show AppLanguage, AppSettings, AppearanceMode;
 import 'package:kit/kit_ui.dart'
     show
+        AiProviderSettingsPanel,
         AppSettingsRow,
         BrandFooter,
         ConfirmDialog,
+        DeleteConfirmDialog,
         Header,
-        InputDialog,
         KitStringsScope,
         KitStringsExtra,
         KitTheme,
@@ -16,11 +17,10 @@ import 'package:kit/kit_ui.dart'
         showAppNotice,
         themedInsets;
 import 'package:kit_agent/kit_agent.dart'
-    show AiAvailability, AiAvailabilityController, AiAvailabilityReason, AiConsentController, providerCatalog;
+    show AiAvailability, AiAvailabilityController, AiAvailabilityReason, AiConsentController;
 import 'package:material_ui/material_ui.dart';
 
 import '../ai/ai_config_controller.dart';
-import '../ai/ai_connection_tester.dart';
 import '../app.dart' show appVersion;
 import '../i18n/dayget_strings.dart';
 import '../widgets/shell_controls.dart';
@@ -68,8 +68,6 @@ class SettingsPage extends StatefulWidget {
 }
 
 class _SettingsPageState extends State<SettingsPage> {
-  AiConnectionResult? _testResult;
-
   @override
   void initState() {
     super.initState();
@@ -145,137 +143,21 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
-  Future<void> _pickProvider(BuildContext context) async {
-    final ai = widget.aiConfig;
-    if (ai == null) return;
+  /// 清除 API Key 前二次确认（底座 DeleteConfirmDialog，与全仓删除确认一致）。
+  Future<bool> _confirmClearKey(BuildContext context) async {
     final s = DayGetStrings.of(context);
-    final selected = providerCatalog.indexWhere(
-      (preset) => preset.id == ai.config.presetId,
-    );
-    final picked = await SelectDialog.show(
-      context,
-      title: s.aiProviderTitle,
-      options: [for (final preset in providerCatalog) preset.label],
-      selectedIndex: selected < 0 ? 0 : selected,
-      immediate: true,
-    );
-    if (picked == null || picked < 0 || picked >= providerCatalog.length) {
-      return;
-    }
-    await ai.setPreset(providerCatalog[picked]);
-  }
-
-  Future<void> _pickModel(BuildContext context) async {
-    final ai = widget.aiConfig;
-    if (ai == null) return;
-    final s = DayGetStrings.of(context);
-    final presets = ai.config.preset.models;
-    final options = [...presets, s.aiModelCustom];
-    var selected = presets.indexOf(ai.config.model);
-    if (selected < 0) selected = presets.length;
-    final picked = await SelectDialog.show(
-      context,
-      title: s.aiModelTitle,
-      options: options,
-      selectedIndex: selected,
-      immediate: true,
-    );
-    if (!context.mounted || picked == null) return;
-    if (picked >= presets.length) {
-      await _inputModel(context, initial: ai.config.model);
-    } else {
-      await ai.setModel(presets[picked]);
-    }
-  }
-
-  Future<void> _inputModel(BuildContext context, {required String initial}) async {
-    final ai = widget.aiConfig;
-    if (ai == null) return;
-    final s = DayGetStrings.of(context);
-    final strings = KitStringsScope.of(context);
-    final text = await InputDialog.show(
-      context,
-      title: s.aiModelInputTitle,
-      hint: s.aiModelHint,
-      initialValue: initial,
-      confirmText: strings.save,
-      dismissText: strings.cancel,
-    );
-    if (text == null || !context.mounted) return;
-    await ai.setModel(text);
-  }
-
-  Future<void> _editBaseUrl(BuildContext context) async {
-    final ai = widget.aiConfig;
-    if (ai == null) return;
-    final s = DayGetStrings.of(context);
-    final strings = KitStringsScope.of(context);
-    final text = await InputDialog.show(
-      context,
-      title: s.aiBaseUrlTitle,
-      hint: 'https://host/v1',
-      initialValue: ai.config.baseUrl,
-      confirmText: strings.save,
-      dismissText: strings.cancel,
-    );
-    if (!context.mounted || text == null) return;
-    await ai.setBaseUrl(text);
-  }
-
-  Future<void> _editKey(BuildContext context) async {
-    final ai = widget.aiConfig;
-    if (ai == null) return;
-    final s = DayGetStrings.of(context);
-    final strings = KitStringsScope.of(context);
-    final text = await InputDialog.show(
-      context,
-      title: s.aiApiKeyInputTitle,
-      hint: s.aiApiKeyHint,
-      isPassword: true,
-      confirmText: strings.save,
-      dismissText: strings.cancel,
-    );
-    if (!context.mounted || text == null) return;
-    final trimmed = text.trim();
-    if (trimmed.isEmpty) {
-      showAppNotice(
-        context,
-        message: s.aiKeyEmptyNotSaved,
-        severity: NoticeSeverity.warning,
-      );
-      return;
-    }
-    final ok = await ai.saveKey(trimmed);
-    if (!context.mounted) return;
-    showAppNotice(
-      context,
-      message: ok ? s.aiKeySaved : s.aiKeySaveFailed,
-      severity: ok ? NoticeSeverity.success : NoticeSeverity.error,
-    );
-  }
-
-  Future<void> _confirmClearKey(BuildContext context) async {
-    final ai = widget.aiConfig;
-    if (ai == null) return;
-    final s = DayGetStrings.of(context);
-    final strings = KitStringsScope.of(context);
-    final ok = await ConfirmDialog.show(
+    final ok = await DeleteConfirmDialog.show(
       context,
       title: s.aiClearKeyTitle,
       message: s.aiClearKeyMessage,
-      confirmText: s.aiClearKey,
-      dismissText: strings.cancel,
-      destructive: true,
     );
-    if (!context.mounted || !ok) return;
-    await ai.clearKey();
-    if (!context.mounted) return;
-    setState(() => _testResult = null);
+    if (!ok || !context.mounted) return false;
     showAppNotice(
       context,
       message: s.aiKeyCleared,
       severity: NoticeSeverity.info,
     );
+    return true;
   }
 
   Future<void> _toggleConsent(BuildContext context) async {
@@ -304,14 +186,10 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Future<void> _confirmDeleteAllData(BuildContext context) async {
     final s = DayGetStrings.of(context);
-    final strings = KitStringsScope.of(context);
-    final ok = await ConfirmDialog.show(
+    final ok = await DeleteConfirmDialog.show(
       context,
       title: s.deleteAllData,
       message: s.deleteAllDataMessage,
-      confirmText: s.deleteAllData,
-      dismissText: strings.cancel,
-      destructive: true,
     );
     if (!context.mounted || !ok) return;
     await widget.onDeleteAllData?.call();
@@ -320,51 +198,6 @@ class _SettingsPageState extends State<SettingsPage> {
       context,
       message: s.deleteAllDataDone,
       severity: NoticeSeverity.success,
-    );
-  }
-
-  String _outcomeLabel(DayGetStrings s, AiConnectionResult result) =>
-      switch (result.outcome) {
-        AiConnectionOutcome.success => s.aiTestSuccess,
-        AiConnectionOutcome.authFailed => s.aiTestAuthFailed,
-        AiConnectionOutcome.network => s.aiTestNetwork,
-        AiConnectionOutcome.timeout => s.aiTestTimeout,
-        AiConnectionOutcome.serverError => result.statusCode == null
-            ? s.aiTestServerError
-            : s.aiTestServerErrorCode(result.statusCode!),
-        AiConnectionOutcome.invalidConfig => s.aiTestInvalidConfig,
-      };
-
-  Future<void> _runConnectionTest(BuildContext context) async {
-    final ai = widget.aiConfig;
-    if (ai == null || ai.testing) return;
-    final s = DayGetStrings.of(context);
-    if (!ai.hasKey) {
-      showAppNotice(
-        context,
-        message: s.aiNeedKeyFirst,
-        severity: NoticeSeverity.warning,
-      );
-      return;
-    }
-    if (ai.config.model.trim().isEmpty) {
-      showAppNotice(
-        context,
-        message: s.aiNeedModelFirst,
-        severity: NoticeSeverity.warning,
-      );
-      return;
-    }
-    setState(() => _testResult = null);
-    final result = await ai.testConnection();
-    if (!context.mounted) return;
-    setState(() => _testResult = result);
-    showAppNotice(
-      context,
-      message: result.ok
-          ? s.aiConnectionSuccessMessage
-          : s.aiConnectionFailedMessage(_outcomeLabel(s, result)),
-      severity: result.ok ? NoticeSeverity.success : NoticeSeverity.error,
     );
   }
 
@@ -452,63 +285,6 @@ class _SettingsPageState extends State<SettingsPage> {
                                     _showStatusDetail(context, avail),
                               ),
                               AppSettingsRow(
-                                key: const ValueKey('ai-provider-row'),
-                                icon: Icons.cloud_outlined,
-                                title: s.aiProviderTitle,
-                                value:
-                                    ai.config.providerLabel,
-                                onClick: () => _pickProvider(context),
-                              ),
-                              AppSettingsRow(
-                                key: const ValueKey('ai-model-row'),
-                                icon: Icons.tune_outlined,
-                                title: s.aiModelTitle,
-                                value: ai.config.model.trim().isEmpty
-                                    ? s.aiModelUnselected
-                                    : ai.config.model,
-                                onClick: () => _pickModel(context),
-                              ),
-                              if (ai.config.preset.isCustomEndpoint)
-                                AppSettingsRow(
-                                  key: const ValueKey('ai-base-url-row'),
-                                  icon: Icons.link_outlined,
-                                  title: s.aiBaseUrlTitle,
-                                  value: ai.config.baseUrl.isEmpty
-                                      ? s.aiBaseUrlNotSet
-                                      : ai.config.baseUrl,
-                                  onClick: () => _editBaseUrl(context),
-                                ),
-                              AppSettingsRow(
-                                key: const ValueKey('ai-api-key-row'),
-                                icon: Icons.vpn_key_outlined,
-                                title: s.aiApiKeyTitle,
-                                value: ai.hasKey
-                                    ? ai.maskedKey
-                                    : s.aiApiKeyNotSet,
-                                onClick: () => _editKey(context),
-                              ),
-                              if (ai.hasKey)
-                                AppSettingsRow(
-                                  key: const ValueKey('ai-clear-key-row'),
-                                  icon: Icons.delete_outline,
-                                  title: s.aiClearKey,
-                                  titleColor: tokens.colorScheme.error,
-                                  showChevron: false,
-                                  onClick: () => _confirmClearKey(context),
-                                ),
-                              AppSettingsRow(
-                                key: const ValueKey('ai-connection-test-row'),
-                                icon: Icons.wifi_tethering_outlined,
-                                title: s.aiConnectionTestTitle,
-                                value: ai.testing
-                                    ? s.aiTesting
-                                    : (_testResult == null
-                                          ? null
-                                          : _outcomeLabel(s, _testResult!)),
-                                showChevron: false,
-                                onClick: () => _runConnectionTest(context),
-                              ),
-                              AppSettingsRow(
                                 key: const ValueKey('ai-consent-row'),
                                 icon: Icons.privacy_tip_outlined,
                                 title: s.aiConsentRowTitle,
@@ -523,6 +299,19 @@ class _SettingsPageState extends State<SettingsPage> {
                               ),
                             ],
                           ),
+                          // 服务商 / 模型 / 自定义端点 / API Key / 连接测试整段接
+                          // 底座 AiProviderSettingsPanel（自定义模型入口开启）；
+                          // DayGet 只保留上面的可用状态与同意门（consent 语义）。
+                          AiProviderSettingsPanel(
+                            controller: ai.providerController,
+                            showHeader: false,
+                            allowCustomModel: true,
+                            customModelLabel: s.aiModelCustom,
+                            customModelTitle: s.aiModelInputTitle,
+                            customModelHint: s.aiModelHint,
+                            confirmClearKey: () => _confirmClearKey(context),
+                          ),
+                          const SizedBox(height: 8),
                           if (!ai.isComplete)
                             Padding(
                               padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),

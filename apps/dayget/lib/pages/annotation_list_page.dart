@@ -2,14 +2,20 @@ import 'dart:async';
 
 import 'package:kit/kit_ui.dart'
     show
+        AnnotationBadgeChip,
+        AnnotationExpansionPanel,
         AppNotice,
+        EmptyState,
         Header,
         KitFilterChip,
+        KitIconButton,
         KitStringsScope,
+        KitSwipeDelete,
         KitTheme,
         NoticeSeverity,
+        StatItemData,
+        StatsCard,
         TextActionButton,
-        themedIcon,
         themedInsets,
         themedSpace;
 import 'package:material_ui/material_ui.dart';
@@ -40,8 +46,9 @@ class AnnotationJumpTarget {
 /// 标注清单页：只看标注复习 —— 默认折叠成一行摘要（先看问了什么），
 /// 点开展开问题 + 回答（结论/依据分层）；分组标题用对话主题；按「日期 · 主题」
 /// 分组；折叠行用统一状态小字标签（还没答/未读/已读/还没问过），纯高亮折叠态
-/// 即带半句前后文；左滑或长按菜单删除（首次轻提示）；底部复习小结与可点筛选样式的
-/// 「只看还没答」（全部基于真实数据）。
+/// 即带半句前后文；左滑删除（滑出前二次确认，首次轻提示）；底部复习小结
+/// （底座 StatsCard）与可点筛选样式的「只看还没答」（全部基于真实数据）。
+/// 折叠行 / 展开卡 / 左滑删除 / 汇总卡 / 空态全部接底座公共组件。
 class AnnotationListPage extends StatefulWidget {
   const AnnotationListPage({super.key, required this.controller});
 
@@ -80,12 +87,6 @@ class _AnnotationListPageState extends State<AnnotationListPage> {
     });
   }
 
-  Future<void> _confirmDelete(_AnnotationEntry entry) async {
-    final ok = await confirmDeleteAnnotation(context);
-    if (!ok || !mounted) return;
-    _delete(entry.message.id, entry.annotation.id);
-  }
-
   void _toggleDetached(DetachedAnnotation detached) {
     final id = detached.annotation.id;
     setState(() {
@@ -101,96 +102,10 @@ class _AnnotationListPageState extends State<AnnotationListPage> {
     });
   }
 
-  Future<void> _confirmDeleteDetached(DetachedAnnotation detached) async {
-    final ok = await confirmDeleteAnnotation(context);
-    if (!ok || !mounted) return;
-    _deleteDetached(detached);
-  }
-
   AnnotationStatusKind _detachedStatus(DetachedAnnotation detached) {
     if (!detached.hasQuestion) return AnnotationStatusKind.highlightOnly;
     if (detached.answerText == null) return AnnotationStatusKind.unanswered;
     return AnnotationStatusKind.read;
-  }
-
-  /// 长按菜单：删除标注（二次确认）/ 取消。
-  Future<void> _showCardActions(_AnnotationEntry entry) async {
-    final tokens = KitTheme.of(context);
-    final s = DayGetStrings.of(context);
-    final strings = KitStringsScope.of(context);
-    final confirmed = await showModalBottomSheet<bool>(
-      context: context,
-      // ui:allow-raw: 标注长按动作菜单（kit 无底部动作菜单封装）
-      builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Material(
-                color: tokens.extras.surfaceVariant,
-                borderRadius: tokens.shapes.medium,
-                clipBehavior: Clip.antiAlias,
-                child: InkWell(
-                  key: ValueKey('list-longpress-delete-${entry.annotation.id}'),
-                  onTap: () => Navigator.of(sheetContext).pop(true),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 14,
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.delete_outline,
-                          size: 20,
-                          color: tokens.colorScheme.error,
-                        ),
-                        const SizedBox(width: 10),
-                        Text(
-                          s.deleteAction,
-                          style: tokens.textTheme.bodyLarge?.copyWith(
-                            color: tokens.colorScheme.error,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 8),
-              Material(
-                color: tokens.extras.surfaceVariant,
-                borderRadius: tokens.shapes.medium,
-                clipBehavior: Clip.antiAlias,
-                child: InkWell(
-                  key: ValueKey('list-longpress-cancel-${entry.annotation.id}'),
-                  onTap: () => Navigator.of(sheetContext).pop(false),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 14,
-                    ),
-                    child: Center(
-                      child: Text(
-                        strings.cancel,
-                        style: tokens.textTheme.bodyLarge?.copyWith(
-                          color: tokens.colorScheme.onSurface,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-    if (confirmed == true && mounted) {
-      await _confirmDelete(entry);
-    }
   }
 
   void _jump(AnnotationJumpTarget target) {
@@ -204,7 +119,6 @@ class _AnnotationListPageState extends State<AnnotationListPage> {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = KitTheme.of(context);
     final s = DayGetStrings.of(context);
     // 顶栏导航控件只留返回（HIG：用标准 Back 符号、热区不小于 44pt）；
     // 侧栏 / 新建 / 搜索等其他图标入口不在本页出现。返回走外壳上一分区，
@@ -214,9 +128,9 @@ class _AnnotationListPageState extends State<AnnotationListPage> {
           context,
           onPopFallback: () => Navigator.of(context).maybePop(),
         ) ??
-        IconButton(
+        KitIconButton(
           onPressed: () => Navigator.of(context).maybePop(),
-          icon: Icon(themedIcon(context, Icons.arrow_back)),
+          icon: Icons.arrow_back,
           tooltip: KitStringsScope.of(context).back,
         );
     return Scaffold(
@@ -229,18 +143,13 @@ class _AnnotationListPageState extends State<AnnotationListPage> {
               builder: (context, _) {
                 final data = _collectData();
                 if (data.total == 0) {
+                  // 整页空态：底座 EmptyState（小图标 + 紧凑文案）。
                   return Center(
-                    child: Padding(
-                      padding: themedInsets(
-                        context,
-                        const EdgeInsets.symmetric(horizontal: 32),
-                      ),
-                      child: Text(
-                        s.annotationListEmptyHint,
-                        textAlign: TextAlign.center,
-                        style: tokens.textTheme.bodyMedium?.copyWith(
-                          color: tokens.colorScheme.onSurfaceVariant,
-                        ),
+                    child: SingleChildScrollView(
+                      child: EmptyState(
+                        key: const ValueKey('list-empty-state'),
+                        icon: Icons.bookmarks_outlined,
+                        title: s.annotationListEmptyHint,
                       ),
                     ),
                   );
@@ -262,19 +171,11 @@ class _AnnotationListPageState extends State<AnnotationListPage> {
                         delegate: SliverChildListDelegate([
                           if (_deleteHintVisible) _buildDeleteHint(),
                           for (final group in groups) ...[
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(4, 8, 4, 6),
-                              child: Text(
-                                _groupLabel(group.message),
-                                key: ValueKey(
-                                  'annotation-group-${group.message.id}',
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: tokens.textTheme.labelMedium?.copyWith(
-                                  color: tokens.colorScheme.onSurfaceVariant,
-                                ),
+                            _groupHeader(
+                              key: ValueKey(
+                                'annotation-group-${group.message.id}',
                               ),
+                              label: _groupLabel(group.message),
                             ),
                             for (final entry in group.entries) ...[
                               _buildCard(entry),
@@ -282,19 +183,11 @@ class _AnnotationListPageState extends State<AnnotationListPage> {
                             ],
                           ],
                           for (final group in detachedGroups) ...[
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(4, 8, 4, 6),
-                              child: Text(
-                                _detachedGroupLabel(group),
-                                key: ValueKey(
-                                  'detached-group-${group.messageId}',
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: tokens.textTheme.labelMedium?.copyWith(
-                                  color: tokens.colorScheme.onSurfaceVariant,
-                                ),
+                            _groupHeader(
+                              key: ValueKey(
+                                'detached-group-${group.messageId}',
                               ),
+                              label: _detachedGroupLabel(group),
                             ),
                             for (final detached in group.entries) ...[
                               _buildDetachedCard(detached),
@@ -308,9 +201,12 @@ class _AnnotationListPageState extends State<AnnotationListPage> {
                                 s.reviewNoUnanswered,
                                 key: const ValueKey('list-no-unanswered'),
                                 textAlign: TextAlign.center,
-                                style: tokens.textTheme.bodyMedium?.copyWith(
-                                  color: tokens.colorScheme.onSurfaceVariant,
-                                ),
+                                style: KitTheme.of(context).textTheme.bodyMedium
+                                    ?.copyWith(
+                                      color: KitTheme.of(
+                                        context,
+                                      ).colorScheme.onSurfaceVariant,
+                                    ),
                               ),
                             ),
                         ]),
@@ -351,6 +247,22 @@ class _AnnotationListPageState extends State<AnnotationListPage> {
     );
   }
 
+  Widget _groupHeader({required Key key, required String label}) {
+    final tokens = KitTheme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 8, 4, 6),
+      child: Text(
+        label,
+        key: key,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: tokens.textTheme.labelMedium?.copyWith(
+          color: tokens.colorScheme.onSurfaceVariant,
+        ),
+      ),
+    );
+  }
+
   Widget _buildDeleteHint() {
     return Padding(
       padding: const EdgeInsets.only(top: 4, bottom: 4),
@@ -373,6 +285,26 @@ class _AnnotationListPageState extends State<AnnotationListPage> {
     );
   }
 
+  /// 左滑删除（底座 KitSwipeDelete）：滑出前弹底座 DeleteConfirmDialog 二次确认，
+  /// 取消则弹回不删；长按菜单已移除（删除只有左滑 + 确认一条路）。
+  Widget _swipeWrap({
+    required Key dismissKey,
+    required Key backgroundKey,
+    required String label,
+    required Future<bool> Function() confirm,
+    required VoidCallback onDelete,
+    required Widget child,
+  }) {
+    return KitSwipeDelete(
+      dismissKey: dismissKey,
+      backgroundKey: backgroundKey,
+      label: label,
+      confirmDismiss: confirm,
+      onDelete: onDelete,
+      child: child,
+    );
+  }
+
   Widget _buildCard(_AnnotationEntry entry) {
     final controller = widget.controller;
     final annotation = entry.annotation;
@@ -390,14 +322,15 @@ class _AnnotationListPageState extends State<AnnotationListPage> {
         : unread
         ? AnnotationStatusKind.unread
         : AnnotationStatusKind.read;
-    return Dismissible(
-      key: ValueKey('list-dismiss-${annotation.id}'),
-      direction: DismissDirection.endToStart,
-      onDismissed: (_) => _delete(messageId, annotation.id),
-      background: SwipeDeleteBackground(
-        key: ValueKey('list-swipe-delete-${annotation.id}'),
-      ),
+    final s = DayGetStrings.of(context);
+    return _swipeWrap(
+      dismissKey: ValueKey('list-dismiss-${annotation.id}'),
+      backgroundKey: ValueKey('list-swipe-delete-${annotation.id}'),
+      label: s.deleteAction,
+      confirm: () => confirmDeleteAnnotation(context),
+      onDelete: () => _delete(messageId, annotation.id),
       child: _AnnotationListCard(
+        key: ValueKey('annotation-list-item-${annotation.id}'),
         entry: entry,
         expanded: _expandedIds.contains(annotation.id),
         status: status,
@@ -414,7 +347,6 @@ class _AnnotationListPageState extends State<AnnotationListPage> {
           );
         },
         onRetry: () => unawaited(controller.askBatch(messageId)),
-        onLongPress: () => unawaited(_showCardActions(entry)),
       ),
     );
   }
@@ -456,20 +388,19 @@ class _AnnotationListPageState extends State<AnnotationListPage> {
 
   Widget _buildDetachedCard(DetachedAnnotation detached) {
     final id = detached.annotation.id;
-    return Dismissible(
-      key: ValueKey('detached-dismiss-${detached.key}'),
-      direction: DismissDirection.endToStart,
-      onDismissed: (_) => _deleteDetached(detached),
-      background: SwipeDeleteBackground(
-        key: ValueKey('detached-swipe-delete-${detached.key}'),
-      ),
+    final s = DayGetStrings.of(context);
+    return _swipeWrap(
+      dismissKey: ValueKey('detached-dismiss-${detached.key}'),
+      backgroundKey: ValueKey('detached-swipe-delete-${detached.key}'),
+      label: s.deleteAction,
+      confirm: () => confirmDeleteAnnotation(context),
+      onDelete: () => _deleteDetached(detached),
       child: DetachedAnnotationCard(
         key: ValueKey('detached-item-${detached.key}'),
         annotation: detached,
         expanded: _expandedDetachedIds.contains(id),
         status: _detachedStatus(detached),
         onToggle: () => _toggleDetached(detached),
-        onLongPress: () => unawaited(_confirmDeleteDetached(detached)),
       ),
     );
   }
@@ -613,8 +544,12 @@ class _AnnotationEntry {
   final AnnotationAnswer? answer;
 }
 
+/// 标注清单单张卡：折叠态接底座 [AnnotationBadgeChip]，展开态接底座
+/// [AnnotationExpansionPanel]（状态 / 箭头 / 回答分层 / 未答重试槽位 /
+/// 底部定位与收起），不再自造卡片容器与行布局。
 class _AnnotationListCard extends StatelessWidget {
   const _AnnotationListCard({
+    super.key,
     required this.entry,
     required this.expanded,
     required this.status,
@@ -624,7 +559,6 @@ class _AnnotationListCard extends StatelessWidget {
     required this.onToggle,
     required this.onJump,
     required this.onRetry,
-    required this.onLongPress,
   });
 
   final _AnnotationEntry entry;
@@ -636,7 +570,6 @@ class _AnnotationListCard extends StatelessWidget {
   final VoidCallback onToggle;
   final VoidCallback onJump;
   final VoidCallback onRetry;
-  final VoidCallback onLongPress;
 
   @override
   Widget build(BuildContext context) {
@@ -646,130 +579,106 @@ class _AnnotationListCard extends StatelessWidget {
     final annotation = entry.annotation;
     final answer = entry.answer;
     final canJump = annotation.isActive;
-    final summary = annotation.hasQuestion
+    final hasQuestion = annotation.hasQuestion;
+    final summary = hasQuestion
         ? annotation.question!
         : '「${annotation.quote}」';
+    final statusLabel = AnnotationStatusLabel(
+      key: ValueKey('list-status-${status.name}-${annotation.id}'),
+      kind: status,
+    );
+    if (!expanded) {
+      return AnnotationBadgeChip(
+        label: summary,
+        highlightOnly: !hasQuestion,
+        expand: true,
+        maxWidth: double.infinity,
+        // 纯高亮折叠态就给半句前后文，不必展开。
+        supporting: hasQuestion
+            ? null
+            : Row(
+                children: [
+                  const AnnotationTagBadge(),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: AnnotationContextText(
+                      annotation: annotation,
+                      maxLines: 1,
+                      contextChars: 12,
+                    ),
+                  ),
+                ],
+              ),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            statusLabel,
+            const SizedBox(width: 4),
+            // 展开/收起用上下箭头；跳回原文是独立动作（见展开区按钮）。
+            Icon(
+              Icons.expand_more,
+              size: 20,
+              color: scheme.onSurfaceVariant,
+            ),
+          ],
+        ),
+        onTap: onToggle,
+      );
+    }
     return Material(
       color: tokens.extras.surfaceVariant,
       borderRadius: tokens.shapes.medium,
       clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        key: ValueKey('annotation-list-item-${annotation.id}'),
-        onTap: onToggle,
-        onLongPress: onLongPress,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  if (!annotation.hasQuestion) ...[
-                    const AnnotationTagBadge(),
-                    SizedBox(width: themedSpace(context, 8)),
-                  ],
-                  Expanded(
-                    child: Text(
-                      summary,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: tokens.textTheme.titleSmall?.copyWith(
-                        color: scheme.onSurface,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  AnnotationStatusLabel(
-                    key: ValueKey(
-                      'list-status-${status.name}-${annotation.id}',
-                    ),
-                    kind: status,
-                  ),
-                  const SizedBox(width: 4),
-                  // 展开/收起用上下箭头；跳回原文是独立动作（见展开区按钮）。
-                  Icon(
-                    expanded ? Icons.expand_less : Icons.expand_more,
-                    size: 20,
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ],
+      child: AnnotationExpansionPanel(
+        annotation: toKitAnnotation(annotation),
+        showTopSeparator: false,
+        leading: hasQuestion ? null : const AnnotationTagBadge(),
+        status: statusLabel,
+        trailing: Icon(
+          Icons.expand_less,
+          size: 20,
+          color: scheme.onSurfaceVariant,
+        ),
+        showQuestionLabel: false,
+        answer: toKitAnswer(answer),
+        answerBuilder: (context, text) => AnswerDigestView(text: text),
+        noAnswerBuilder: (context) => AnswerStatus(
+          annotationId: annotation.id,
+          generating: generating,
+          busy: busy,
+          batchError: batchError,
+          onRetry: onRetry,
+        ),
+        highlightBody: AnnotationContextText(annotation: annotation),
+        footerActions: [
+          if (canJump)
+            TextActionButton(
+              key: ValueKey('list-jump-${annotation.id}'),
+              text: s.locateOriginal,
+              icon: Icons.my_location,
+              onPressed: onJump,
+            )
+          else
+            Flexible(
+              child: Text(
+                s.orphanCannotLocate,
+                style: tokens.textTheme.bodySmall?.copyWith(
+                  color: scheme.error,
+                ),
               ),
-              // 纯高亮折叠态就给半句前后文，不必展开。
-              if (!annotation.hasQuestion && !expanded) ...[
-                const SizedBox(height: 4),
-                Padding(
-                  padding: const EdgeInsetsDirectional.only(end: 6),
-                  child: AnnotationContextText(
-                    annotation: annotation,
-                    maxLines: 1,
-                    contextChars: 12,
-                  ),
-                ),
-              ],
-              if (expanded) ...[
-                SizedBox(height: themedSpace(context, 8)),
-                Padding(
-                  padding: const EdgeInsetsDirectional.only(end: 6),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (annotation.hasQuestion) ...[
-                        // 摘要行已经是醒目的问题，展开先给引用原文（弱一档），再给回答。
-                        Text(
-                          '「${annotation.quote}」',
-                          style: tokens.textTheme.bodySmall?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        if (answer != null)
-                          AnswerDigestView(text: answer.text)
-                        else
-                          AnswerStatus(
-                            annotationId: annotation.id,
-                            generating: generating,
-                            busy: busy,
-                            batchError: batchError,
-                            onRetry: onRetry,
-                          ),
-                      ] else ...[
-                        AnnotationContextText(annotation: annotation),
-                      ],
-                      const SizedBox(height: 4),
-                      Row(
-                        children: [
-                          if (canJump) ...[
-                            TextActionButton(
-                              key: ValueKey('list-jump-${annotation.id}'),
-                              text: s.locateOriginal,
-                              icon: Icons.my_location,
-                              onPressed: onJump,
-                            ),
-                            const SizedBox(width: 4),
-                          ],
-                          TextActionButton(
-                            key: ValueKey('list-collapse-${annotation.id}'),
-                            text: s.collapseAction,
-                            icon: Icons.expand_less,
-                            onPressed: onToggle,
-                          ),
-                          if (!canJump)
-                            Flexible(
-                              child: Text(
-                                s.orphanCannotLocate,
-                                style: tokens.textTheme.bodySmall?.copyWith(
-                                  color: scheme.error,
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ],
+            ),
+          if (canJump) const SizedBox(width: 4),
+          TextActionButton(
+            key: ValueKey('list-collapse-${annotation.id}'),
+            text: s.collapseAction,
+            icon: Icons.expand_less,
+            onPressed: onToggle,
           ),
+        ],
+        onTap: onToggle,
+        padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+        quoteStyle: tokens.textTheme.bodySmall?.copyWith(
+          color: scheme.onSurfaceVariant,
         ),
       ),
     );

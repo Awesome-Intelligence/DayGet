@@ -552,7 +552,7 @@ void main() {
     )!;
     final outcome = await controller.askBatch(reply.id);
     expect(outcome.ok, isFalse);
-    expect(outcome.error, contains('批问失败'));
+    expect(outcome.error, contains('一起回答失败'));
     expect(outcome.error, contains('请求太频繁'));
     expect(outcome.error, contains('已保留'));
     expect(runtime.inputs.length, 2, reason: '失败后不静默重试');
@@ -584,7 +584,7 @@ void main() {
     );
     final outcome = await controller.askBatch(reply.id);
     expect(outcome.ok, isFalse);
-    expect(outcome.error, contains('无法解析批问结果'));
+    expect(outcome.error, contains('无法解析一起回答的结果'));
     expect(outcome.error, contains('已保留'));
     expect(controller.messages.last.annotations.single.answerId, isNull);
     expect(runtime.inputs.length, 2);

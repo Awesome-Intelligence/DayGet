@@ -15,8 +15,11 @@ import 'package:kit/kit_ui.dart'
         KitNavDestination,
         KitShell,
         KitShellNavigation,
+        KitSidebarBottomBar,
         KitSidebarController,
         KitSidebarProfile,
+        KitSidebarSearch,
+        KitSidebarSearchController,
         ThemeOptions;
 import 'package:kit_agent/kit_agent.dart'
     show
@@ -423,6 +426,8 @@ class _DayGetShellState extends State<_DayGetShell> {
   );
   final GlobalKey<ChatPageState> _chatKey = GlobalKey<ChatPageState>();
   final List<DayGetSection> _history = <DayGetSection>[];
+  late final KitSidebarSearchController _searchController =
+      KitSidebarSearchController();
   late DayGetSection _section = _initialSection;
   bool _collapsed = false;
 
@@ -436,8 +441,17 @@ class _DayGetShellState extends State<_DayGetShell> {
   };
 
   @override
+  void initState() {
+    super.initState();
+    if (widget.initialHistoryQuery.isNotEmpty) {
+      _searchController.setQuery(widget.initialHistoryQuery);
+    }
+  }
+
+  @override
   void dispose() {
     _sidebarController.dispose();
+    _searchController.dispose();
     super.dispose();
   }
 
@@ -469,14 +483,6 @@ class _DayGetShellState extends State<_DayGetShell> {
     _select(DayGetSection.chat, recordHistory: false);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _chatKey.currentState?.jumpToAnnotation(messageId, annotationId);
-    });
-  }
-
-  /// 侧栏「导入文件」/ 输入框附件：切到对话页并走对话页既有的文件选择/导入流程。
-  void _openImport() {
-    _select(DayGetSection.chat);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _chatKey.currentState?.importDocument();
     });
   }
 
@@ -566,17 +572,40 @@ class _DayGetShellState extends State<_DayGetShell> {
             ],
             sidebarHeader: const KitSidebarProfile(title: 'DayGet'),
             // 侧栏改对话历史主体（自定义槽位）：首页/对话/标注清单导航行移除，
-            // 底部 tab 继续负责三页导航；设置行 + 导入文件行固定在侧栏底部。
+            // 底部 tab 继续负责三页导航；新建 / 搜索 / 设置统一走底座侧栏底部栏
+            // （KitSidebarBottomBar：设置圆钮 + 搜索胶囊 + 新建圆钮）；导入文件只留
+            // 对话页输入框附件钮，不在侧栏放第二个入口。
+            bottomBar: chat == null
+                ? null
+                : KitSidebarBottomBar(
+                    settingsTooltip: s.navSettings,
+                    newTooltip: s.newChatAction,
+                    onSettings: () => _select(DayGetSection.settings),
+                    onNew: () => _startNewConversation(null),
+                    search: KitSidebarSearch(
+                      controller: _searchController,
+                      builder: (context, query) =>
+                          HistorySidebarSearchResults(
+                            controller: chat,
+                            query: query,
+                            onOpenConversation: (id) {
+                              if (MediaQuery.sizeOf(context).width <
+                                  KitAdaptiveShell.defaultBreakpoint) {
+                                _sidebarController.close();
+                              }
+                              _openConversation(id);
+                            },
+                          ),
+                    ),
+                  ),
             sidebarContentBuilder: chat == null
                 ? null
                 : (context, collapsed) => HistorySidebar(
                     controller: chat,
                     collapsed: collapsed,
-                    initialQuery: widget.initialHistoryQuery,
                     onNewConversation: () => _startNewConversation(null),
                     onOpenConversation: _openConversation,
                     onOpenSettings: () => _select(DayGetSection.settings),
-                    onImport: _openImport,
                   ),
             body: DayGetShellScope(
               onOpenSidebar: _onSidebarButton,

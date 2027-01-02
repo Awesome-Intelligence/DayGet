@@ -1,10 +1,12 @@
 import 'package:dayget/chat/annotation.dart';
 import 'package:dayget/chat/answer_document.dart';
 import 'package:dayget/chat/conversation_message.dart';
+import 'package:dayget/i18n/dayget_strings.dart';
 import 'package:dayget/chat/conversation_repository.dart';
 import 'package:dayget/widgets/annotatable_text.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kit/kit.dart' show JsonCodec, MemoryEntityStore;
+import 'package:kit/kit_ui.dart' show Header;
 import 'package:kit_agent/kit_agent.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -232,10 +234,10 @@ void main() {
     expect(find.byType(SelectableText), findsOneWidget);
     expect(find.byKey(const ValueKey('annotation-badge-o1')), findsOneWidget);
     expect(find.byKey(const ValueKey('annotation-badge-o2')), findsOneWidget);
-    // 批问入口在（不挂数量），界面上不再出现「批问 N 条」计数 chip。
+    // 批问入口在：文案「一起问这N个」（N=当前待问数），无计数 chip、无「批问」生词。
     expect(find.byKey(const ValueKey('batch-ask-m2')), findsOneWidget);
-    expect(find.text('批问'), findsOneWidget);
-    expect(find.textContaining(RegExp(r'批问\s*\d')), findsNothing);
+    expect(find.text(DayGetStrings.chinese.batchAskTogether(2)), findsOneWidget);
+    expect(find.textContaining('批问'), findsNothing);
     expect(highlightedTexts(tester).join(), contains('光合作用'));
     expect(highlightedTexts(tester).join(), contains('利用'));
 
@@ -271,8 +273,8 @@ void main() {
     await pumpSeeded(tester, store: store, runtime: runtime);
 
     expect(find.byKey(const ValueKey('batch-ask-m1')), findsOneWidget);
-    expect(find.text('批问'), findsOneWidget);
-    expect(find.textContaining(RegExp(r'批问\s*\d')), findsNothing);
+    expect(find.text(DayGetStrings.chinese.batchAskTogether(2)), findsOneWidget);
+    expect(find.textContaining('批问'), findsNothing);
     await tester.tap(find.byKey(const ValueKey('batch-ask-m1')));
     await tester.pumpAndSettle();
 
@@ -441,10 +443,10 @@ void main() {
 
     expect(find.byKey(const ValueKey('annotation-composer')), findsNothing);
     expect(find.text('这句话什么意思？'), findsWidgets);
-    // 批问入口仍在（按条数变文案的计数 chip 已删）。
+    // 批问入口文案「一起问这N个」（此处待问 1 个），无「批问」生词/计数 chip。
     expect(find.byKey(const ValueKey('batch-ask-m4')), findsOneWidget);
-    expect(find.text('批问'), findsOneWidget);
-    expect(find.textContaining(RegExp(r'批问\s*\d')), findsNothing);
+    expect(find.text(DayGetStrings.chinese.batchAskTogether(1)), findsOneWidget);
+    expect(find.textContaining('批问'), findsNothing);
     // 落库的标注范围严格等于所选词，不扩大成整句。
     expect(highlightedTexts(tester), contains(selected));
     expect(highlightedTexts(tester).join(), isNot(contains(text)));
@@ -640,18 +642,29 @@ void main() {
     expect(find.text('仅供参考，不构成专业意见'), findsOneWidget);
   });
 
-  testWidgets('顶栏：侧栏入口 + 新建对话 + 模型名；导入移到输入框附件；旧标注清单图标已移除', (tester) async {
+  testWidgets('顶栏：侧栏入口 + 模型名，无新建对话钮；导入移到输入框附件；旧标注清单图标已移除', (tester) async {
     final store = await seedStore();
     await pumpSeeded(tester, store: store);
     expect(find.byKey(const ValueKey('composer-attach-button')), findsOneWidget);
     expect(find.byTooltip('导入文件'), findsOneWidget);
-    // 导入不再是顶栏文字按钮；顶栏只有侧栏入口 + 标题 + 新建对话 + 模型名。
+    // 导入不再是顶栏文字按钮；顶栏只有侧栏入口 + 标题 + 模型名（新建入口只留
+    // 首页主按钮 + 侧栏新建，对话页头不重复放）。
     expect(find.text('导入'), findsNothing);
     expect(find.byTooltip('标注清单'), findsNothing);
     expect(find.byKey(const ValueKey('open-annotation-list')), findsNothing);
     expect(find.byTooltip('侧边栏'), findsOneWidget);
     expect(find.byTooltip('返回'), findsNothing);
-    expect(find.byTooltip('新建对话'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('chat-new-conversation-button')),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(Header),
+        matching: find.byTooltip('新建对话'),
+      ),
+      findsNothing,
+    );
     expect(find.byKey(const ValueKey('chat-model-switcher')), findsOneWidget);
 
     await longPressAnswerText(tester);

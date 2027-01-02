@@ -120,9 +120,9 @@ class _ZhHantDayGetStrings extends _ZhDayGetStrings {
   @override
   String get reselectOnDocumentNotice => '請在原文上重新劃選要引用的句子';
   @override
-  String get batchAsking => '批問中…';
+  String get batchAsking => '正在一起回答…';
   @override
-  String get batchAskButton => '批問';
+  String batchAskTogether(int count) => '一起問這$count個';
   @override
   String get deleteAction => '刪除';
   @override
@@ -132,7 +132,7 @@ class _ZhHantDayGetStrings extends _ZhDayGetStrings {
   @override
   String get noQuestionYetLabel => '還沒問過';
   @override
-  String get noAnswerYetPrompt => '還沒回答，點「批問」可一起問';
+  String get noAnswerYetPrompt => '還沒回答，可在下方一起提問';
   @override
   String orphanSectionTitle(int count) => '找不到原文的標註（$count）';
   @override
@@ -191,11 +191,15 @@ class _ZhHantDayGetStrings extends _ZhDayGetStrings {
   @override
   String get readLabel => '已讀';
   @override
-  String get swipeDeleteHint => '左滑或長按標註可刪除';
+  String get swipeDeleteHint => '左滑標註可刪除';
   @override
   String get deleteHintDismiss => '知道了';
   @override
   String get reviewSummaryTitle => '複習小結';
+  @override
+  String get reviewTotalLabel => '全部';
+  @override
+  String get reviewAnsweredLabel => '已回答';
   @override
   String reviewSummary(
     int total,
@@ -231,9 +235,9 @@ class _ZhHantDayGetStrings extends _ZhDayGetStrings {
   String get noAnnotationsToAsk => '還沒有帶問題的標註';
   @override
   String batchFailed(String errorMessage) =>
-      '批問失敗：$errorMessage（標註和問題已保留，可稍後重試）';
+      '一起回答失敗：$errorMessage（標註和問題已保留，可稍後重試）';
   @override
-  String get batchParseFailed => '無法解析批問結果（標註和問題已保留，可稍後重試）';
+  String get batchParseFailed => '無法解析一起回答的結果（標註和問題已保留，可稍後重試）';
   @override
   String importTruncatedNotice(int kept, int original) =>
       '內容較長，已截取前 $kept 字（原文共 $original 字）';

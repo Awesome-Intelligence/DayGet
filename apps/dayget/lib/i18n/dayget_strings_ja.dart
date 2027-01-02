@@ -126,9 +126,9 @@ class _JaDayGetStrings extends DayGetStrings {
   @override
   String get reselectOnDocumentNotice => '本文で引用する文をもう一度選択してください';
   @override
-  String get batchAsking => '一括質問中…';
+  String get batchAsking => 'まとめて回答中…';
   @override
-  String get batchAskButton => '一括質問';
+  String batchAskTogether(int count) => 'まとめて$count件質問';
   @override
   String get deleteAction => '削除';
   @override
@@ -138,7 +138,7 @@ class _JaDayGetStrings extends DayGetStrings {
   @override
   String get noQuestionYetLabel => 'まだ質問なし';
   @override
-  String get noAnswerYetPrompt => 'まだ回答はありません。「一括質問」でまとめて聞けます';
+  String get noAnswerYetPrompt => 'まだ回答がありません。下の「まとめて質問」からまとめて聞けます';
   @override
   String orphanSectionTitle(int count) => '原文が見つからない注釈（$count）';
   @override
@@ -204,11 +204,15 @@ class _JaDayGetStrings extends DayGetStrings {
   @override
   String get readLabel => '既読';
   @override
-  String get swipeDeleteHint => '左スワイプまたは長押しで注釈を削除';
+  String get swipeDeleteHint => '左スワイプで注釈を削除';
   @override
   String get deleteHintDismiss => 'OK';
   @override
   String get reviewSummaryTitle => '復習まとめ';
+  @override
+  String get reviewTotalLabel => '合計';
+  @override
+  String get reviewAnsweredLabel => '回答済み';
   @override
   String reviewSummary(
     int total,
@@ -249,9 +253,9 @@ class _JaDayGetStrings extends DayGetStrings {
   String get cancelled => 'キャンセルしました';
   @override
   String batchFailed(String errorMessage) =>
-      '一括質問に失敗しました：$errorMessage（注釈と質問は保持されています。後で再試行できます）';
+      'まとめて回答に失敗しました：$errorMessage（注釈と質問は保持されています。後で再試行できます）';
   @override
-  String get batchParseFailed => '一括質問の結果を解析できませんでした（注釈と質問は保持されています。後で再試行できます）';
+  String get batchParseFailed => 'まとめて回答の結果を解析できませんでした（注釈と質問は保持されています。後で再試行できます）';
   @override
   String batchInfo(int answered, int missing, int extra) {
     final buffer = StringBuffer('$answered 件を反映しました');

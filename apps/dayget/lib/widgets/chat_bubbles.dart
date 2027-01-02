@@ -2,14 +2,13 @@ import 'package:kit/kit_ui.dart'
     show
         AppNotice,
         Header,
+        KitIconButton,
         KitMessageAction,
         KitMessageActionBar,
         KitMessageEditField,
         KitStringsScope,
         KitTheme,
         NoticeSeverity,
-        SmallSecondaryButton,
-        themedIcon,
         themedInsets,
         themedSpace;
 import 'package:material_ui/material_ui.dart';
@@ -358,11 +357,13 @@ class _DocumentViewPage extends StatelessWidget {
     return Scaffold(
       body: Column(
         children: [
+          // 文档全文页唯一关闭入口：页头返回钮（底座 KitIconButton，44pt 热区）；
+          // 页底不再重复放「关闭」按钮。
           Header(
             title: message.attachmentName ?? s.importDocumentLabel,
-            leading1: IconButton(
+            leading1: KitIconButton(
               onPressed: () => Navigator.of(context).maybePop(),
-              icon: Icon(themedIcon(context, Icons.arrow_back)),
+              icon: Icons.arrow_back,
               tooltip: strings.back,
             ),
           ),
@@ -398,14 +399,6 @@ class _DocumentViewPage extends StatelessWidget {
                     SizedBox(height: themedSpace(context, 10)),
                   ],
                   Text(message.text, style: tokens.textTheme.bodyMedium),
-                  SizedBox(height: themedSpace(context, 16)),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: SmallSecondaryButton(
-                      text: strings.close,
-                      onPressed: () => Navigator.of(context).maybePop(),
-                    ),
-                  ),
                 ],
               ),
             ),

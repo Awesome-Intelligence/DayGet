@@ -1,5 +1,5 @@
 import 'package:kit/kit_ui.dart'
-    show KitSidebarButton, KitStringsScope, themedIcon;
+    show KitIconButton, KitSidebarButton, KitStringsScope, KitTheme;
 import 'package:material_ui/material_ui.dart';
 
 import '../shell/dayget_shell_scope.dart';
@@ -15,24 +15,28 @@ Widget? dayGetSidebarButton(BuildContext context) {
 }
 
 /// 页头返回按钮：外壳内有历史（或不在首页）时回上一分区；
-/// 独立渲染时退回流式 `maybePop`。
+/// 独立渲染时退回流式 `maybePop`。统一走底座 [KitIconButton]（44pt 热区 +
+/// tooltip/无障碍 + 主题图标；替代 raw `IconButton`）。
 Widget? dayGetBackButton(
   BuildContext context, {
   required VoidCallback onPopFallback,
 }) {
   final shell = DayGetShellScope.maybeOf(context);
   final strings = KitStringsScope.of(context);
+  final tokens = KitTheme.of(context);
   if (shell == null) {
-    return IconButton(
+    return KitIconButton(
       onPressed: onPopFallback,
-      icon: Icon(themedIcon(context, Icons.arrow_back)),
+      icon: Icons.arrow_back,
       tooltip: strings.back,
+      color: tokens.colorScheme.onSurface,
     );
   }
   if (!shell.canGoBack) return null;
-  return IconButton(
+  return KitIconButton(
     onPressed: shell.onBack,
-    icon: Icon(themedIcon(context, Icons.arrow_back)),
+    icon: Icons.arrow_back,
     tooltip: strings.back,
+    color: tokens.colorScheme.onSurface,
   );
 }

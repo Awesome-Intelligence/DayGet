@@ -131,8 +131,12 @@ void main() {
     expect(find.textContaining('学习笔记'), findsWidgets);
     expect(find.textContaining('重点内容'), findsWidgets);
     expect(find.textContaining('**'), findsNothing);
-    await tester.tap(find.text('关闭'));
+    // 文档全文页关闭入口恰一个：页头返回钮；页底旧的「关闭」按钮已删。
+    expect(find.text('关闭'), findsNothing);
+    expect(find.byTooltip('返回'), findsOneWidget);
+    await tester.tap(find.byTooltip('返回'));
     await tester.pumpAndSettle();
+    expect(find.byTooltip('返回'), findsNothing);
   });
 
   testWidgets('附件状态机：发送后待发送 chip 消失、卡片保留；两处字数始终一致（含换行）', (
@@ -208,12 +212,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('active-reference-chip')), findsOneWidget);
 
-    await tester.tap(
-      find.descendant(
-        of: find.byKey(const ValueKey('active-reference-chip')),
-        matching: find.byIcon(Icons.close),
-      ),
-    );
+    await tester.tap(find.byKey(const ValueKey('active-reference-delete')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('active-reference-chip')), findsNothing);
     expect(find.byType(DocumentMessageCard), findsNothing);

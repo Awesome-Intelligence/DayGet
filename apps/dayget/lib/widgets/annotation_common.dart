@@ -1,10 +1,38 @@
+import 'package:kit/kit.dart' as kit_rich
+    show AnnotationAnswer, AnnotationState, TextAnnotation;
 import 'package:kit/kit_ui.dart'
-    show AppBadge, ConfirmDialog, KitStringsScope, KitTheme;
+    show AppBadge, DeleteConfirmDialog, KitTheme;
 import 'package:material_ui/material_ui.dart';
 
 import '../chat/annotation.dart';
 import '../chat/answer_digest.dart';
 import '../i18n/dayget_strings.dart';
+
+/// DayGet 内部标注模型 → 底座富文本标注模型：底座公共组件
+/// （[AnnotationExpansionPanel] / [AnnotationBadgeChip] 等）消费底座
+/// `TextAnnotation` / `AnnotationAnswer`；DayGet 只做这一层字段映射。
+kit_rich.TextAnnotation toKitAnnotation(Annotation annotation) =>
+    kit_rich.TextAnnotation(
+      id: annotation.id,
+      // DayGet 的一条回答即一篇文档（消息 id 作 documentId 占位）。
+      documentId: annotation.messageId,
+      start: annotation.start,
+      end: annotation.end,
+      quote: annotation.quote,
+      prefix: annotation.prefix,
+      suffix: annotation.suffix,
+      question: annotation.question,
+      answerId: annotation.answerId,
+      state: annotation.isActive
+          ? kit_rich.AnnotationState.active
+          : kit_rich.AnnotationState.orphan,
+    );
+
+/// DayGet 批问答案 → 底座答案解析类型（null 原样返回）。
+kit_rich.AnnotationAnswer? toKitAnswer(AnnotationAnswer? answer) =>
+    answer == null
+    ? null
+    : kit_rich.AnnotationAnswer(id: answer.id, text: answer.text);
 
 /// 纯高亮标记：只有没有提问的纯高亮挂「高亮」小徽章。
 ///
@@ -84,17 +112,14 @@ class AnnotationStatusLabel extends StatelessWidget {
 }
 
 /// 删除标注前的二次确认（HIG Menus：破坏性动作要确认）。
+/// 统一走底座 [DeleteConfirmDialog]（垃圾桶图标 + 危险色 + 删除/取消），
+/// 与侧栏删对话、清除 API Key 等全仓删除确认同一口径。
 Future<bool> confirmDeleteAnnotation(BuildContext context) {
   final s = DayGetStrings.of(context);
-  final strings = KitStringsScope.of(context);
-  return ConfirmDialog.show(
+  return DeleteConfirmDialog.show(
     context,
     title: s.deleteAnnotationTitle,
     message: s.deleteAnnotationMessage,
-    confirmText: s.deleteAction,
-    dismissText: strings.cancel,
-    icon: Icons.delete_outline,
-    destructive: true,
   );
 }
 

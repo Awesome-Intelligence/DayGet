@@ -135,9 +135,9 @@ class _EnDayGetStrings extends DayGetStrings {
   String get reselectOnDocumentNotice =>
       'Select the sentence to quote again in the text';
   @override
-  String get batchAsking => 'Asking…';
+  String get batchAsking => 'Answering all…';
   @override
-  String get batchAskButton => 'Ask';
+  String batchAskTogether(int count) => 'Ask all $count';
   @override
   String get deleteAction => 'Delete';
   @override
@@ -148,7 +148,7 @@ class _EnDayGetStrings extends DayGetStrings {
   String get noQuestionYetLabel => 'No question yet';
   @override
   String get noAnswerYetPrompt =>
-      'No answer yet. Tap "Ask" to ask them together';
+      'No answer yet. Use "Ask all" below to ask them together';
   @override
   String orphanSectionTitle(int count) =>
       'Annotations not found in text ($count)';
@@ -223,11 +223,15 @@ class _EnDayGetStrings extends DayGetStrings {
   String get readLabel => 'Read';
   @override
   String get swipeDeleteHint =>
-      'Swipe left or long-press an annotation to delete';
+      'Swipe left on an annotation to delete';
   @override
   String get deleteHintDismiss => 'Got it';
   @override
   String get reviewSummaryTitle => 'Review summary';
+  @override
+  String get reviewTotalLabel => 'Total';
+  @override
+  String get reviewAnsweredLabel => 'Answered';
   @override
   String reviewSummary(
     int total,
@@ -273,10 +277,10 @@ class _EnDayGetStrings extends DayGetStrings {
   String get cancelled => 'Cancelled';
   @override
   String batchFailed(String errorMessage) =>
-      'Batch asking failed: $errorMessage (annotations and questions are kept; try again later)';
+      'Answering all failed: $errorMessage (annotations and questions are kept; try again later)';
   @override
   String get batchParseFailed =>
-      'Could not parse batch answers (annotations and questions are kept; try again later)';
+      'Could not parse the answers (annotations and questions are kept; try again later)';
   @override
   String batchInfo(int answered, int missing, int extra) {
     final buffer = StringBuffer('Filled $answered');

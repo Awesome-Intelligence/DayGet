@@ -2,10 +2,8 @@ import 'dart:async';
 
 import 'package:kit/kit_ui.dart'
     show
-        AppNotice,
+        BatchQuestionBar,
         KitTheme,
-        NoticeSeverity,
-        SmallSecondaryButton,
         themedInsets,
         themedSpace,
         showAppNotice;
@@ -346,34 +344,21 @@ class _AnnotatedAnswerState extends State<AnnotatedAnswer>
               ],
               if (candidates.isNotEmpty) ...[
                 SizedBox(height: themedSpace(context, 10)),
-                Row(
-                  children: [
-                    SmallSecondaryButton(
-                      key: ValueKey('batch-ask-${message.id}'),
-                      // 只留「批问」入口文字，不再挂「批问 N 条」计数 chip：
-                      // 批问功能与问题列表照旧，不因删计数丢入口。
-                      text: batchBusy ? s.batchAsking : s.batchAskButton,
-                      enabled:
-                          !batchBusy && controller.batchBusyMessageId == null,
-                      onPressed: () {
-                        unawaited(controller.askBatch(message.id));
-                      },
-                    ),
-                  ],
+                // 底座 BatchQuestionBar：入口文案「一起问这N个」（N = 当前待问
+                // 问题数，随增删实时变化），不再用生词「批问」或计数 chip；
+                // 进行中/禁用/回填摘要/失败提示沿用原状态机。
+                BatchQuestionBar(
+                  buttonKey: ValueKey('batch-ask-${message.id}'),
+                  count: candidates.length,
+                  busy: batchBusy,
+                  enabled: !batchBusy && controller.batchBusyMessageId == null,
+                  label: batchBusy
+                      ? s.batchAsking
+                      : s.batchAskTogether(candidates.length),
+                  info: batchInfo,
+                  error: batchError,
+                  onAsk: () => unawaited(controller.askBatch(message.id)),
                 ),
-              ],
-              if (batchInfo != null) ...[
-                SizedBox(height: themedSpace(context, 6)),
-                Text(
-                  batchInfo,
-                  style: tokens.textTheme.bodySmall?.copyWith(
-                    color: tokens.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-              if (batchError != null) ...[
-                SizedBox(height: themedSpace(context, 8)),
-                AppNotice(message: batchError, severity: NoticeSeverity.error),
               ],
               if (orphans.isNotEmpty) ...[
                 SizedBox(height: themedSpace(context, 10)),

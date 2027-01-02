@@ -1,11 +1,12 @@
 import 'package:kit/kit_ui.dart'
     show
+        AnnotationBadgeChip,
+        AnnotationExpansionPanel,
         KitStringsScope,
         KitTheme,
         SimpleMenuItem,
         SimpleMenuButton,
-        TextActionButton,
-        themedSpace;
+        TextActionButton;
 import 'package:material_ui/material_ui.dart';
 
 import '../chat/annotation.dart';
@@ -13,9 +14,9 @@ import '../chat/conversation_message.dart';
 import '../i18n/dayget_strings.dart';
 import 'annotation_common.dart';
 
-/// 收起的标注入口：纵向单行清单（问/高亮小标记 + 摘要/纯高亮前后文 +
-/// 统一状态小字标签 + 展开箭头），点开展开大卡片，长按删除；不再用 Wrap 堆芯片。
-/// 纯高亮折叠态即带半句前后文，不必展开；状态与清单页共用 [AnnotationStatusLabel]。
+/// 收起的标注入口：接底座 [AnnotationBadgeChip]（无编号单行入口、撑满宽度、
+/// 长按删除）：问题行/「高亮」行 + 统一状态小字标签 + 展开箭头；纯高亮折叠态
+/// 以辅助行带半句前后文。状态与清单页共用 [AnnotationStatusLabel]。
 class AnnotationRow extends StatelessWidget {
   const AnnotationRow({
     super.key,
@@ -33,64 +34,45 @@ class AnnotationRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = KitTheme.of(context);
-    final scheme = tokens.colorScheme;
-    return Material(
-      color: scheme.surface.withValues(alpha: tokens.isDark ? 0.45 : 0.72),
-      borderRadius: tokens.shapes.small,
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        onLongPress: onLongPress,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 44),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-            child: Row(
-              children: [
-                if (!annotation.hasQuestion) ...[
-                  const AnnotationTagBadge(),
-                  SizedBox(width: themedSpace(context, 8)),
-                ],
-                Expanded(
-                  child: annotation.hasQuestion
-                      ? Text(
-                          annotation.question!,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: tokens.textTheme.bodyMedium?.copyWith(
-                            color: scheme.onSurface,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        )
-                      : AnnotationContextText(
-                          annotation: annotation,
-                          maxLines: 1,
-                          contextChars: 12,
-                        ),
-                ),
-                const SizedBox(width: 6),
-                AnnotationStatusLabel(
-                  key: ValueKey('annotation-status-${annotation.id}'),
-                  kind: status,
-                ),
-                const SizedBox(width: 2),
-                // 折叠 → 点开为展开：与清单页统一用向下箭头（展开/收起语义）。
-                Icon(
-                  Icons.expand_more,
-                  size: 18,
-                  color: scheme.onSurfaceVariant,
-                ),
-              ],
+    final s = DayGetStrings.of(context);
+    final hasQuestion = annotation.hasQuestion;
+    return AnnotationBadgeChip(
+      label: hasQuestion ? annotation.question! : s.highlightLabel,
+      highlightOnly: !hasQuestion,
+      expand: true,
+      maxWidth: double.infinity,
+      supporting: hasQuestion
+          ? null
+          : AnnotationContextText(
+              annotation: annotation,
+              maxLines: 1,
+              contextChars: 12,
             ),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AnnotationStatusLabel(
+            key: ValueKey('annotation-status-${annotation.id}'),
+            kind: status,
           ),
-        ),
+          const SizedBox(width: 2),
+          // 折叠 → 点开为展开：与清单页统一用向下箭头（展开/收起语义）。
+          Icon(
+            Icons.expand_more,
+            size: 18,
+            color: tokens.colorScheme.onSurfaceVariant,
+          ),
+        ],
       ),
+      onTap: onTap,
+      onLongPress: onLongPress,
     );
   }
 }
 
-/// 就近展开的标注大卡片：引用 + 问题 + 回答（结论/依据分层 + 仅供参考），
-/// 整卡点按定位原文高亮；右上角小菜单删除；底部「继续问这句」追问 + 「收起」。
+/// 就近展开的标注大卡片：接底座 [AnnotationExpansionPanel]（槽位接线）：
+/// 引用 + 问题（加粗主标题）+ 回答（结论/依据分层 + 仅供参考），整卡点按定位
+/// 原文高亮；右上角小菜单删除；底部「继续问这句」追问 + 「收起」。
 class AnnotationExpansionCard extends StatelessWidget {
   const AnnotationExpansionCard({
     super.key,
@@ -117,110 +99,57 @@ class AnnotationExpansionCard extends StatelessWidget {
     final scheme = tokens.colorScheme;
     final s = DayGetStrings.of(context);
     final strings = KitStringsScope.of(context);
+    final hasQuestion = annotation.hasQuestion;
     return Material(
       color: scheme.surface.withValues(alpha: tokens.isDark ? 0.55 : 0.88),
       borderRadius: tokens.shapes.small,
       clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onFocusOriginal,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 6, 8),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  if (!annotation.hasQuestion) ...[
-                    const AnnotationTagBadge(),
-                    SizedBox(width: themedSpace(context, 8)),
-                  ],
-                  Expanded(
-                    child: Text(
-                      '「${annotation.quote}」',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: tokens.textTheme.bodySmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  AnnotationStatusLabel(
-                    key: ValueKey('annotation-expansion-status-${annotation.id}'),
-                    kind: status,
-                  ),
-                  const SizedBox(width: 2),
-                  SimpleMenuButton(
-                    key: ValueKey('annotation-menu-${annotation.id}'),
-                    contentDescription: strings.moreOptions,
-                    items: [
-                      SimpleMenuItem(
-                        title: s.deleteAction,
-                        icon: Icons.delete_outline,
-                        destructive: true,
-                      ),
-                    ],
-                    onItemSelected: (_, _) => onDelete(),
-                  ),
-                ],
-              ),
-              if (annotation.hasQuestion) ...[
-                const SizedBox(height: 4),
-                Padding(
-                  padding: const EdgeInsetsDirectional.only(end: 8),
-                  child: Text(
-                    annotation.question!,
-                    style: tokens.textTheme.bodyLarge?.copyWith(
-                      fontWeight: FontWeight.w600,
-                      color: scheme.onSurface,
-                    ),
-                  ),
-                ),
-              ] else ...[
-                const SizedBox(height: 4),
-                Padding(
-                  padding: const EdgeInsetsDirectional.only(end: 8),
-                  child: AnnotationContextText(annotation: annotation),
-                ),
-              ],
-              if (answer != null) ...[
-                SizedBox(height: themedSpace(context, 8)),
-                Padding(
-                  padding: const EdgeInsetsDirectional.only(end: 8),
-                  child: AnswerDigestView(text: answer!.text),
-                ),
-              ] else if (annotation.hasQuestion) ...[
-                SizedBox(height: themedSpace(context, 6)),
-                Text(
-                  s.noAnswerYetPrompt,
-                  style: tokens.textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-              const SizedBox(height: 2),
-              Row(
-                children: [
-                  Flexible(
-                    child: TextActionButton(
-                      key: ValueKey('annotation-continue-ask-${annotation.id}'),
-                      text: s.continueAsk,
-                      icon: Icons.chat_bubble_outline,
-                      onPressed: onContinueAsk,
-                    ),
-                  ),
-                  const Spacer(),
-                  TextActionButton(
-                    key: ValueKey('annotation-collapse-${annotation.id}'),
-                    text: s.collapseAction,
-                    icon: Icons.expand_less,
-                    onPressed: onCollapse,
-                  ),
-                ],
-              ),
-            ],
+      child: AnnotationExpansionPanel(
+        annotation: toKitAnnotation(annotation),
+        showTopSeparator: false,
+        leading: hasQuestion ? null : const AnnotationTagBadge(),
+        status: AnnotationStatusLabel(
+          key: ValueKey('annotation-expansion-status-${annotation.id}'),
+          kind: status,
+        ),
+        trailing: SimpleMenuButton(
+          key: ValueKey('annotation-menu-${annotation.id}'),
+          contentDescription: strings.moreOptions,
+          items: [
+            SimpleMenuItem(
+              title: s.deleteAction,
+              icon: Icons.delete_outline,
+              destructive: true,
+            ),
+          ],
+          onItemSelected: (_, _) => onDelete(),
+        ),
+        showQuestionLabel: false,
+        answer: toKitAnswer(answer),
+        answerBuilder: (context, text) => AnswerDigestView(text: text),
+        noAnswerText: s.noAnswerYetPrompt,
+        highlightBody: AnnotationContextText(annotation: annotation),
+        footerActions: [
+          Flexible(
+            child: TextActionButton(
+              key: ValueKey('annotation-continue-ask-${annotation.id}'),
+              text: s.continueAsk,
+              icon: Icons.chat_bubble_outline,
+              onPressed: onContinueAsk,
+            ),
           ),
+          const Spacer(),
+          TextActionButton(
+            key: ValueKey('annotation-collapse-${annotation.id}'),
+            text: s.collapseAction,
+            icon: Icons.expand_less,
+            onPressed: onCollapse,
+          ),
+        ],
+        onTap: onFocusOriginal,
+        padding: const EdgeInsets.fromLTRB(12, 8, 6, 8),
+        quoteStyle: tokens.textTheme.bodySmall?.copyWith(
+          color: scheme.onSurfaceVariant,
         ),
       ),
     );

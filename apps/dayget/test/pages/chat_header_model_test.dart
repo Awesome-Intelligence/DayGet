@@ -15,6 +15,7 @@ import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kit/kit.dart'
     show JsonCodec, MemoryEntityStore, MemoryStorageBackend;
+import 'package:kit/kit_ui.dart' show Header;
 import 'package:kit_agent/kit_agent.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -146,7 +147,7 @@ void main() {
     expect(find.text('新对话'), findsOneWidget);
   });
 
-  testWidgets('对话页顶栏新建对话图标：清空当前屏开新对话', (tester) async {
+  testWidgets('对话页顶栏无新建对话钮；侧栏底部新建钮清空当前屏开新对话', (tester) async {
     final store = MemoryEntityStore(const JsonCodec());
     final document = AnswerDocument.parse('记住的回复内容', messageId: 'm1');
     await ConversationRepository(store).save(
@@ -171,8 +172,22 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('记住的回复内容'), findsOneWidget);
 
-    // 顶栏新建对话图标（iOS 26 玻璃圆钮的 tooltip 为「新建对话」）。
-    await tester.tap(find.byTooltip('新建对话'));
+    // 对话页头不再放新建对话钮（新建入口只留首页主按钮 + 侧栏新建，不同屏）。
+    expect(
+      find.byKey(const ValueKey('chat-new-conversation-button')),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(Header),
+        matching: find.byTooltip('新建对话'),
+      ),
+      findsNothing,
+    );
+    // 打开侧栏点底座底部新建圆钮 → 清空当前屏开新对话（并收起侧栏）。
+    await tester.tap(find.byTooltip('侧边栏'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('kit_sidebar_bottom_new')));
     await tester.pumpAndSettle();
     expect(find.text('记住的回复内容'), findsNothing);
     expect(find.text('新对话'), findsOneWidget, reason: '新对话回到空状态占位标题');
@@ -239,10 +254,9 @@ void main() {
     expect(titleText.maxLines, 1);
     expect(titleText.overflow, TextOverflow.ellipsis);
 
-    // 不重叠且留呼吸间距：侧栏按钮 |≥8pt| 标题 |≥8pt| 新建对话图标 | 紧凑模型选择（全部在屏内）。
+    // 不重叠且留呼吸间距：侧栏按钮 |≥8pt| 标题 |≥8pt| 紧凑模型选择（全部在屏内）。
     final sidebar = tester.getRect(find.byTooltip('侧边栏'));
     final title = tester.getRect(titleFinder);
-    final newChat = tester.getRect(find.byTooltip('新建对话'));
     final switcher = tester.getRect(
       find.byKey(const ValueKey('chat-model-switcher')),
     );
@@ -252,11 +266,10 @@ void main() {
       reason: '标题与侧栏按钮至少留 8pt',
     );
     expect(
-      newChat.left - title.right,
+      switcher.left - title.right,
       greaterThanOrEqualTo(8.0 - 0.01),
-      reason: '标题与新建对话按钮至少留 8pt',
+      reason: '标题与模型切换至少留 8pt',
     );
-    expect(newChat.right, lessThanOrEqualTo(switcher.left + 0.5));
     expect(switcher.right, lessThanOrEqualTo(390));
 
     // 没有存盘题目（新控制器读消息自动取首问）：首问成为标题。
@@ -416,12 +429,10 @@ void main() {
 
     final sidebar = tester.getRect(find.byTooltip('侧边栏'));
     final title = tester.getRect(find.text(longTitle));
-    final newChat = tester.getRect(find.byTooltip('新建对话'));
     final sw = tester.getRect(switcher);
     expect(title.left - sidebar.right, greaterThanOrEqualTo(8.0 - 0.01));
-    expect(newChat.left - title.right, greaterThanOrEqualTo(8.0 - 0.01));
+    expect(sw.left - title.right, greaterThanOrEqualTo(8.0 - 0.01));
     expect(title.width, greaterThan(0), reason: '长显示名不把标题挤没');
-    expect(newChat.right, lessThanOrEqualTo(sw.left + 0.5));
     expect(sw.right, lessThanOrEqualTo(390));
   });
 

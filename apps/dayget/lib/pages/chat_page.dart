@@ -15,6 +15,8 @@ import 'package:kit/kit_ui.dart'
         Header,
         KitAnchoredMenu,
         KitAnchoredMenuController,
+        KitIconButton,
+        KitRemovableChip,
         KitSelectionMenuItem,
         KitStringsExtra,
         KitStringsScope,
@@ -25,8 +27,6 @@ import 'package:kit/kit_ui.dart'
         SimpleMenuItem,
         TextActionButton,
         showAppNotice,
-        themedDisabledContentColor,
-        themedIcon,
         themedInsets;
 import 'package:kit_agent/kit_agent.dart'
     show AiAvailabilityController, AiAvailabilityReason, AiConsentController;
@@ -274,24 +274,8 @@ class ChatPageState extends State<ChatPage> {
     setState(() => _questioning = value);
   }
 
-  /// 导入 txt / md 文件为对话上下文（PDF 等不支持的格式明确提示，不假装成功）。
-  /// 供输入框附件按钮与侧边栏「导入文件」行共用。
-  Future<void> importDocument() => _importDocument();
-
   /// 供外壳调用：在当前新对话里把预设问题直接发给 AI（首页空态示例问题）。
   Future<void> askPreset(String question) => _sendPreset(question);
-
-  /// 新建对话（顶栏新建图标）：外壳内走外壳回调（切到对话页并新建；
-  /// 侧栏在旁自动刷新）；独立渲染时直接建新对话。
-  void _newConversation() {
-    leaveChatTransientState();
-    final shell = DayGetShellScope.maybeOf(context);
-    if (shell != null) {
-      shell.onNewConversation(null);
-      return;
-    }
-    widget.controller.newConversation();
-  }
 
   /// 顶栏当前模型名 + 点开快速切换已配置模型（当前服务商目录内模型 +
   /// 自定义模型；点选即切，不离开对话页、不进设置）。
@@ -425,13 +409,10 @@ class ChatPageState extends State<ChatPage> {
               Header(
                 title: widget.controller.currentConversationTitle,
                 leading1: dayGetSidebarButton(context),
-                action1: IconButton(
-                  key: const ValueKey('chat-new-conversation-button'),
-                  onPressed: busy ? null : _newConversation,
-                  icon: Icon(themedIcon(context, Icons.add_comment_outlined)),
-                  tooltip: s.newChatAction,
-                ),
-                action2: _buildModelSwitcher(context, s),
+                // 新建对话入口只留首页主按钮 + 侧栏底部新建钮（不同屏）；
+                // 对话页内侧栏与页头同屏可达，页头不再放第二个新建入口，
+                // 只留侧栏入口 + 紧凑模型切换。
+                action1: _buildModelSwitcher(context, s),
               ),
               if (widget.controller.loadFailed)
                 Padding(
@@ -480,7 +461,10 @@ class ChatPageState extends State<ChatPage> {
                 ),
               Expanded(
                 child: messages.isEmpty
-                    ? ChatEmptyState(busy: busy)
+                    ? ChatEmptyState(
+                      busy: busy,
+                      onAskPreset: _sendPreset,
+                    )
                     : NotificationListener<ScrollStartNotification>(
                         // 用户拖动滚动时取消文本选区与选区菜单（失焦收起选区）；
                         // 程序性滚动（键盘弹起把光标滚入视野）不算，别把刚选的字清掉。
@@ -578,23 +562,20 @@ class ChatPageState extends State<ChatPage> {
                   ),
                   child: Align(
                     alignment: AlignmentDirectional.centerStart,
-                    child: InputChip(
+                    child: KitRemovableChip(
                       key: const ValueKey('active-reference-chip'),
-                      avatar: const Icon(Icons.description_outlined, size: 16),
-                      label: Text(
-                        s.referenceMaterialDetail(
-                          widget.controller.activeDocument()!.attachmentName ??
-                              s.referenceMaterialLabel,
-                          // 与已发送卡片同一口径（DocumentImporter.charCount）：
-                          // 不含换行符的码点数，同一文件任何位置数字一致。
-                          DocumentImporter.charCount(
-                            widget.controller.activeDocument()!.text,
-                          ),
+                      label: s.referenceMaterialDetail(
+                        widget.controller.activeDocument()!.attachmentName ??
+                            s.referenceMaterialLabel,
+                        // 与已发送卡片同一口径（DocumentImporter.charCount）：
+                        // 不含换行符的码点数，同一文件任何位置数字一致。
+                        DocumentImporter.charCount(
+                          widget.controller.activeDocument()!.text,
                         ),
-                        overflow: TextOverflow.ellipsis,
                       ),
-                      deleteIcon: const Icon(Icons.close, size: 16),
-                      deleteButtonTooltipMessage: s.removeReferenceMaterial,
+                      leadingIcon: Icons.description_outlined,
+                      deleteTooltip: s.removeReferenceMaterial,
+                      deleteKey: const ValueKey('active-reference-delete'),
                       onDeleted: busy
                           ? null
                           : widget.controller.removeActiveDocument,
@@ -630,19 +611,17 @@ class ChatPageState extends State<ChatPage> {
                           widget.controller.activeDocument() != null,
                       sendKey: const ValueKey('composer-send-button'),
                       stopKey: const ValueKey('stop-generating-button'),
-                      leading: IconButton(
+                      leading: KitIconButton(
                         key: const ValueKey('composer-attach-button'),
                         onPressed: busy ? null : _importDocument,
                         tooltip: s.importFileTooltip,
-                        icon: Icon(
-                          Icons.attach_file,
-                          size: 20,
-                          color: busy
-                              ? themedDisabledContentColor(context)
-                              : KitTheme.of(
-                                  context,
-                                ).colorScheme.onSurfaceVariant,
-                        ),
+                        icon: Icons.attach_file,
+                        iconSize: 20,
+                        color: busy
+                            ? null
+                            : KitTheme.of(
+                                context,
+                              ).colorScheme.onSurfaceVariant,
                       ),
                     ),
                   ),

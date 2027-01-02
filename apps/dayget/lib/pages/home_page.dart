@@ -1,7 +1,10 @@
 import 'package:kit/kit_ui.dart'
     show
         AnswerChip,
+        AppListItem,
+        GroupedSection,
         Header,
+        KitIconButton,
         KitStringsScope,
         KitTheme,
         PrimaryButton,
@@ -19,6 +22,9 @@ import '../widgets/shell_controls.dart';
 /// 首页「继续学习」：去重复大标题（标题只在页头）；明确「新建对话」主按钮；
 /// 最近 3 条真实对话（标题 + 更新时间，点进对应对话；空态一句引导 + 示例问题）；
 /// 标注还没答 / 已回答真实计数（为零不占块，点进标注清单）。右上角齿轮保留进设置。
+///
+/// 卡片 / 分组 / 列表行全部走底座公共组件（[GroupedSection] 自带分组卡与发丝
+/// 分隔线，行用 [AppListItem]），不再手拼 Material 卡片与 Divider。
 class HomePage extends StatelessWidget {
   const HomePage({super.key, this.controller});
 
@@ -63,7 +69,7 @@ class HomePage extends StatelessWidget {
           Header(
             title: 'DayGet',
             leading1: dayGetSidebarButton(context),
-            action1: IconButton(
+            action1: KitIconButton(
               onPressed: () {
                 if (shell != null) {
                   shell.onSelect(DayGetSection.settings);
@@ -71,7 +77,7 @@ class HomePage extends StatelessWidget {
                   Navigator.of(context).pushNamed('/settings');
                 }
               },
-              icon: Icon(themedIcon(context, Icons.settings_outlined)),
+              icon: Icons.settings_outlined,
               tooltip: strings.settings,
             ),
           ),
@@ -103,9 +109,6 @@ class HomePage extends StatelessWidget {
   }) {
     final tokens = KitTheme.of(context);
     final s = DayGetStrings.of(context);
-    final headingStyle = tokens.textTheme.titleMedium?.copyWith(
-      fontWeight: FontWeight.w600,
-    );
     // 外壳把悬浮胶囊底栏占用高度注入 MediaQuery.padding.bottom：在原有留白
     // 上再加这段高度，最后一项才能完整滚到胶囊上方（不被永久遮挡）。
     final barInset = MediaQuery.paddingOf(context).bottom;
@@ -130,134 +133,95 @@ class HomePage extends StatelessWidget {
         ),
         SizedBox(height: themedSpace(context, 20)),
         if (recent.isNotEmpty) ...[
-          Text(s.homeContinueTitle, style: headingStyle),
-          SizedBox(height: themedSpace(context, 8)),
-          _card(
-            context,
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (var i = 0; i < recent.length; i++) ...[
-                  if (i > 0)
-                    Divider(
-                      height: 1,
-                      thickness: 0.5,
-                      indent: 16,
-                      color: tokens.ios26Surfaces.separator,
-                    ),
-                  _RecentRow(
-                    key: ValueKey('home-recent-${recent[i].id}'),
-                    conversation: recent[i],
-                    onTap: () => _openConversation(context, recent[i].id),
-                  ),
-                ],
-              ],
-            ),
+          GroupedSection(
+            header: s.homeContinueTitle,
+            children: [
+              for (final conversation in recent)
+                _RecentItem(
+                  key: ValueKey('home-recent-${conversation.id}'),
+                  conversation: conversation,
+                  onTap: () => _openConversation(context, conversation.id),
+                ),
+            ],
           ),
           SizedBox(height: themedSpace(context, 16)),
         ] else ...[
-          _card(
-            context,
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    s.homeEmptyGuide,
-                    style: tokens.textTheme.bodyMedium?.copyWith(
-                      color: tokens.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  SizedBox(height: themedSpace(context, 12)),
-                  Text(
-                    s.examplePresetsLabel,
-                    style: tokens.textTheme.labelMedium?.copyWith(
-                      color: tokens.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  SizedBox(height: themedSpace(context, 8)),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (var i = 0; i < s.emptyChatPresets.length; i++)
-                        AnswerChip(
-                          key: ValueKey('home-example-$i'),
-                          text: s.emptyChatPresets[i],
-                          onTap: () => _askPreset(context, s.emptyChatPresets[i]),
-                        ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-          SizedBox(height: themedSpace(context, 16)),
-        ],
-        if (counts.pending + counts.answered > 0) ...[
-          Text(s.annotationListTitle, style: headingStyle),
-          SizedBox(height: themedSpace(context, 8)),
-          _card(
-            context,
-            InkWell(
-              key: const ValueKey('home-annotation-summary'),
-              onTap: () {
-                DayGetShellScope.maybeOf(
-                  context,
-                )?.onSelect(DayGetSection.annotations);
-              },
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 14,
-                ),
-                child: Row(
+          GroupedSection(
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Icon(
-                      themedIcon(context, Icons.bookmarks_outlined),
-                      size: 20,
-                      color: tokens.colorScheme.primary,
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        s.homeAnnotationCounts(
-                          counts.pending,
-                          counts.answered,
-                        ),
-                        style: tokens.textTheme.bodyLarge,
+                    Text(
+                      s.homeEmptyGuide,
+                      style: tokens.textTheme.bodyMedium?.copyWith(
+                        color: tokens.colorScheme.onSurfaceVariant,
                       ),
                     ),
-                    Icon(
-                      themedIcon(context, Icons.chevron_right),
-                      size: 18,
-                      color: tokens.colorScheme.onSurfaceVariant,
+                    SizedBox(height: themedSpace(context, 12)),
+                    Text(
+                      s.examplePresetsLabel,
+                      style: tokens.textTheme.labelMedium?.copyWith(
+                        color: tokens.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    SizedBox(height: themedSpace(context, 8)),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (var i = 0; i < s.emptyChatPresets.length; i++)
+                          AnswerChip(
+                            key: ValueKey('home-example-$i'),
+                            text: s.emptyChatPresets[i],
+                            onTap: () =>
+                                _askPreset(context, s.emptyChatPresets[i]),
+                          ),
+                      ],
                     ),
                   ],
                 ),
               ),
-            ),
+            ],
           ),
+          SizedBox(height: themedSpace(context, 16)),
         ],
+        if (counts.pending + counts.answered > 0)
+          GroupedSection(
+            header: s.annotationListTitle,
+            children: [
+              AppListItem(
+                key: const ValueKey('home-annotation-summary'),
+                headlineText: s.homeAnnotationCounts(
+                  counts.pending,
+                  counts.answered,
+                ),
+                trailingContent: Icon(
+                  themedIcon(context, Icons.chevron_right),
+                  size: 18,
+                  color: tokens.colorScheme.onSurfaceVariant,
+                ),
+                onTap: () {
+                  DayGetShellScope.maybeOf(
+                    context,
+                  )?.onSelect(DayGetSection.annotations);
+                },
+              ),
+            ],
+          ),
       ],
-    );
-  }
-
-  Widget _card(BuildContext context, Widget child) {
-    final tokens = KitTheme.of(context);
-    return Material(
-      color: tokens.ios26Surfaces.cardBackground,
-      borderRadius: tokens.shapes.medium,
-      clipBehavior: Clip.antiAlias,
-      child: child,
     );
   }
 }
 
-/// 最近对话行：标题 + 更新时间，点进对应对话。
-class _RecentRow extends StatelessWidget {
-  const _RecentRow({super.key, required this.conversation, required this.onTap});
+/// 最近对话行：接底座 [AppListItem]（标题 + 更新时间 + 尾部箭头）。
+class _RecentItem extends StatelessWidget {
+  const _RecentItem({
+    super.key,
+    required this.conversation,
+    required this.onTap,
+  });
 
   final ConversationMeta conversation;
   final VoidCallback onTap;
@@ -267,45 +231,15 @@ class _RecentRow extends StatelessWidget {
     final tokens = KitTheme.of(context);
     final s = DayGetStrings.of(context);
     final timeLabel = conversationTimeLabel(conversation.updatedAt, s);
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    conversation.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: tokens.textTheme.bodyLarge,
-                  ),
-                  if (timeLabel.isNotEmpty) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      timeLabel,
-                      maxLines: 1,
-                      style: tokens.textTheme.bodySmall?.copyWith(
-                        color: tokens.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            Icon(
-              themedIcon(context, Icons.chevron_right),
-              size: 18,
-              color: tokens.colorScheme.onSurfaceVariant,
-            ),
-          ],
-        ),
+    return AppListItem(
+      headlineText: conversation.title,
+      supportingText: timeLabel.isEmpty ? null : timeLabel,
+      trailingContent: Icon(
+        themedIcon(context, Icons.chevron_right),
+        size: 18,
+        color: tokens.colorScheme.onSurfaceVariant,
       ),
+      onTap: onTap,
     );
   }
 }

@@ -35,10 +35,14 @@ void main() {
 
     expect(find.byKey(const ValueKey('annotation-composer')), findsNothing);
     expect(find.text('解释一下'), findsWidgets);
-    // 批问入口仍在（不挂数量）；「批问 N 条」计数 chip 已删。
+    // 批问入口接线底座 BatchQuestionBar：文案「一起问这N个」（N=当前待问数），
+    // 不再用生词「批问」或计数 chip。
     expect(find.byKey(const ValueKey('batch-ask-m8')), findsOneWidget);
-    expect(find.text('批问'), findsOneWidget);
-    expect(find.textContaining(RegExp(r'批问\s*\d')), findsNothing);
+    expect(
+      find.text(DayGetStrings.chinese.batchAskTogether(1)),
+      findsOneWidget,
+    );
+    expect(find.textContaining('批问'), findsNothing);
   });
 
   testWidgets('键盘弹起：引用原句与「标注」按钮仍在键盘上方可见', (tester) async {

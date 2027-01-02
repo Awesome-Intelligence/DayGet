@@ -8,7 +8,7 @@ import 'package:dayget/ai/ai_key_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kit/kit.dart' show MemoryStorageBackend;
 import 'package:kit_agent/kit_agent.dart'
-    hide AiConnectionTester, HttpAiConnectionTester, maskApiKey;
+    hide AiConnectionTester, HttpAiConnectionTester;
 
 class _FakeTester implements AiConnectionTester {
   _FakeTester(this.result);
@@ -99,15 +99,16 @@ void main() {
   });
 
   group('maskApiKey', () {
-    test('长 key 只露首 3 尾 4，中间掩码', () {
+    test('长 key 只露首 3 尾 4，中间用圆点掩码（底座 maskApiKey 口径）', () {
       const key = 'sk-test-dayget-fake-1234567890';
       final masked = maskApiKey(key);
-      expect(masked, 'sk-…7890');
+      expect(masked, 'sk-••••••7890');
       expect(masked.contains('123456'), isFalse);
     });
 
-    test('短 key 全掩码，空 key 空串', () {
-      expect(maskApiKey('sk-1234'), '••••••••');
+    test('短 key 全/半掩码，空 key 空串', () {
+      expect(maskApiKey('sk-1234'), '••••34');
+      expect(maskApiKey('abcd'), '••••');
       expect(maskApiKey(''), '');
       expect(maskApiKey('   '), '');
     });
@@ -154,7 +155,7 @@ void main() {
       expect(await first.saveKey(fakeKey), isTrue);
       expect(first.hasKey, isTrue);
       expect(first.isComplete, isTrue);
-      expect(first.maskedKey, 'sk-…7890');
+      expect(first.maskedKey, 'sk-••••••7890');
       expect(first.maskedKey, isNot(contains('1234567890')));
 
       // 持久化内容只含服务商/模型，不含 key。
@@ -169,7 +170,7 @@ void main() {
       expect(second.config.provider, ModelProvider.openAi);
       expect(second.config.model, 'gpt-test-model');
       expect(second.hasKey, isTrue);
-      expect(second.maskedKey, 'sk-…7890');
+      expect(second.maskedKey, 'sk-••••••7890');
       expect(second.apiKeyForRuntime, fakeKey);
     });
 

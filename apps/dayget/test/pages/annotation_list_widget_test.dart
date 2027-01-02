@@ -6,7 +6,7 @@ import 'package:dayget/pages/annotation_list_page.dart';
 import 'package:dayget/pages/chat_page.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kit/kit.dart' show JsonCodec, MemoryEntityStore;
-import 'package:kit/kit_ui.dart' show KitFilterChip;
+import 'package:kit/kit_ui.dart' show KitFilterChip, StatsCard;
 import 'package:kit_agent/kit_agent.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -130,6 +130,10 @@ void main() {
       const Offset(-600, 0),
     );
     await tester.pumpAndSettle();
+    // 左滑后先弹底座 DeleteConfirmDialog 二次确认，确认才删除。
+    expect(find.text('删除这条标注？'), findsOneWidget);
+    await tester.tap(find.text('删除').last);
+    await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('annotation-list-item-a1')), findsNothing);
     expect(
       find.byKey(const ValueKey('annotation-list-item-a2')),
@@ -156,14 +160,14 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('list-retry-a2')));
     await tester.pumpAndSettle();
     // 原始错误不外露：批问失败文案使用分类后的网络错误说明。
-    expect(find.textContaining('批问失败：网络连接失败，请检查网络后重试'), findsOneWidget);
+    expect(find.textContaining('一起回答失败：网络连接失败，请检查网络后重试'), findsOneWidget);
     expect(find.byKey(const ValueKey('list-retry-a2')), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('list-retry-a2')));
     await tester.pumpAndSettle();
     expect(runtime.inputs.length, 2);
     expect(find.text('失败后重试答案二'), findsOneWidget);
-    expect(find.textContaining('批问失败'), findsNothing);
+    expect(find.textContaining('一起回答失败'), findsNothing);
   });
 
   testWidgets('标注清单：按日期与对话来源分组', (tester) async {
@@ -265,8 +269,28 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('未读'), findsOneWidget);
-    expect(find.text('还没答'), findsNWidgets(2));
-    expect(find.text('还没问过'), findsOneWidget);
+    // 状态小字标签按行定位（底部复习小结 StatsCard 也有同名统计标题）。
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('annotation-list-item-a2')),
+        matching: find.text('还没答'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('annotation-list-item-a4')),
+        matching: find.text('还没答'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('annotation-list-item-a3')),
+        matching: find.text('还没问过'),
+      ),
+      findsOneWidget,
+    );
     // 旧版常驻圆点体系仍是移除状态；build 6 未读弱化为浅灰小字 + 6pt 小圆点。
     expect(find.byKey(const ValueKey('list-dot-unread-a1')), findsNothing);
     expect(find.byKey(const ValueKey('list-dot-unanswered-a2')), findsNothing);
@@ -316,29 +340,42 @@ void main() {
     );
   });
 
-  testWidgets('标注清单：首次删除轻提示 + 长按菜单删除（二次确认）', (tester) async {
+  testWidgets('标注清单：首次删除轻提示 + 只有左滑删除（二次确认，长按无菜单）', (tester) async {
     final store = await seedStore();
     await pumpSeeded(tester, store: store);
     await openList(tester);
     expect(find.byKey(const ValueKey('list-delete-hint')), findsOneWidget);
-    expect(find.text('左滑或长按标注可删除'), findsOneWidget);
+    expect(find.text('左滑标注可删除'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('list-delete-hint-dismiss')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('list-delete-hint')), findsNothing);
 
+    // 长按不再弹自造删除/取消 sheet，也不弹确认框（删除只有左滑 + 确认）。
     await tester.longPress(
       find.byKey(const ValueKey('annotation-list-item-a2')),
     );
     await tester.pumpAndSettle();
-    expect(
-      find.byKey(const ValueKey('list-longpress-delete-a2')),
-      findsOneWidget,
+    expect(find.byKey(const ValueKey('list-longpress-delete-a2')), findsNothing);
+    expect(find.byKey(const ValueKey('list-longpress-cancel-a2')), findsNothing);
+    expect(find.text('删除这条标注？'), findsNothing);
+    expect(find.byKey(const ValueKey('annotation-list-item-a2')), findsOneWidget);
+
+    // 左滑 → 二次确认：取消弹回保留。
+    await tester.drag(
+      find.byKey(const ValueKey('list-dismiss-a2')),
+      const Offset(-600, 0),
     );
-    expect(
-      find.byKey(const ValueKey('list-longpress-cancel-a2')),
-      findsOneWidget,
+    await tester.pumpAndSettle();
+    expect(find.text('删除这条标注？'), findsOneWidget);
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('annotation-list-item-a2')), findsOneWidget);
+
+    // 再左滑 → 确认删除。
+    await tester.drag(
+      find.byKey(const ValueKey('list-dismiss-a2')),
+      const Offset(-600, 0),
     );
-    await tester.tap(find.byKey(const ValueKey('list-longpress-delete-a2')));
     await tester.pumpAndSettle();
     expect(find.text('删除这条标注？'), findsOneWidget);
     await tester.tap(find.text('删除').last);
@@ -363,7 +400,14 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('复习小结'), findsOneWidget);
-    expect(find.text('共 4 条标注：1 条已回答 · 2 条还没答 · 1 条还没问过'), findsOneWidget);
+    // 汇总卡接线底座 StatsCard：全部 / 已回答 / 还没答 / 还没问过 4 条真实统计。
+    final stats = tester.widget<StatsCard>(
+      find.byKey(const ValueKey('list-review-stats')),
+    );
+    expect(
+      [for (final item in stats.stats) '${item.title}=${item.value}'],
+      ['全部=4', '已回答=1', '还没答=2', '还没问过=1'],
+    );
 
     await tester.ensureVisible(
       find.byKey(const ValueKey('list-review-filter')),

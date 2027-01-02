@@ -92,7 +92,9 @@ abstract class DayGetStrings extends AppStrings {
   String get highlightLabel;
   String get reselectOnDocumentNotice;
   String get batchAsking;
-  String get batchAskButton;
+
+  /// 批问入口文案：N 为当前待问问题数（如「一起问这3个」），跟着增删实时变化。
+  String batchAskTogether(int count);
   String get deleteAction;
   String get questionLabel;
   String get answerLabel;
@@ -139,6 +141,8 @@ abstract class DayGetStrings extends AppStrings {
   String get swipeDeleteHint;
   String get deleteHintDismiss;
   String get reviewSummaryTitle;
+  String get reviewTotalLabel;
+  String get reviewAnsweredLabel;
   String reviewSummary(int total, int answered, int unanswered, int highlights);
   String get reviewOnlyUnanswered;
   String get reviewShowAll;
@@ -395,9 +399,9 @@ class _ZhDayGetStrings extends DayGetStrings {
   @override
   String get reselectOnDocumentNotice => '请在原文上重新划选要引用的句子';
   @override
-  String get batchAsking => '批问中…';
+  String get batchAsking => '正在一起回答…';
   @override
-  String get batchAskButton => '批问';
+  String batchAskTogether(int count) => '一起问这$count个';
   @override
   String get deleteAction => '删除';
   @override
@@ -407,7 +411,7 @@ class _ZhDayGetStrings extends DayGetStrings {
   @override
   String get noQuestionYetLabel => '还没问过';
   @override
-  String get noAnswerYetPrompt => '还没回答，点「批问」可一起问';
+  String get noAnswerYetPrompt => '还没回答，可在下方一起提问';
   @override
   String orphanSectionTitle(int count) => '找不到原文的标注（$count）';
   @override
@@ -473,11 +477,15 @@ class _ZhDayGetStrings extends DayGetStrings {
   @override
   String get readLabel => '已读';
   @override
-  String get swipeDeleteHint => '左滑或长按标注可删除';
+  String get swipeDeleteHint => '左滑标注可删除';
   @override
   String get deleteHintDismiss => '知道了';
   @override
   String get reviewSummaryTitle => '复习小结';
+  @override
+  String get reviewTotalLabel => '全部';
+  @override
+  String get reviewAnsweredLabel => '已回答';
   @override
   String reviewSummary(
     int total,
@@ -518,9 +526,9 @@ class _ZhDayGetStrings extends DayGetStrings {
   String get cancelled => '已取消';
   @override
   String batchFailed(String errorMessage) =>
-      '批问失败：$errorMessage（标注和问题已保留，可稍后重试）';
+      '一起回答失败：$errorMessage（标注和问题已保留，可稍后重试）';
   @override
-  String get batchParseFailed => '无法解析批问结果（标注和问题已保留，可稍后重试）';
+  String get batchParseFailed => '无法解析一起回答的结果（标注和问题已保留，可稍后重试）';
   @override
   String batchInfo(int answered, int missing, int extra) {
     final buffer = StringBuffer('已回填 $answered 条');

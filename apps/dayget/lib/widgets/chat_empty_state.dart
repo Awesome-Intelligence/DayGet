@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:kit/kit_ui.dart'
     show
+        AnswerChip,
         Ios26TextMarks,
         KitTheme,
         themedInsets,
@@ -8,13 +11,21 @@ import 'package:material_ui/material_ui.dart';
 
 import '../i18n/dayget_strings.dart';
 
-/// 新对话空状态：只留一个示例 —— 划线提问小示例（高亮短语 + 提问小气泡）。
-/// 标题由顶栏承载（「新对话」占位），这里只留副标题 + 这一个不可点的示例；
-/// 预设示例问题 chip 与可交互大示例回答均已移除，空状态不再堆多个示例。
+/// 新对话空状态：恰好一个划线提问小示例（高亮短语 + 提问小气泡，不可点），
+/// 示例下方是三个可点的预设问题 chip（底座 AnswerChip，沿用删除前文案与
+/// 「点一下直接把该问题发给 AI」的点击行为）。标题由顶栏承载（「新对话」占位），
+/// 这里只留副标题 + 示例 + 问题 chip；示例不是按钮、chip 不是第二个示例。
 class ChatEmptyState extends StatelessWidget {
-  const ChatEmptyState({super.key, required this.busy});
+  const ChatEmptyState({
+    super.key,
+    required this.busy,
+    required this.onAskPreset,
+  });
 
   final bool busy;
+
+  /// 点预设问题 chip：把该问题直接发给 AI（沿用删除前的点击行为）。
+  final Future<void> Function(String question) onAskPreset;
 
   @override
   Widget build(BuildContext context) {
@@ -42,6 +53,29 @@ class ChatEmptyState extends StatelessWidget {
             ),
           SizedBox(height: themedSpace(context, 8)),
           _AskDemoStrip(strings: s),
+          SizedBox(height: themedSpace(context, 10)),
+          Text(
+            s.examplePresetsLabel,
+            style: tokens.textTheme.labelMedium?.copyWith(
+              color: tokens.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          SizedBox(height: themedSpace(context, 6)),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (var i = 0; i < s.emptyChatPresets.length; i++)
+                AnswerChip(
+                  key: ValueKey('preset-chip-$i'),
+                  text: s.emptyChatPresets[i],
+                  // 生成中不响应（沿用删除前 busy 分支的口径）。
+                  onTap: busy
+                      ? () {}
+                      : () => unawaited(onAskPreset(s.emptyChatPresets[i])),
+                ),
+            ],
+          ),
         ],
       ),
     );

@@ -161,11 +161,16 @@ void main() {
     expect(rowColor(tester, 'c1'), Colors.transparent);
   });
 
-  testWidgets('侧栏搜索：按标题与消息正文过滤，无结果有空态，清空恢复', (tester) async {
+  testWidgets('侧栏搜索（底座搜索胶囊 → 全屏搜索页）：按标题与消息正文过滤，无结果有空态，清空恢复', (
+    tester,
+  ) async {
     await pumpApp(tester);
     await _openSidebar(tester);
 
-    final searchField = _inSidebar(find.byType(TextField));
+    // 侧栏底部栏搜索胶囊（KitSidebarBottomBar）→ 全屏搜索页。
+    await tester.tap(find.byKey(const ValueKey('kit_sidebar_bottom_search')));
+    await tester.pumpAndSettle();
+    final searchField = find.byKey(const ValueKey('kit_sidebar_search_field'));
     expect(searchField, findsOneWidget);
 
     // 标题匹配。
@@ -185,7 +190,8 @@ void main() {
     await tester.enterText(searchField, '完全不存在的词');
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('sidebar-conversation-c1')), findsNothing);
-    expect(_inSidebar(find.text('未找到结果')), findsOneWidget);
+    expect(find.byKey(const ValueKey('sidebar-search-empty')), findsOneWidget);
+    expect(find.text('未找到结果'), findsOneWidget);
 
     // 清空恢复全部历史（置顶 c4 仍优先）。
     await tester.enterText(searchField, '');
