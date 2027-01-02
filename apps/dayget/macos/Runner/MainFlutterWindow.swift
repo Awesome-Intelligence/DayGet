@@ -1,10 +1,15 @@
+import AVFoundation
 import Cocoa
 import FlutterMacOS
 import Security
 
-class MainFlutterWindow: NSWindow {
+class MainFlutterWindow: NSWindow, AVSpeechSynthesizerDelegate {
   private var documentChannel: FlutterMethodChannel?
   private var secureChannel: FlutterMethodChannel?
+  private var ttsChannel: FlutterMethodChannel?
+  private var synthesizer: AVSpeechSynthesizer?
+  private var pendingSpeech: FlutterResult?
+  private var activeUtterance: AVSpeechUtterance?
 
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
@@ -67,6 +72,82 @@ class MainFlutterWindow: NSWindow {
       }
     }
     secureChannel = secure
+
+    // 系统朗读（底座 kit/tts 通道）：AVSpeechSynthesizer 播完或被打断后完成挂起的 result。
+    let tts = FlutterMethodChannel(name: "kit/tts", binaryMessenger: messenger)
+    tts.setMethodCallHandler { [weak self] call, result in
+      guard let self = self else {
+        result(FlutterError(code: "unavailable", message: nil, details: nil))
+        return
+      }
+      switch call.method {
+      case "speak":
+        let args = call.arguments as? [String: Any]
+        let text = args?["text"] as? String ?? ""
+        let language = args?["language"] as? String
+        self.speakTts(text: text, language: language, result: result)
+      case "stop":
+        self.stopTts()
+        result(nil)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
+    ttsChannel = tts
+  }
+
+  // MARK: - 系统朗读（kit/tts：AVSpeechSynthesizer）
+
+  private func speakTts(text: String, language: String?, result: @escaping FlutterResult) {
+    if text.isEmpty {
+      result(nil)
+      return
+    }
+    let synth = synthesizer ?? {
+      let s = AVSpeechSynthesizer()
+      s.delegate = self
+      synthesizer = s
+      return s
+    }()
+    activeUtterance = nil
+    finishPendingSpeech()
+    if synth.isSpeaking {
+      synth.stopSpeaking(at: .immediate)
+    }
+    let utterance = AVSpeechUtterance(string: text)
+    if let language = language, !language.isEmpty,
+       let voice = AVSpeechSynthesisVoice(language: language) {
+      utterance.voice = voice
+    }
+    utterance.rate = AVSpeechUtteranceDefaultSpeechRate
+    activeUtterance = utterance
+    pendingSpeech = result
+    synth.speak(utterance)
+  }
+
+  private func stopTts() {
+    activeUtterance = nil
+    synthesizer?.stopSpeaking(at: .immediate)
+    finishPendingSpeech()
+  }
+
+  private func finishPendingSpeech() {
+    if let pending = pendingSpeech {
+      pendingSpeech = nil
+      pending(nil)
+    }
+  }
+
+  func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+    guard utterance === activeUtterance else { return }
+    activeUtterance = nil
+    finishPendingSpeech()
+  }
+
+  func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
+    guard utterance === activeUtterance else { return }
+    activeUtterance = nil
+    finishPendingSpeech()
   }
 
   // 文件选择（NSOpenPanel；沙盒下靠 user-selected.read-only 权限）。

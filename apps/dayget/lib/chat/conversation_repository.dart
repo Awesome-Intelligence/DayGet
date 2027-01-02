@@ -4,6 +4,7 @@ import 'annotation.dart';
 import 'annotation_migration.dart';
 import 'answer_document.dart';
 import 'conversation_message.dart';
+import 'detached_annotation.dart';
 
 /// 对话消息的持久化仓库：复用底座 `EntityStore`（`FileEntityStore` /
 /// `MemoryEntityStore`，测试用内存实现），每条消息一个实体（`{id}.json`）。
@@ -18,6 +19,9 @@ class ConversationRepository {
   const ConversationRepository(this._store);
 
   static const String subdir = 'messages';
+
+  /// 被截断回答上的标注快照（与消息分开存：消息实体删了标注记录仍在）。
+  static const String detachedSubdir = 'detached_annotations';
 
   final EntityStore _store;
 
@@ -56,20 +60,52 @@ class ConversationRepository {
           'createdAt': message.createdAt?.toIso8601String(),
           'readAnnotationIds': message.readAnnotationIds.toList(),
           'conversationId': message.conversationId,
+          'referenceDocumentId': message.referenceDocumentId,
         },
       ),
     );
   }
 
-  /// 删除全部消息（数据删除入口用）；返回删除条数。
+  /// 删除全部消息与标注快照（数据删除入口用）；返回删除条数。
   Future<int> deleteAll() async {
     final ids = await _store.listIds(subdir);
     var deleted = 0;
     for (final id in ids) {
       if (await _store.delete(subdir, id)) deleted++;
     }
+    final detachedIds = await _store.listIds(detachedSubdir);
+    for (final id in detachedIds) {
+      if (await _store.delete(detachedSubdir, id)) deleted++;
+    }
     return deleted;
   }
+
+  /// 读出全部被截断回答上的标注快照；坏条目跳过不抛。
+  Future<List<DetachedAnnotation>> loadDetached() async {
+    final entities = await _store.loadAll(detachedSubdir);
+    final out = <DetachedAnnotation>[];
+    for (final entity in entities) {
+      final item = DetachedAnnotation.fromJson(entity.fields);
+      if (item != null) out.add(item);
+    }
+    return out;
+  }
+
+  /// 写入（新建或覆盖）一条标注快照。
+  Future<void> saveDetached(DetachedAnnotation detached) {
+    return _store.write(
+      detachedSubdir,
+      StoredEntity(
+        id: detached.key,
+        body: detached.annotation.quote,
+        fields: detached.toJson(),
+      ),
+    );
+  }
+
+  /// 删除一条标注快照；本来不存在返回 false。
+  Future<bool> deleteDetached(String key) =>
+      _store.delete(detachedSubdir, key);
 
   /// 删除若干条消息（按对话删除时用）；返回删除条数。
   Future<int> deleteByIds(Iterable<String> ids) async {
@@ -167,6 +203,7 @@ class ConversationRepository {
           if (item is String && annotationIds.contains(item)) item,
     };
     final conversationRaw = entity.fields['conversationId'];
+    final referenceRaw = entity.fields['referenceDocumentId'];
     return ConversationMessage(
       conversationId: conversationRaw is String && conversationRaw.isNotEmpty
           ? conversationRaw
@@ -185,6 +222,9 @@ class ConversationRepository {
       documentActive: documentActive,
       createdAt: createdAt,
       readAnnotationIds: Set<String>.unmodifiable(readAnnotationIds),
+      referenceDocumentId: referenceRaw is String && referenceRaw.isNotEmpty
+          ? referenceRaw
+          : null,
     );
   }
 }

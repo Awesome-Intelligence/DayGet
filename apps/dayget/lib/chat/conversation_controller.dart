@@ -10,11 +10,14 @@ import 'annotation_anchor.dart';
 import 'answer_document.dart';
 import 'batch_question.dart';
 import 'conversation_message.dart';
+import 'conversation_topic.dart';
+import 'detached_annotation.dart';
 import 'document_import.dart';
 import '../i18n/dayget_strings.dart';
 import 'conversation_repository.dart';
 import 'dayget_skill.dart';
 
+part 'conversation_controller_actions.dart';
 part 'conversation_controller_annotations.dart';
 part 'conversation_controller_conversations.dart';
 
@@ -105,6 +108,9 @@ class ConversationController extends ChangeNotifier {
 
   /// 其它对话的消息（切换时与 [_messages] 互换；标注清单看全部）。
   final Map<String, List<ConversationMessage>> _otherConversations = {};
+
+  /// 被截断回答上的标注快照（跨对话，标注清单看全部）。
+  final List<DetachedAnnotation> _detached = <DetachedAnnotation>[];
   final List<ConversationMeta> _conversations = [];
   String _currentConversationId = ConversationMessage.legacyConversationId;
 
@@ -169,8 +175,10 @@ class ConversationController extends ChangeNotifier {
   /// 某条消息上次批问的回填摘要（含缺条/多余条数）；无返回 null。
   String? batchInfoFor(String messageId) => _batchInfo[messageId];
 
-  /// 是否已有任何标注（顶栏「标注清单」入口等有标注后才出现）。
-  bool get hasAnyAnnotation => allMessages.any((m) => m.annotations.isNotEmpty);
+  /// 是否已有任何标注（含被截断回答上的标注快照）。
+  bool get hasAnyAnnotation =>
+      _detached.isNotEmpty ||
+      allMessages.any((m) => m.annotations.isNotEmpty);
 
   /// 历史是否已从存储恢复完成。
   bool get loaded => _loaded;
@@ -209,6 +217,14 @@ class ConversationController extends ChangeNotifier {
     } catch (_) {
       // 存储读坏：不覆盖原文件，对话照常可用，但必须让用户看见（界面横幅）。
       _loadFailed = true;
+    }
+    try {
+      final detached = await _repository.loadDetached();
+      _detached
+        ..clear()
+        ..addAll(detached);
+    } catch (_) {
+      // 标注快照读坏不影响消息加载。
     }
     _loaded = true;
     _notify();
@@ -345,6 +361,7 @@ class ConversationController extends ChangeNotifier {
     await _repository.deleteAll();
     _messages.clear();
     _otherConversations.clear();
+    _detached.clear();
     _currentConversationId = ConversationMessage.legacyConversationId;
     _conversations
       ..clear()
@@ -464,9 +481,14 @@ class ConversationController extends ChangeNotifier {
   /// 把已完成的历史消息转成模型可见的多轮上下文（旧 → 新）：
   /// 只收用户与已完成助手正文，System/Error/导入文档消息不是模型说过的话；
   /// 交给 kit-agent `normalizeAgentHistory` 清洗（首条须用户、同角色合并）。
-  List<AgentTurn> _modelHistory() {
+  List<AgentTurn> _modelHistory() => _modelHistoryUpTo(_messages.length);
+
+  /// 取 `_messages[0..end)` 的模型可见上下文（重生成/编辑重答时不含当前提问）。
+  List<AgentTurn> _modelHistoryUpTo(int end) {
     final turns = <AgentTurn>[];
-    for (final message in _messages) {
+    final limit = end.clamp(0, _messages.length);
+    for (var i = 0; i < limit; i++) {
+      final message = _messages[i];
       if (message.role == MessageRole.user) {
         if (message.text.trim().isNotEmpty) {
           turns.add(AgentTurn.user(message.text));
@@ -484,17 +506,16 @@ class ConversationController extends ChangeNotifier {
         : normalized.sublist(normalized.length - 40);
   }
 
-  /// 当前参考资料拼进本轮请求（同时把此前完成的
-  /// 多轮对话作为 `history` 传给 kit-agent，追问能接上上文）；
-  /// 界面上的用户消息仍只保存问题本身。
-  String _withDocumentContext(String input) {
-    final doc = activeDocument();
-    if (doc == null) return input;
-    final name = doc.attachmentName ?? _strings.importDocumentLabel;
+  /// 参考资料拼进本轮请求（同时把此前完成的多轮对话作为 `history` 传给
+  /// kit-agent，追问能接上上文）；界面上的用户消息仍只保存问题本身。
+  /// [document] 为 null 时不带资料。
+  String _promptWithDocument(String input, ConversationMessage? document) {
+    if (document == null) return input;
+    final name = document.attachmentName ?? _strings.importDocumentLabel;
     // i18n:allow: AI 请求提示词模板（发给模型的中文上下文，非界面展示）
     return '以下是用户导入的参考资料（文件名：$name）：\n'
         // i18n:allow: AI 请求提示词模板（发给模型的中文上下文，非界面展示）
-        '<<<文档开始>>>\n${doc.text}\n<<<文档结束>>>\n\n'
+        '<<<文档开始>>>\n${document.text}\n<<<文档结束>>>\n\n'
         // i18n:allow: AI 请求提示词模板（发给模型的中文上下文，非界面展示）
         '用户问题：$input';
   }
@@ -512,7 +533,9 @@ class ConversationController extends ChangeNotifier {
       for (var j = i - 1; j >= 0; j--) {
         if (_messages[j].role == MessageRole.user) {
           final question = _messages[j].text;
+          final failedId = _messages[i].id;
           _messages.removeAt(i);
+          unawaited(_repository.deleteByIds([failedId]));
           _notify();
           await _send(question, reuseLastUserMessage: true);
           return;
@@ -539,11 +562,11 @@ class ConversationController extends ChangeNotifier {
     if (has(['401', '403', 'unauthorized', 'invalid api key', 'api key', 'authentication', 'permission', '鉴权', '无权限'])) {
       return _strings.aiErrorAuth;
     }
-    // i18n:allow: 错误分类关键词（匹配原始错误文本，非界面文案）
+    // i18n:allow: 错误分类关键词（匹配服务商原始错误文本，非界面文案）
     if (has(['429', 'rate limit', 'rate_limit', 'quota', 'too many requests', '额度', '太频繁'])) {
       return _strings.aiErrorRateLimit;
     }
-    // i18n:allow: 错误分类关键词（匹配原始错误文本，非界面文案）
+    // i18n:allow: 错误分类关键词（匹配服务商原始错误文本，非界面文案）
     if (has(['socket', 'timeout', 'timed out', 'connection', 'network', 'dns', 'handshake', '网络', '超时', '断开'])) {
       return _strings.aiErrorNetwork;
     }
@@ -567,14 +590,16 @@ class ConversationController extends ChangeNotifier {
     if (reuseLastUserMessage && history.isNotEmpty) {
       history = history.sublist(0, history.length - 1);
     }
+    final doc = activeDocument();
     if (!reuseLastUserMessage) {
       final user = ConversationMessage(
         id: _nextId(),
         seq: _nextSeq++,
         role: MessageRole.user,
         text: text,
+        referenceDocumentId: doc?.id,
         createdAt: DateTime.now(),
-      conversationId: _currentConversationId,
+        conversationId: _currentConversationId,
       );
       _messages.add(user);
       final index = _conversations.indexWhere(
@@ -591,7 +616,20 @@ class ConversationController extends ChangeNotifier {
       _notify();
       unawaited(_safeSave(user));
     }
+    await _streamAssistant(
+      prompt: _promptWithDocument(text, doc),
+      history: history,
+    );
+  }
 
+  /// 在消息列表末尾追加一条占位助手消息并流式接收回复
+  /// （发送 / 重试 / 重新生成 / 编辑重答共用同一套落盘与停止语义）。
+  ///
+  /// 调用前须已置 `_busy = true`、`_stopRequested = false`；本函数结束时复位。
+  Future<void> _streamAssistant({
+    required String prompt,
+    required List<AgentTurn> history,
+  }) async {
     var assistant = ConversationMessage(
       id: _nextId(),
       seq: _nextSeq++,
@@ -608,38 +646,36 @@ class ConversationController extends ChangeNotifier {
     var resultText = '';
     var sentOk = false;
     final done = Completer<void>();
-    _activeSub = _session
-        .send(_withDocumentContext(text), history: history)
-        .listen(
-          (event) {
-            if (_disposed || _stopRequested) return;
-            switch (event) {
-              case AgentEventText(:final text):
-                assistant = assistant.copyWith(text: assistant.text + text);
-                _replace(assistant);
-                _notify();
-              case AgentEventResult(:final text):
-                resultText = text;
-              case AgentEventError(:final message):
-                errorMessage = message;
-                unawaited(_activeSub?.cancel());
-                if (!done.isCompleted) done.complete();
-              case AgentEventToolUse() ||
-                  AgentEventToolDone() ||
-                  AgentEventToolFailed():
-                // V1 对话 skill 不挂工具；即使运行时吐工具事件也不影响正文。
-                break;
-            }
-          },
-          onError: (Object e) {
-            errorMessage = e.toString();
+    _activeSub = _session.send(prompt, history: history).listen(
+      (event) {
+        if (_disposed || _stopRequested) return;
+        switch (event) {
+          case AgentEventText(:final text):
+            assistant = assistant.copyWith(text: assistant.text + text);
+            _replace(assistant);
+            _notify();
+          case AgentEventResult(:final text):
+            resultText = text;
+          case AgentEventError(:final message):
+            errorMessage = message;
+            unawaited(_activeSub?.cancel());
             if (!done.isCompleted) done.complete();
-          },
-          onDone: () {
-            if (!done.isCompleted) done.complete();
-          },
-          cancelOnError: true,
-        );
+          case AgentEventToolUse() ||
+              AgentEventToolDone() ||
+              AgentEventToolFailed():
+            // V1 对话 skill 不挂工具；即使运行时吐工具事件也不影响正文。
+            break;
+        }
+      },
+      onError: (Object e) {
+        errorMessage = e.toString();
+        if (!done.isCompleted) done.complete();
+      },
+      onDone: () {
+        if (!done.isCompleted) done.complete();
+      },
+      cancelOnError: true,
+    );
     // 停止生成时订阅被取消，onDone 不再触发，用轮询兜底唤醒等待者。
     unawaited(() async {
       while (!done.isCompleted) {
@@ -680,7 +716,7 @@ class ConversationController extends ChangeNotifier {
         role: MessageRole.error,
         text: _userErrorMessage(errorMessage!),
         createdAt: DateTime.now(),
-      conversationId: _currentConversationId,
+        conversationId: _currentConversationId,
       );
       _messages.add(error);
       unawaited(_safeSave(error));
@@ -696,7 +732,7 @@ class ConversationController extends ChangeNotifier {
           role: MessageRole.error,
           text: _strings.aiEmptyReply,
           createdAt: DateTime.now(),
-      conversationId: _currentConversationId,
+          conversationId: _currentConversationId,
         );
         _messages.add(error);
         unawaited(_safeSave(error));

@@ -180,3 +180,153 @@ class AnswerStatus extends StatelessWidget {
     );
   }
 }
+
+/// 被截断回答上的标注快照卡片：保留引用句 / 问题 / 答案文字快照，
+/// 明确标注「来源回答已删除」，不再提供定位原文（不留死链）；可展开阅读与删除。
+class DetachedAnnotationCard extends StatelessWidget {
+  const DetachedAnnotationCard({
+    super.key,
+    required this.annotation,
+    required this.expanded,
+    required this.status,
+    required this.onToggle,
+    required this.onLongPress,
+  });
+
+  final DetachedAnnotation annotation;
+  final bool expanded;
+  final AnnotationStatusKind status;
+  final VoidCallback onToggle;
+  final VoidCallback onLongPress;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = KitTheme.of(context);
+    final scheme = tokens.colorScheme;
+    final s = DayGetStrings.of(context);
+    final ann = annotation.annotation;
+    final summary = ann.hasQuestion ? ann.question! : '「${ann.quote}」';
+    return Material(
+      color: tokens.extras.surfaceVariant,
+      borderRadius: tokens.shapes.medium,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onToggle,
+        onLongPress: onLongPress,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  if (!ann.hasQuestion) ...[
+                    const AnnotationTagBadge(),
+                    SizedBox(width: themedSpace(context, 8)),
+                  ],
+                  Expanded(
+                    child: Text(
+                      summary,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: tokens.textTheme.titleSmall?.copyWith(
+                        color: scheme.onSurface,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  AnnotationStatusLabel(
+                    key: ValueKey('detached-status-${status.name}-${annotation.key}'),
+                    kind: status,
+                  ),
+                  const SizedBox(width: 4),
+                  Icon(
+                    expanded ? Icons.expand_less : Icons.expand_more,
+                    size: 20,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ],
+              ),
+              if (!ann.hasQuestion && !expanded) ...[
+                const SizedBox(height: 4),
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(end: 6),
+                  child: AnnotationContextText(
+                    annotation: ann,
+                    maxLines: 1,
+                    contextChars: 12,
+                  ),
+                ),
+              ],
+              if (expanded) ...[
+                SizedBox(height: themedSpace(context, 8)),
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(end: 6),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (ann.hasQuestion) ...[
+                        Text(
+                          '「${ann.quote}」',
+                          style: tokens.textTheme.bodySmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        if (annotation.answerText != null)
+                          AnswerDigestView(text: annotation.answerText!)
+                        else
+                          Text(
+                            s.noAnswerYet,
+                            style: tokens.textTheme.bodyMedium?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                      ] else
+                        AnnotationContextText(annotation: ann),
+                      const SizedBox(height: 6),
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.info_outline,
+                            size: 14,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: 4),
+                          Flexible(
+                            child: Text(
+                              s.detachedSourceMissing,
+                              key: ValueKey(
+                                'detached-source-missing-${annotation.key}',
+                              ),
+                              style: tokens.textTheme.bodySmall?.copyWith(
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Row(
+                        children: [
+                          TextActionButton(
+                            key: ValueKey(
+                              'detached-collapse-${annotation.key}',
+                            ),
+                            text: s.collapseAction,
+                            icon: Icons.expand_less,
+                            onPressed: onToggle,
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

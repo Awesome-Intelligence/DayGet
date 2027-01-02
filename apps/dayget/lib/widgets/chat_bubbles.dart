@@ -1,9 +1,10 @@
-import 'dart:async';
-
 import 'package:kit/kit_ui.dart'
     show
         AppNotice,
         Header,
+        KitMessageAction,
+        KitMessageActionBar,
+        KitMessageEditField,
         KitStringsScope,
         KitTheme,
         NoticeSeverity,
@@ -31,6 +32,15 @@ class ChatBubble extends StatelessWidget {
     this.focusAnnotationId,
     this.onContinueAsk,
     this.onQuestioningChanged,
+    this.editing = false,
+    this.copied = false,
+    this.speaking = false,
+    this.onStartEdit,
+    this.onCancelEdit,
+    this.onSaveEdit,
+    this.onCopy,
+    this.onRegenerate,
+    this.onToggleSpeak,
   });
 
   final ConversationMessage message;
@@ -47,44 +57,136 @@ class ChatBubble extends StatelessWidget {
   /// 提问框开关状态（对话页据此收敛顶部导航）。
   final ValueChanged<bool>? onQuestioningChanged;
 
+  /// 用户提问是否正处于编辑态。
+  final bool editing;
+
+  /// 本条回答刚复制成功（短暂对勾反馈态）。
+  final bool copied;
+
+  /// 本条回答正在朗读（停止图标 + 状态文案）。
+  final bool speaking;
+
+  final VoidCallback? onStartEdit;
+  final VoidCallback? onCancelEdit;
+  final ValueChanged<String>? onSaveEdit;
+  final VoidCallback? onCopy;
+  final VoidCallback? onRegenerate;
+  final VoidCallback? onToggleSpeak;
+
+  /// 已完成回答下方的整答操作行：复制整答 / 重新生成 / 朗读。
+  /// 流式生成中（未完成）不渲染；生成出错的消息只给重新生成。
+  Widget _answerActions(BuildContext context, DayGetStrings s, bool busy) {
+    final caption = copied
+        ? s.copiedFeedback
+        : speaking
+        ? s.speakingIndicator
+        : null;
+    return _ActionRowWithStatus(
+      statusKey: ValueKey('message-action-status-${message.id}'),
+      actions: [
+        KitMessageAction(
+          id: 'copy',
+          key: ValueKey('msg-copy-${message.id}'),
+          label: copied ? s.copiedFeedback : s.copyAnswerAction,
+          icon: copied ? Icons.check : Icons.content_copy_outlined,
+          active: copied,
+          onPressed: onCopy,
+        ),
+        KitMessageAction(
+          id: 'regenerate',
+          key: ValueKey('msg-regenerate-${message.id}'),
+          label: s.regenerateAction,
+          icon: Icons.refresh,
+          enabled: !busy,
+          onPressed: onRegenerate,
+        ),
+        KitMessageAction(
+          id: 'speak',
+          key: ValueKey('msg-speak-${message.id}'),
+          label: speaking ? s.stopAloudAction : s.readAloudAction,
+          icon: speaking
+              ? Icons.stop_circle_outlined
+              : Icons.volume_up_outlined,
+          active: speaking,
+          onPressed: onToggleSpeak,
+        ),
+      ],
+      caption: caption,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final tokens = KitTheme.of(context);
+    final s = DayGetStrings.of(context);
     switch (message.role) {
       case MessageRole.user:
-        return _Bubble(
-          container: tokens.colorScheme.primary,
-          alignEnd: true,
-          child: Text(
-            message.text,
-            style: tokens.textTheme.bodyLarge?.copyWith(
-              color: tokens.colorScheme.onPrimary,
-            ),
-          ),
-        );
-      case MessageRole.assistant:
-        if (message.annotatable && controller != null) {
-          return AnnotatedAnswer(
-            message: message,
-            controller: controller!,
-            focusAnnotationId: focusAnnotationId,
-            onContinueAsk: onContinueAsk,
-            onQuestioningChanged: onQuestioningChanged,
-          );
-        }
-        if (!message.complete) {
-          return _Bubble(
-            container: tokens.extras.surfaceVariant,
-            alignEnd: false,
-            child: Text(
-              message.text,
-              style: tokens.textTheme.bodyLarge?.copyWith(
-                color: tokens.colorScheme.onSurface,
+        final busy = controller?.busy ?? false;
+        if (editing) {
+          return Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: KitMessageEditField(
+                key: ValueKey('edit-field-${message.id}'),
+                initialText: message.text,
+                cancelLabel: s.editCancelAction,
+                saveLabel: s.editSaveAction,
+                hint: s.editQuestionHint,
+                enabled: !busy,
+                busy: busy,
+                onCancel: onCancelEdit ?? () {},
+                onSave: (text) => onSaveEdit?.call(text),
               ),
             ),
           );
         }
-        return _Bubble(
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            _Bubble(
+              container: tokens.colorScheme.primary,
+              alignEnd: true,
+              child: Text(
+                message.text,
+                style: tokens.textTheme.bodyLarge?.copyWith(
+                  color: tokens.colorScheme.onPrimary,
+                ),
+              ),
+            ),
+            if (controller != null)
+              KitMessageActionBar(
+                actions: [
+                  KitMessageAction(
+                    id: 'edit',
+                    key: ValueKey('msg-edit-${message.id}'),
+                    label: s.editQuestionAction,
+                    icon: Icons.edit_outlined,
+                    enabled: !busy,
+                    onPressed: onStartEdit,
+                  ),
+                ],
+              ),
+          ],
+        );
+      case MessageRole.assistant:
+        final busy = controller?.busy ?? false;
+        if (message.annotatable && controller != null) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              AnnotatedAnswer(
+                message: message,
+                controller: controller!,
+                focusAnnotationId: focusAnnotationId,
+                onContinueAsk: onContinueAsk,
+                onQuestioningChanged: onQuestioningChanged,
+              ),
+              _answerActions(context, s, busy),
+            ],
+          );
+        }
+        final bubble = _Bubble(
           container: tokens.extras.surfaceVariant,
           alignEnd: false,
           child: Text(
@@ -94,6 +196,11 @@ class ChatBubble extends StatelessWidget {
             ),
           ),
         );
+        if (!message.complete || controller == null) return bubble;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [bubble, _answerActions(context, s, busy)],
+        );
       case MessageRole.system:
         return Text(
           message.text,
@@ -102,19 +209,25 @@ class ChatBubble extends StatelessWidget {
           ),
         );
       case MessageRole.error:
-        final s = DayGetStrings.of(context);
+        final busy = controller?.busy ?? false;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             AppNotice(message: message.text, severity: NoticeSeverity.error),
-            if (controller != null && !controller!.busy)
+            if (controller != null)
               Align(
-                alignment: AlignmentDirectional.centerEnd,
-                child: SmallSecondaryButton(
-                  key: const ValueKey('retry-failed-button'),
-                  text: s.retryAction,
-                  onPressed: () =>
-                      unawaited(controller!.retryLastFailed()),
+                alignment: AlignmentDirectional.centerStart,
+                child: KitMessageActionBar(
+                  actions: [
+                    KitMessageAction(
+                      id: 'regenerate',
+                      key: ValueKey('msg-regenerate-${message.id}'),
+                      label: s.regenerateAction,
+                      icon: Icons.refresh,
+                      enabled: !busy,
+                      onPressed: onRegenerate,
+                    ),
+                  ],
                 ),
               ),
           ],
@@ -122,6 +235,43 @@ class ChatBubble extends StatelessWidget {
       case MessageRole.document:
         return DocumentMessageCard(message: message);
     }
+  }
+}
+
+/// 操作行 + 短暂状态文案（已复制 / 正在朗读…）：图标 + 文字双保险，
+/// 不弹窗打断。
+class _ActionRowWithStatus extends StatelessWidget {
+  const _ActionRowWithStatus({
+    required this.actions,
+    required this.statusKey,
+    this.caption,
+  });
+
+  final List<KitMessageAction> actions;
+  final Key statusKey;
+  final String? caption;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = KitTheme.of(context);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        KitMessageActionBar(actions: actions),
+        if (caption != null)
+          Padding(
+            padding: const EdgeInsetsDirectional.only(start: 2, end: 6),
+            child: Text(
+              caption!,
+              key: statusKey,
+              style: tokens.textTheme.labelSmall?.copyWith(
+                color: tokens.colorScheme.primary,
+              ),
+            ),
+          ),
+      ],
+    );
   }
 }
 

@@ -1,5 +1,12 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
+import 'package:kit/kit.dart'
+    show
+        TtsLanguage,
+        TtsPlayer,
+        TtsService,
+        TtsUnavailableException;
 import 'package:kit/kit_ui.dart'
     show
         AppNotice,
@@ -10,10 +17,12 @@ import 'package:kit/kit_ui.dart'
         KitStringsExtra,
         KitStringsScope,
         KitTheme,
+        MethodChannelTtsService,
         NoticeSeverity,
         SimpleMenuButton,
         SimpleMenuItem,
         TextActionButton,
+        showAppNotice,
         themedIcon,
         themedInsets,
         themedSpace;
@@ -24,6 +33,7 @@ import 'package:material_ui/material_ui.dart';
 import '../ai/ai_config.dart';
 import '../ai/ai_config_controller.dart';
 import '../chat/conversation_controller.dart';
+import '../chat/conversation_message.dart';
 import '../chat/document_import.dart';
 import '../chat/document_picker.dart';
 import '../i18n/dayget_strings.dart';
@@ -47,6 +57,7 @@ class ChatPage extends StatefulWidget {
     this.documentPicker,
     this.aiProviderName = 'AI',
     this.aiConfig,
+    this.ttsService,
   });
 
   final ConversationController controller;
@@ -62,6 +73,9 @@ class ChatPage extends StatefulWidget {
   /// AI 配置控制器（顶栏模型名 + 快速切换已配置模型；为 null 时不显示切换钮）。
   final AiConfigController? aiConfig;
 
+  /// 系统朗读服务；null 用底座 `MethodChannelTtsService`（`kit/tts` 通道）。
+  final TtsService? ttsService;
+
   @override
   State<ChatPage> createState() => ChatPageState();
 }
@@ -75,10 +89,16 @@ class ChatPageState extends State<ChatPage> {
   String? _focusMessageId;
   String? _focusAnnotationId;
   bool _questioning = false;
+  late final TtsPlayer _tts;
+  Timer? _copyTimer;
+  String? _copiedMessageId;
+  String? _editingMessageId;
 
   @override
   void initState() {
     super.initState();
+    _tts = TtsPlayer(widget.ttsService ?? const MethodChannelTtsService());
+    _tts.addListener(_handleTtsChanged);
     unawaited(widget.controller.load());
     unawaited(widget.consent.load());
     widget.availability.addListener(_handleAvailabilityChanged);
@@ -108,6 +128,9 @@ class ChatPageState extends State<ChatPage> {
   void dispose() {
     widget.availability.removeListener(_handleAvailabilityChanged);
     _consentSub?.cancel();
+    _copyTimer?.cancel();
+    _tts.removeListener(_handleTtsChanged);
+    _tts.dispose();
     _scroll.dispose();
     _input.dispose();
     super.dispose();
@@ -115,6 +138,129 @@ class ChatPageState extends State<ChatPage> {
 
   void _handleAvailabilityChanged() {
     if (mounted) setState(() {});
+  }
+
+  void _handleTtsChanged() {
+    if (mounted) setState(() {});
+  }
+
+  /// 停止朗读（离开对话页 / 切换对话 / 新建对话 / 页面销毁时调用）。
+  void stopSpeaking() {
+    unawaited(_tts.stop());
+  }
+
+  /// 外壳切走对话页 / 切换对话 / 新建对话时调用：停朗读并退出提问编辑态。
+  void leaveChatTransientState() {
+    unawaited(_tts.stop());
+    if (_editingMessageId != null && mounted) {
+      setState(() => _editingMessageId = null);
+    }
+  }
+
+  /// 复制整答：复制 Markdown 原文（保留格式），给短暂对勾 + 「已复制」反馈，
+  /// 不弹窗打断。
+  Future<void> _copyAnswer(ConversationMessage message) async {
+    try {
+      await Clipboard.setData(ClipboardData(text: message.text));
+    } catch (_) {
+      return;
+    }
+    if (!mounted) return;
+    _copyTimer?.cancel();
+    setState(() => _copiedMessageId = message.id);
+    _copyTimer = Timer(const Duration(milliseconds: 1600), () {
+      if (!mounted) return;
+      if (_copiedMessageId == message.id) {
+        setState(() => _copiedMessageId = null);
+      }
+    });
+  }
+
+  /// 朗读整答：点同一条开始 / 停止；开始读另一条时由 TtsPlayer 自动停上一条。
+  /// 文本去 Markdown 记号与跳过代码块、长文分段由底座 TtsPlayer 统一处理。
+  Future<void> _toggleSpeak(ConversationMessage message) async {
+    if (_tts.isSpeakingItem(message.id)) {
+      await _tts.stop();
+      return;
+    }
+    final s = DayGetStrings.of(context);
+    final appTag = Localizations.localeOf(context).toLanguageTag();
+    final languageTag = TtsLanguage.resolve(
+      message.text,
+      appLanguageTag: appTag,
+    );
+    try {
+      final started = await _tts.speak(
+        itemId: message.id,
+        text: message.text,
+        languageTag: languageTag,
+      );
+      if (!started && mounted) {
+        showAppNotice(context, message: s.ttsNothingToRead);
+      }
+    } on TtsUnavailableException {
+      if (mounted) showAppNotice(context, message: s.ttsUnavailable);
+    } catch (_) {
+      if (mounted) showAppNotice(context, message: s.ttsUnavailable);
+    }
+  }
+
+  /// 重新生成某条回答（或出错消息）：之后还有消息时先弹确认明示删除条数。
+  Future<void> _regenerate(ConversationMessage message) async {
+    if (widget.controller.busy) return;
+    final s = DayGetStrings.of(context);
+    unawaited(_tts.stop());
+    final after = widget.controller.messagesAfterCount(message.id);
+    if (after > 0) {
+      final confirmed = await ConfirmDialog.show(
+        context,
+        title: s.regenerateConfirmTitle,
+        message: s.regenerateConfirmMessage(after),
+        confirmText: s.regenerateAction,
+        dismissText: s.editCancelAction,
+        destructive: true,
+      );
+      if (!confirmed || !mounted) return;
+    }
+    if (message.role == MessageRole.error) {
+      await widget.controller.regenerateFailed(message.id);
+    } else {
+      await widget.controller.regenerateAnswer(message.id);
+    }
+  }
+
+  void _startEdit(ConversationMessage message) {
+    if (widget.controller.busy) return;
+    unawaited(_tts.stop());
+    setState(() => _editingMessageId = message.id);
+  }
+
+  void _cancelEdit() {
+    if (_editingMessageId == null) return;
+    setState(() => _editingMessageId = null);
+  }
+
+  /// 保存编辑后的提问：之后有消息时先弹确认明示删除条数，再截断并重答。
+  Future<void> _saveEdit(ConversationMessage message, String text) async {
+    final trimmed = text.trim();
+    if (trimmed.isEmpty || widget.controller.busy) return;
+    final s = DayGetStrings.of(context);
+    unawaited(_tts.stop());
+    final after = widget.controller.messagesAfterCount(message.id);
+    if (after > 0) {
+      final confirmed = await ConfirmDialog.show(
+        context,
+        title: s.editConfirmTitle,
+        message: s.editConfirmMessage(after),
+        confirmText: s.confirmEditAction,
+        dismissText: s.editCancelAction,
+        destructive: true,
+      );
+      if (!confirmed || !mounted) return;
+    }
+    if (!mounted) return;
+    setState(() => _editingMessageId = null);
+    await widget.controller.editQuestion(message.id, trimmed);
   }
 
   /// 首次使用 AI 前的同意弹窗：说明内容会发给 AI 服务。
@@ -173,6 +319,7 @@ class ChatPageState extends State<ChatPage> {
     if (text.isEmpty || widget.controller.busy) return;
     if (!await _ensureAiAvailable()) return;
     if (!mounted) return;
+    unawaited(_tts.stop());
     _input.clear();
     await widget.controller.send(text);
   }
@@ -221,6 +368,7 @@ class ChatPageState extends State<ChatPage> {
   /// 新建对话（顶栏新建图标）：外壳内走外壳回调（切到对话页并新建；
   /// 侧栏在旁自动刷新）；独立渲染时直接建新对话。
   void _newConversation() {
+    leaveChatTransientState();
     final shell = DayGetShellScope.maybeOf(context);
     if (shell != null) {
       shell.onNewConversation(null);
@@ -331,6 +479,16 @@ class ChatPageState extends State<ChatPage> {
         listenable: widget.controller,
         builder: (context, _) {
           final messages = widget.controller.messages;
+          // 正在朗读的回答已不在当前对话里（切了对话 / 被截断）：自动停。
+          final speakingId = _tts.state.itemId;
+          if (speakingId != null &&
+              !messages.any((m) => m.id == speakingId)) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted && _tts.isSpeakingItem(speakingId)) {
+                unawaited(_tts.stop());
+              }
+            });
+          }
           final availability = widget.availability.current;
           final showBanner = !availability.isAvailable;
           final busy = widget.controller.busy;
@@ -451,6 +609,21 @@ class ChatPageState extends State<ChatPage> {
                                         : null,
                                     onContinueAsk: _continueAsk,
                                     onQuestioningChanged: _setQuestioning,
+                                    editing:
+                                        _editingMessageId == message.id,
+                                    copied: _copiedMessageId == message.id,
+                                    speaking: _tts.isSpeakingItem(message.id),
+                                    onStartEdit: () => _startEdit(message),
+                                    onCancelEdit: _cancelEdit,
+                                    onSaveEdit: (text) => unawaited(
+                                      _saveEdit(message, text),
+                                    ),
+                                    onCopy: () =>
+                                        unawaited(_copyAnswer(message)),
+                                    onRegenerate: () =>
+                                        unawaited(_regenerate(message)),
+                                    onToggleSpeak: () =>
+                                        unawaited(_toggleSpeak(message)),
                                   ),
                                 ),
                             ],

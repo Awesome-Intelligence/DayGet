@@ -72,7 +72,7 @@ extension ConversationControllerConversations on ConversationController {
   }
 
   /// 标注提问的真实计数：还没答（有提问未回填答案）/ 已回答（有提问且已回填）。
-  /// 纯高亮不计；只统计可标注（已完成助手）消息上的标注。
+  /// 纯高亮不计；只统计可标注（已完成助手）消息上的标注与被截断回答上的快照。
   ({int pending, int answered}) get annotationQuestionCounts {
     var pending = 0;
     var answered = 0;
@@ -85,6 +85,14 @@ extension ConversationControllerConversations on ConversationController {
         } else {
           pending++;
         }
+      }
+    }
+    for (final detached in _detached) {
+      if (!detached.hasQuestion) continue;
+      if (detached.answerText != null) {
+        answered++;
+      } else {
+        pending++;
       }
     }
     return (pending: pending, answered: answered);
@@ -132,6 +140,7 @@ extension ConversationControllerConversations on ConversationController {
     } catch (_) {
       // 存储删除失败不拦界面：至少从内存移除，避免删了还在列表里。
     }
+    await _deleteDetachedForConversation(id);
     _conversations.removeAt(index);
     if (id == _currentConversationId) {
       _messages.clear();

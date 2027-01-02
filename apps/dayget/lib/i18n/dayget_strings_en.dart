@@ -469,4 +469,43 @@ class _EnDayGetStrings extends DayGetStrings {
   @override
   String get deleteConversationConfirmMessage =>
       'All messages, annotations and reference material in this conversation will be permanently deleted. This cannot be undone.';
+
+  @override
+  String get copyAnswerAction => 'Copy answer';
+  @override
+  String get copiedFeedback => 'Copied';
+  @override
+  String get regenerateAction => 'Regenerate';
+  @override
+  String get readAloudAction => 'Read aloud';
+  @override
+  String get stopAloudAction => 'Stop reading';
+  @override
+  String get speakingIndicator => 'Reading aloud…';
+  @override
+  String get ttsNothingToRead => 'Nothing in this answer can be read aloud';
+  @override
+  String get ttsUnavailable => 'System read-aloud is not available on this device';
+  @override
+  String get editQuestionAction => 'Edit question';
+  @override
+  String get editQuestionHint => 'Edit your question';
+  @override
+  String get editCancelAction => 'Cancel';
+  @override
+  String get editSaveAction => 'Save & answer';
+  @override
+  String get regenerateConfirmTitle => 'Regenerate this answer?';
+  @override
+  String regenerateConfirmMessage(int count) =>
+      'The $count message(s) after this answer will be deleted, then it will be regenerated.';
+  @override
+  String get editConfirmTitle => 'Save and answer again?';
+  @override
+  String editConfirmMessage(int count) =>
+      'The $count message(s) after this question will be deleted, then it will be answered again.';
+  @override
+  String get confirmEditAction => 'Delete & answer';
+  @override
+  String get detachedSourceMissing => 'Source answer deleted';
 }

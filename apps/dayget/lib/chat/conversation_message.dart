@@ -26,6 +26,7 @@ class ConversationMessage {
     this.createdAt,
     this.readAnnotationIds = const <String>{},
     this.conversationId = legacyConversationId,
+    this.referenceDocumentId,
   });
 
   /// 旧单对话数据的默认归属 id（迁移口径：无字段的旧消息全部归入它）。
@@ -80,6 +81,13 @@ class ConversationMessage {
   /// 所属对话 id；旧数据无此字段时为 [legacyConversationId]。
   final String conversationId;
 
+  /// 用户提问发送时附带的参考资料（文档消息）id。
+  ///
+  /// 重新生成 / 编辑提问重答时据此找回同一份附件上下文（文档消息此时
+  /// `documentActive` 已为 false）；旧数据没有该字段，回退到提问前最近的
+  /// 文档消息，避免静默丢附件。
+  final String? referenceDocumentId;
+
   bool get isAssistant => role == MessageRole.assistant;
 
   /// 只有已完成且正文非空的助手消息可以标注。
@@ -106,6 +114,7 @@ class ConversationMessage {
     DateTime? createdAt,
     Set<String>? readAnnotationIds,
     String? conversationId,
+    String? referenceDocumentId,
   }) {
     return ConversationMessage(
       id: id,
@@ -123,6 +132,7 @@ class ConversationMessage {
       createdAt: createdAt ?? this.createdAt,
       readAnnotationIds: readAnnotationIds ?? this.readAnnotationIds,
       conversationId: conversationId ?? this.conversationId,
+      referenceDocumentId: referenceDocumentId ?? this.referenceDocumentId,
     );
   }
 }

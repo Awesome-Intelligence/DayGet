@@ -400,4 +400,43 @@ class _ZhHantDayGetStrings extends _ZhDayGetStrings {
   @override
   String get deleteConversationConfirmMessage =>
       '將刪除此對話的全部訊息、標註與參考資料，不可復原。';
+
+  @override
+  String get copyAnswerAction => '複製整答';
+  @override
+  String get copiedFeedback => '已複製';
+  @override
+  String get regenerateAction => '重新產生';
+  @override
+  String get readAloudAction => '朗讀';
+  @override
+  String get stopAloudAction => '停止朗讀';
+  @override
+  String get speakingIndicator => '朗讀中…';
+  @override
+  String get ttsNothingToRead => '這則回答沒有可朗讀的文字';
+  @override
+  String get ttsUnavailable => '目前裝置不支援系統朗讀';
+  @override
+  String get editQuestionAction => '編輯提問';
+  @override
+  String get editQuestionHint => '修改你的提問';
+  @override
+  String get editCancelAction => '取消';
+  @override
+  String get editSaveAction => '儲存並重答';
+  @override
+  String get regenerateConfirmTitle => '重新產生這則回答？';
+  @override
+  String regenerateConfirmMessage(int count) =>
+      '將刪除這則回答之後的 $count 則訊息，然後重新產生。';
+  @override
+  String get editConfirmTitle => '儲存並重答？';
+  @override
+  String editConfirmMessage(int count) =>
+      '此提問之後的 $count 則訊息將被刪除，然後依新提問重新作答。';
+  @override
+  String get confirmEditAction => '刪除並重答';
+  @override
+  String get detachedSourceMissing => '來源回答已刪除';
 }

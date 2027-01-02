@@ -432,4 +432,43 @@ class _JaDayGetStrings extends DayGetStrings {
   @override
   String get deleteConversationConfirmMessage =>
       'この会話のメッセージ・注釈・参考資料がすべて削除され、元に戻せません。';
+
+  @override
+  String get copyAnswerAction => '回答をコピー';
+  @override
+  String get copiedFeedback => 'コピーしました';
+  @override
+  String get regenerateAction => '再生成';
+  @override
+  String get readAloudAction => '読み上げ';
+  @override
+  String get stopAloudAction => '読み上げを停止';
+  @override
+  String get speakingIndicator => '読み上げ中…';
+  @override
+  String get ttsNothingToRead => 'この回答には読み上げられるテキストがありません';
+  @override
+  String get ttsUnavailable => 'この端末ではシステム読み上げを利用できません';
+  @override
+  String get editQuestionAction => '質問を編集';
+  @override
+  String get editQuestionHint => '質問を編集';
+  @override
+  String get editCancelAction => 'キャンセル';
+  @override
+  String get editSaveAction => '保存して再回答';
+  @override
+  String get regenerateConfirmTitle => 'この回答を再生成しますか？';
+  @override
+  String regenerateConfirmMessage(int count) =>
+      'この回答より後の $count 件のメッセージを削除してから再生成します。';
+  @override
+  String get editConfirmTitle => '保存して再回答しますか？';
+  @override
+  String editConfirmMessage(int count) =>
+      'この質問より後の $count 件のメッセージを削除し、新しい質問で再回答します。';
+  @override
+  String get confirmEditAction => '削除して再回答';
+  @override
+  String get detachedSourceMissing => '元の回答は削除されました';
 }

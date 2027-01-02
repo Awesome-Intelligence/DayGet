@@ -2,7 +2,13 @@ import 'dart:async';
 import 'dart:io' show Platform;
 
 import 'package:kit/kit.dart'
-    show AppLanguage, AppSettings, MemoryStorageBackend, StorageBackend, ThemeStyle;
+    show
+        AppLanguage,
+        AppSettings,
+        MemoryStorageBackend,
+        StorageBackend,
+        ThemeStyle,
+        TtsService;
 import 'package:kit/kit_ui.dart'
     show
         KitAdaptiveShell,
@@ -92,6 +98,7 @@ class DayGetApp extends StatefulWidget {
     this.aiKeyStore,
     this.connectionTester,
     this.runtimeBuilder,
+    this.ttsService,
   });
 
   /// `'home'` / `'settings'` / `'chat'`（见 [appInitialRoute]）。
@@ -127,6 +134,9 @@ class DayGetApp extends StatefulWidget {
 
   /// 按 AI 配置造运行时的测试注入点；null 用底座 `createAgentRuntime`。
   final AgentRuntime Function(AiConfig config, String apiKey)? runtimeBuilder;
+
+  /// 系统朗读服务测试注入点；null 用底座 `MethodChannelTtsService`。
+  final TtsService? ttsService;
 
   @override
   State<DayGetApp> createState() => _DayGetAppState();
@@ -290,6 +300,7 @@ class _DayGetAppState extends State<DayGetApp> {
       availability: _availability,
       aiConfig: _aiConfig,
       documentPicker: widget.documentPicker,
+      ttsService: widget.ttsService,
       desktopKeyStorageNotice: _desktopKeyNotice,
       storageMemoryNotice: !_storage.persistent,
     );
@@ -316,6 +327,7 @@ class DayGetAppShell extends StatelessWidget {
     this.availability,
     this.aiConfig,
     this.documentPicker,
+    this.ttsService,
     this.desktopKeyStorageNotice = false,
     this.storageMemoryNotice = false,
   });
@@ -337,6 +349,7 @@ class DayGetAppShell extends StatelessWidget {
   /// 设置页 AI 配置控制器（可空：仅外壳测试时可省略）。
   final AiConfigController? aiConfig;
   final DocumentPicker? documentPicker;
+  final TtsService? ttsService;
 
   /// 桌面端安全存储未接入（key 仅内存暂存）时在设置页展示提示。
   final bool desktopKeyStorageNotice;
@@ -356,6 +369,7 @@ class DayGetAppShell extends StatelessWidget {
       availability: availability,
       aiConfig: aiConfig,
       documentPicker: documentPicker,
+      ttsService: ttsService,
       desktopKeyStorageNotice: desktopKeyStorageNotice,
       storageMemoryNotice: storageMemoryNotice,
     );
@@ -379,6 +393,7 @@ class _DayGetShell extends StatefulWidget {
     this.availability,
     this.documentPicker,
     this.aiConfig,
+    this.ttsService,
     required this.desktopKeyStorageNotice,
     required this.storageMemoryNotice,
   });
@@ -394,6 +409,7 @@ class _DayGetShell extends StatefulWidget {
   final AiAvailabilityController? availability;
   final AiConfigController? aiConfig;
   final DocumentPicker? documentPicker;
+  final TtsService? ttsService;
   final bool desktopKeyStorageNotice;
   final bool storageMemoryNotice;
 
@@ -424,6 +440,10 @@ class _DayGetShellState extends State<_DayGetShell> {
 
   void _select(DayGetSection next, {bool recordHistory = true}) {
     if (next == _section) return;
+    if (_section == DayGetSection.chat && next != DayGetSection.chat) {
+      // 离开对话页：停止朗读并退出提问编辑态（只影响瞬时状态，不动数据）。
+      _chatKey.currentState?.leaveChatTransientState();
+    }
     if (recordHistory) _history.add(_section);
     setState(() => _section = next);
   }
@@ -442,6 +462,7 @@ class _DayGetShellState extends State<_DayGetShell> {
   bool get _canGoBack => _history.isNotEmpty || _section != DayGetSection.home;
 
   void _jumpToAnnotation(String messageId, String annotationId) {
+    _chatKey.currentState?.stopSpeaking();
     _select(DayGetSection.chat, recordHistory: false);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _chatKey.currentState?.jumpToAnnotation(messageId, annotationId);
@@ -460,6 +481,7 @@ class _DayGetShellState extends State<_DayGetShell> {
   void _openConversation(String id) {
     final chat = widget.chat;
     if (chat == null) return;
+    _chatKey.currentState?.leaveChatTransientState();
     chat.switchConversation(id);
     _select(DayGetSection.chat);
   }
@@ -468,6 +490,7 @@ class _DayGetShellState extends State<_DayGetShell> {
   void _startNewConversation(String? question) {
     final chat = widget.chat;
     if (chat == null) return;
+    _chatKey.currentState?.leaveChatTransientState();
     if (!chat.busy) chat.newConversation();
     _select(DayGetSection.chat);
     if (question == null || question.trim().isEmpty) return;
@@ -572,6 +595,7 @@ class _DayGetShellState extends State<_DayGetShell> {
                       aiProviderName:
                           widget.aiConfig?.config.providerLabel ?? 'AI',
                       aiConfig: widget.aiConfig,
+                      ttsService: widget.ttsService,
                     )
                   else
                     const SizedBox.shrink(),

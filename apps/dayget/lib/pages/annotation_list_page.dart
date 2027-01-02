@@ -17,6 +17,7 @@ import '../chat/annotation.dart';
 import '../chat/conversation_controller.dart';
 import '../chat/conversation_message.dart';
 import '../chat/conversation_topic.dart';
+import '../chat/detached_annotation.dart';
 import '../i18n/dayget_strings.dart';
 import '../shell/dayget_shell_scope.dart';
 import '../widgets/annotation_common.dart';
@@ -51,6 +52,7 @@ class AnnotationListPage extends StatefulWidget {
 
 class _AnnotationListPageState extends State<AnnotationListPage> {
   final Set<String> _expandedIds = <String>{};
+  final Set<String> _expandedDetachedIds = <String>{};
   bool _onlyUnanswered = false;
   bool _deleteHintVisible = true;
 
@@ -81,6 +83,33 @@ class _AnnotationListPageState extends State<AnnotationListPage> {
     final ok = await confirmDeleteAnnotation(context);
     if (!ok || !mounted) return;
     _delete(entry.message.id, entry.annotation.id);
+  }
+
+  void _toggleDetached(DetachedAnnotation detached) {
+    final id = detached.annotation.id;
+    setState(() {
+      if (!_expandedDetachedIds.remove(id)) _expandedDetachedIds.add(id);
+    });
+  }
+
+  void _deleteDetached(DetachedAnnotation detached) {
+    unawaited(widget.controller.removeDetachedAnnotation(detached.key));
+    setState(() {
+      _expandedDetachedIds.remove(detached.annotation.id);
+      _deleteHintVisible = false;
+    });
+  }
+
+  Future<void> _confirmDeleteDetached(DetachedAnnotation detached) async {
+    final ok = await confirmDeleteAnnotation(context);
+    if (!ok || !mounted) return;
+    _deleteDetached(detached);
+  }
+
+  AnnotationStatusKind _detachedStatus(DetachedAnnotation detached) {
+    if (!detached.hasQuestion) return AnnotationStatusKind.highlightOnly;
+    if (detached.answerText == null) return AnnotationStatusKind.unanswered;
+    return AnnotationStatusKind.read;
   }
 
   /// 长按菜单：删除标注（二次确认）/ 取消。
@@ -214,6 +243,9 @@ class _AnnotationListPageState extends State<AnnotationListPage> {
                 final groups = _onlyUnanswered
                     ? _filterUnanswered(data.groups)
                     : data.groups;
+                final detachedGroups = _onlyUnanswered
+                    ? _filterDetachedUnanswered(data.detachedGroups)
+                    : data.detachedGroups;
                 return CustomScrollView(
                   slivers: [
                     SliverPadding(
@@ -244,7 +276,27 @@ class _AnnotationListPageState extends State<AnnotationListPage> {
                               SizedBox(height: themedSpace(context, 8)),
                             ],
                           ],
-                          if (groups.isEmpty)
+                          for (final group in detachedGroups) ...[
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(4, 8, 4, 6),
+                              child: Text(
+                                _detachedGroupLabel(group),
+                                key: ValueKey(
+                                  'detached-group-${group.messageId}',
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: tokens.textTheme.labelMedium?.copyWith(
+                                  color: tokens.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                            for (final detached in group.entries) ...[
+                              _buildDetachedCard(detached),
+                              SizedBox(height: themedSpace(context, 8)),
+                            ],
+                          ],
+                          if (groups.isEmpty && detachedGroups.isEmpty)
                             Padding(
                               padding: const EdgeInsets.symmetric(vertical: 24),
                               child: Text(
@@ -356,24 +408,59 @@ class _AnnotationListPageState extends State<AnnotationListPage> {
     );
   }
 
-  String _groupLabel(ConversationMessage message) {
+  String _sourceDateLabel(DateTime? created) {
+    if (created == null) return '';
     final s = DayGetStrings.of(context);
-    final topic = conversationTopicFor(widget.controller.allMessages, message);
-    final source = topic ?? s.conversationSource(message.seq);
-    final created = message.createdAt;
-    if (created == null) return source;
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final day = DateTime(created.year, created.month, created.day);
     final diff = today.difference(day).inDays;
-    final date = diff == 0
+    return diff == 0
         ? s.todayLabel
         : diff == 1
         ? s.yesterdayLabel
         : '${created.year.toString().padLeft(4, '0')}-'
               '${created.month.toString().padLeft(2, '0')}-'
               '${created.day.toString().padLeft(2, '0')}';
-    return '$date · $source';
+  }
+
+  String _groupLabel(ConversationMessage message) {
+    final s = DayGetStrings.of(context);
+    final topic = conversationTopicFor(widget.controller.allMessages, message);
+    final source = topic ?? s.conversationSource(message.seq);
+    final date = _sourceDateLabel(message.createdAt);
+    return date.isEmpty ? source : '$date · $source';
+  }
+
+  String _detachedGroupLabel(_DetachedGroup group) {
+    final s = DayGetStrings.of(context);
+    final first = group.entries.first;
+    final topic = first.topic?.trim() ?? '';
+    final source = topic.isNotEmpty
+        ? topic
+        : s.conversationSource(first.messageSeq);
+    final date = _sourceDateLabel(first.createdAt);
+    return date.isEmpty ? source : '$date · $source';
+  }
+
+  Widget _buildDetachedCard(DetachedAnnotation detached) {
+    final id = detached.annotation.id;
+    return Dismissible(
+      key: ValueKey('detached-dismiss-${detached.key}'),
+      direction: DismissDirection.endToStart,
+      onDismissed: (_) => _deleteDetached(detached),
+      background: SwipeDeleteBackground(
+        key: ValueKey('detached-swipe-delete-${detached.key}'),
+      ),
+      child: DetachedAnnotationCard(
+        key: ValueKey('detached-item-${detached.key}'),
+        annotation: detached,
+        expanded: _expandedDetachedIds.contains(id),
+        status: _detachedStatus(detached),
+        onToggle: () => _toggleDetached(detached),
+        onLongPress: () => unawaited(_confirmDeleteDetached(detached)),
+      ),
+    );
   }
 
   bool _hasEntries(ConversationMessage message) =>
@@ -412,8 +499,28 @@ class _AnnotationListPageState extends State<AnnotationListPage> {
       }
       groups.add(_AnnotationGroup(message: message, entries: entries));
     }
+    // 被截断回答上的标注快照：按原回答消息分组，展示快照并标「来源回答已删除」。
+    final detachedGroups = <_DetachedGroup>[];
+    final byMessage = <String, _DetachedGroup>{};
+    for (final detached in widget.controller.detachedAnnotations) {
+      final group = byMessage.putIfAbsent(detached.messageId, () {
+        final created = _DetachedGroup(messageId: detached.messageId);
+        detachedGroups.add(created);
+        return created;
+      });
+      group.entries.add(detached);
+      total++;
+      if (!detached.hasQuestion) {
+        highlights++;
+      } else if (detached.answerText != null) {
+        answered++;
+      } else {
+        unanswered++;
+      }
+    }
     return _ListData(
       groups: groups,
+      detachedGroups: detachedGroups,
       total: total,
       answered: answered,
       unanswered: unanswered,
@@ -434,11 +541,26 @@ class _AnnotationListPageState extends State<AnnotationListPage> {
     }
     return out;
   }
+
+  List<_DetachedGroup> _filterDetachedUnanswered(List<_DetachedGroup> groups) {
+    final out = <_DetachedGroup>[];
+    for (final group in groups) {
+      final entries = [
+        for (final entry in group.entries)
+          if (entry.hasQuestion && entry.answerText == null) entry,
+      ];
+      if (entries.isNotEmpty) {
+        out.add(_DetachedGroup(messageId: group.messageId)..entries.addAll(entries));
+      }
+    }
+    return out;
+  }
 }
 
 class _ListData {
   const _ListData({
     required this.groups,
+    required this.detachedGroups,
     required this.total,
     required this.answered,
     required this.unanswered,
@@ -446,6 +568,7 @@ class _ListData {
   });
 
   final List<_AnnotationGroup> groups;
+  final List<_DetachedGroup> detachedGroups;
   final int total;
   final int answered;
   final int unanswered;
@@ -457,6 +580,14 @@ class _AnnotationGroup {
 
   final ConversationMessage message;
   final List<_AnnotationEntry> entries;
+}
+
+/// 同一原回答（已删除）上的一组标注快照。
+class _DetachedGroup {
+  _DetachedGroup({required this.messageId});
+
+  final String messageId;
+  final List<DetachedAnnotation> entries = <DetachedAnnotation>[];
 }
 
 class _AnnotationEntry {

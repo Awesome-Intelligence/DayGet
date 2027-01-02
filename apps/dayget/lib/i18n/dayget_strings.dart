@@ -244,6 +244,28 @@ abstract class DayGetStrings extends AppStrings {
   String get renameConversation;
   String get deleteConversationConfirmTitle;
   String get deleteConversationConfirmMessage;
+
+  // 整答操作行（复制 / 重新生成 / 朗读）与提问编辑
+  String get copyAnswerAction;
+  String get copiedFeedback;
+  String get regenerateAction;
+  String get readAloudAction;
+  String get stopAloudAction;
+  String get speakingIndicator;
+  String get ttsNothingToRead;
+  String get ttsUnavailable;
+  String get editQuestionAction;
+  String get editQuestionHint;
+  String get editCancelAction;
+  String get editSaveAction;
+  String get regenerateConfirmTitle;
+  String regenerateConfirmMessage(int count);
+  String get editConfirmTitle;
+  String editConfirmMessage(int count);
+  String get confirmEditAction;
+
+  // 被截断回答上的标注快照
+  String get detachedSourceMissing;
 }
 
 class _ZhDayGetStrings extends DayGetStrings {
@@ -674,4 +696,43 @@ class _ZhDayGetStrings extends DayGetStrings {
   @override
   String get deleteConversationConfirmMessage =>
       '将删除该对话的全部消息、标注与参考资料，不可恢复。';
+
+  @override
+  String get copyAnswerAction => '复制整答';
+  @override
+  String get copiedFeedback => '已复制';
+  @override
+  String get regenerateAction => '重新生成';
+  @override
+  String get readAloudAction => '朗读';
+  @override
+  String get stopAloudAction => '停止朗读';
+  @override
+  String get speakingIndicator => '正在朗读…';
+  @override
+  String get ttsNothingToRead => '这条回答没有可朗读的文字';
+  @override
+  String get ttsUnavailable => '当前设备不支持系统朗读';
+  @override
+  String get editQuestionAction => '编辑提问';
+  @override
+  String get editQuestionHint => '修改你的提问';
+  @override
+  String get editCancelAction => '取消';
+  @override
+  String get editSaveAction => '保存并重答';
+  @override
+  String get regenerateConfirmTitle => '重新生成这条回答？';
+  @override
+  String regenerateConfirmMessage(int count) =>
+      '将删除这条回答之后的 $count 条消息，然后重新生成。';
+  @override
+  String get editConfirmTitle => '保存并重答？';
+  @override
+  String editConfirmMessage(int count) =>
+      '此提问之后的 $count 条消息将被删除，然后按新提问重新作答。';
+  @override
+  String get confirmEditAction => '删除并重答';
+  @override
+  String get detachedSourceMissing => '来源回答已删除';
 }
