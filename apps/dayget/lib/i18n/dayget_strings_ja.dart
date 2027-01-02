@@ -590,5 +590,8 @@ class _JaDayGetStrings extends DayGetStrings {
   String get podcastNotReady => 'このポッドキャストはまだ準備できていません。生成が完了すると再生できます';
   @override
   String get podcastProgressLabel => '再生の進捗';
+  @override
+  String get podcastNotificationDeniedNotice =>
+      '通知の権限がオフです：再生はそのまま使えますが、メディアコントロールが通知バーやロック画面に表示されない場合があります';
 
 }

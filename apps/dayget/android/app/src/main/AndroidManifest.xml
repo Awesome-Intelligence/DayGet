@@ -3,6 +3,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
+    <!-- Android 13+ 通知运行时权限：MediaStyle 播放通知与锁屏/控制中心媒体卡片需要它；
+         未授权时前台服务照常运行、播放不受影响（首次开播时经 dayget/notifications 请求）。 -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <application
         android:label="DayGet"
         android:name="${applicationName}"

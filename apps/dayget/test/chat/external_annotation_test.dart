@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:dayget/chat/annotation.dart';
 import 'package:dayget/chat/conversation_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:kit/kit.dart' show JsonCodec, MemoryEntityStore;
+import 'package:kit/kit.dart'
+    show EntityStore, JsonCodec, MemoryEntityStore, StoredEntity;
 import 'package:kit_agent/kit_agent.dart';
 
 /// 批问回包替身：按提示词里的 annotationId 逐条回答，并记录收到的历史。
@@ -40,6 +42,62 @@ class _CaptureSession implements AgentSession {
 }
 
 const String _manuscript = '第一句文稿。\n第二句文稿。';
+
+/// 模拟真实启动竞态（§8.7）：`loadAll` 先把当时的磁盘快照读出来，再卡在返回前；
+/// 期间登记并落盘的外部文档不会出现在这份快照里。
+class _SnapshotDelayStore implements EntityStore {
+  _SnapshotDelayStore(this._inner);
+
+  final MemoryEntityStore _inner;
+  Completer<void>? gate;
+
+  @override
+  Future<List<StoredEntity>> loadAll(String subdir) async {
+    final snapshot = await _inner.loadAll(subdir);
+    final pending = gate;
+    if (pending != null) await pending.future;
+    return snapshot;
+  }
+
+  @override
+  Future<void> write(String subdir, StoredEntity entity) =>
+      _inner.write(subdir, entity);
+
+  @override
+  Future<StoredEntity?> read(String subdir, String entityId) =>
+      _inner.read(subdir, entityId);
+
+  @override
+  Future<bool> delete(String subdir, String entityId) =>
+      _inner.delete(subdir, entityId);
+
+  @override
+  Future<bool> deleteFile(String subdir, String filename) =>
+      _inner.deleteFile(subdir, filename);
+
+  @override
+  Future<List<String>> listIds(String subdir) => _inner.listIds(subdir);
+
+  @override
+  Future<List<String>> listBinaryFilenames(String subdir) =>
+      _inner.listBinaryFilenames(subdir);
+
+  @override
+  Future<void> writeBinary(
+    String subdir,
+    String filename,
+    List<int> bytes,
+    String mimeType,
+  ) => _inner.writeBinary(subdir, filename, bytes, mimeType);
+
+  @override
+  Future<List<int>?> readBinary(String subdir, String filename) =>
+      _inner.readBinary(subdir, filename);
+
+  @override
+  String? imageUri(String subdir, String filename) =>
+      _inner.imageUri(subdir, filename);
+}
 
 void main() {
   test('外部文档（播客文稿）复用标注/批问管线：不进对话列表/标注计数，标注与答案随仓库落盘', () async {
@@ -171,5 +229,40 @@ void main() {
     );
     await fresh.load();
     expect(fresh.externalMessage(message.id), isNull);
+  });
+
+  test('启动竞态（§8.7）：load 还没读完盘就登记外部文档，不被 _groupConversations 清掉', () async {
+    final inner = MemoryEntityStore(const JsonCodec());
+    final store = _SnapshotDelayStore(inner)..gate = Completer<void>();
+    final controller = ConversationController(
+      runtime: _CaptureRuntime(),
+      store: store,
+    );
+    // app.dart 启动时是 unawaited(_chat.load())：不等待加载完成。
+    final loading = controller.load();
+    // 极快进入播放页：ensureExternalDocument 先于 load 完成被调用。
+    final registering = controller.ensureExternalDocument(
+      messageId: 'ext-podcast-race',
+      conversationId: 'ext:podcast:race',
+      text: _manuscript,
+      createdAt: DateTime(2027, 1, 2),
+    );
+    // 让出事件循环：loadAll 已抓到空快照、正卡在 gate 前。
+    await Future<void>.delayed(Duration.zero);
+    expect(controller.loaded, isFalse);
+    store.gate!.complete();
+    await loading;
+    final message = await registering;
+    expect(controller.loaded, isTrue);
+    expect(controller.externalMessage('ext-podcast-race'), isNotNull);
+    expect(controller.externalMessage('ext-podcast-race')!.id, message.id);
+    expect(message.document.plainText, _manuscript);
+    // 重启读盘仍能恢复（磁盘记录完整）。
+    final restarted = ConversationController(
+      runtime: _CaptureRuntime(),
+      store: inner,
+    );
+    await restarted.load();
+    expect(restarted.externalMessage('ext-podcast-race'), isNotNull);
   });
 }

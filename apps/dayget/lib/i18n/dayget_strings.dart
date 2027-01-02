@@ -324,6 +324,8 @@ abstract class DayGetStrings extends AppStrings {
   String get podcastAndroidPauseNote;
   String get podcastNotReady;
   String get podcastProgressLabel;
+  // 播客（批 4：Android 13+ 缺通知权限时的降级提示，只弹一次）
+  String get podcastNotificationDeniedNotice;
 
 }
 

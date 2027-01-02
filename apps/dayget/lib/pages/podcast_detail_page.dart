@@ -33,6 +33,7 @@ import '../i18n/dayget_strings.dart';
 import '../podcast/podcast_format.dart';
 import '../podcast/podcast_library_controller.dart';
 import '../podcast/podcast_playback_controller.dart';
+import '../podcast/playback_notification_permission.dart';
 import '../widgets/annotatable_text.dart';
 import '../widgets/annotated_answer.dart';
 import '../widgets/conversation_time.dart';
@@ -95,6 +96,9 @@ class _PodcastDetailPageState extends State<PodcastDetailPage> {
   int? _dragIndex;
   int? _lastAutoScrolledIndex;
   DateTime? _lastUserScrollAt;
+  final PlaybackNotificationPermission _notificationPermission =
+      PlaybackNotificationPermission();
+  bool _notificationNoticeShown = false;
 
   static const Duration _userScrollLock = Duration(seconds: 4);
 
@@ -204,7 +208,24 @@ class _PodcastDetailPageState extends State<PodcastDetailPage> {
     if (_resumeNoticeVisible) {
       setState(() => _resumeNoticeVisible = false);
     }
+    if (!playback.isPlaying) {
+      // 首次开播：Android 13+ 未授权时弹一次通知权限（不阻塞播放，拒绝只
+      // 降级为无通知栏/锁屏媒体控件并提示一次）。
+      unawaited(_ensureNotificationPermission());
+    }
     await playback.toggle();
+  }
+
+  Future<void> _ensureNotificationPermission() async {
+    final result = await _notificationPermission.ensureOnFirstPlay();
+    if (!mounted || _notificationNoticeShown) return;
+    if (result == PlaybackNotificationPermissionResult.denied) {
+      _notificationNoticeShown = true;
+      showAppNotice(
+        context,
+        message: DayGetStrings.of(context).podcastNotificationDeniedNotice,
+      );
+    }
   }
 
   Future<void> _previous() async {

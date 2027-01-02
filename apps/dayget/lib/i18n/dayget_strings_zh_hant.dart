@@ -556,5 +556,8 @@ class _ZhHantDayGetStrings extends _ZhDayGetStrings {
   String get podcastNotReady => '這期播客還沒準備好，完整生成後才能播放';
   @override
   String get podcastProgressLabel => '播放進度';
+  @override
+  String get podcastNotificationDeniedNotice =>
+      '未開啟通知權限：播放不受影響，媒體控制可能不會顯示在通知列或鎖定畫面';
 
 }

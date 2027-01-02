@@ -1,8 +1,11 @@
 package com.awesomeintelligence.dayget
 
+import android.Manifest
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.provider.OpenableColumns
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
@@ -18,6 +21,7 @@ import javax.crypto.spec.GCMParameterSpec
 
 class MainActivity : FlutterActivity() {
     private var pendingPickResult: MethodChannel.Result? = null
+    private var pendingNotificationPermissionResult: MethodChannel.Result? = null
 
     // 系统朗读（底座 kit/tts 通道）：整答朗读（speak/stop）+ 播客级逐句队列
     // （engine.*），由合入的 TtsEngineAdapter 承载（音频焦点 / MediaSession /
@@ -28,6 +32,15 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         val messenger = flutterEngine.dartExecutor.binaryMessenger
         ttsAdapter = TtsEngineAdapter(applicationContext, messenger)
+        // 播客播放通知权限（Android 13+ POST_NOTIFICATIONS）：
+        // 首次开播时由 Dart 侧调用；未授权且此前没问过才弹系统授权框。
+        MethodChannel(messenger, "dayget/notifications")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "ensureNotificationPermission" -> ensureNotificationPermission(result)
+                    else -> result.notImplemented()
+                }
+            }
         // 文件导入：SAF 选文档读出文件名与原始字节，格式/解析判断留给 Dart 层。
         MethodChannel(messenger, "dayget/document")
             .setMethodCallHandler { call, result ->
@@ -74,6 +87,58 @@ class MainActivity : FlutterActivity() {
                     result.error("secure_store_failed", e.message, null)
                 }
             }
+    }
+
+    /// Android 13+（API 33）POST_NOTIFICATIONS 运行时请求：
+    /// - API < 33 或已授权 → `granted`；
+    /// - 此前问过且被拒 → `denied`（不再反复弹；用户可去系统设置里开，届时
+    ///   本方法直接返回 `granted`）；
+    /// - 首次且未授权 → 弹一次系统授权框，结果经 onRequestPermissionsResult 返回；
+    ///   授权成功时若队列正在播/暂停，立刻补发一次前台通知（授权前已入队的通知
+    ///   被系统拦截，不补发要等下一次队列开始才出现）。
+    private fun ensureNotificationPermission(result: MethodChannel.Result) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            result.success("granted")
+            return
+        }
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            result.success("granted")
+            return
+        }
+        val prefs = getSharedPreferences(PREFS_NOTIFICATIONS, Context.MODE_PRIVATE)
+        if (prefs.getBoolean(KEY_NOTIFICATION_ASKED, false)) {
+            result.success("denied")
+            return
+        }
+        if (pendingNotificationPermissionResult != null) {
+            result.success("pending")
+            return
+        }
+        pendingNotificationPermissionResult = result
+        prefs.edit().putBoolean(KEY_NOTIFICATION_ASKED, true).apply()
+        requestPermissions(
+            arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+            REQUEST_NOTIFICATION_PERMISSION,
+        )
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != REQUEST_NOTIFICATION_PERMISSION) return
+        val granted = grantResults.isNotEmpty() &&
+            grantResults[0] == PackageManager.PERMISSION_GRANTED
+        val pending = pendingNotificationPermissionResult
+        pendingNotificationPermissionResult = null
+        if (granted) {
+            ttsAdapter?.refreshPlaybackNotification()
+        }
+        pending?.success(if (granted) "granted" else "denied")
     }
 
     private fun secureKey(): SecretKey {
@@ -175,6 +240,9 @@ class MainActivity : FlutterActivity() {
 
     companion object {
         private const val REQUEST_PICK_DOCUMENT = 2001
+        private const val REQUEST_NOTIFICATION_PERMISSION = 2002
+        private const val PREFS_NOTIFICATIONS = "dayget_notifications"
+        private const val KEY_NOTIFICATION_ASKED = "post_notifications_asked"
         private const val SECURE_PREFS = "dayget_secure_store"
         private const val KEYSTORE_ALIAS = "dayget_ai_key_wrap"
         private const val KEY_ALIAS = "ai_api_key"

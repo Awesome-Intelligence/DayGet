@@ -28,6 +28,10 @@ extension ConversationControllerExternal on ConversationController {
     required String text,
     DateTime? createdAt,
   }) async {
+    // 启动时 `unawaited(_chat.load())` 可能还没读完盘：先等历史恢复完成，
+    // 避免刚登记的外部文档被 `_load → _groupConversations` 的 `_external.clear()`
+    // 从内存里清掉（磁盘仍在，但播放页会退化成无标注能力的纯文本）。
+    await load();
     final fullConversationId =
         conversationId.startsWith(kExternalConversationPrefix)
         ? conversationId

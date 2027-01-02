@@ -7,6 +7,7 @@ import 'package:dayget/i18n/dayget_strings.dart';
 import 'package:dayget/podcast/podcast_progress_store.dart';
 import 'package:dayget/podcast/podcast_storage.dart';
 import 'package:flutter/gestures.dart' show TapGestureRecognizer;
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kit/kit.dart'
     show
@@ -692,5 +693,70 @@ void main() {
     ]);
     expect(harness.engine.queues.last.title, '第二期播客');
     expect(harness.engine.stopCalls, greaterThanOrEqualTo(stopsAfterLeave));
+  });
+
+  testWidgets('首次开播请求通知权限一次；拒绝仍可播放、只提示一次降级、再播不再请求', (tester) async {
+    const notificationsChannel = MethodChannel('dayget/notifications');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    var calls = 0;
+    messenger.setMockMethodCallHandler(notificationsChannel, (call) async {
+      calls++;
+      expect(call.method, 'ensureNotificationPermission');
+      return 'denied';
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(notificationsChannel, null),
+    );
+    final harness = await _pumpApp(tester, episode: _episode());
+    await _openDetail(tester, 'ep1');
+    expect(calls, 0, reason: '进页面不请求，首次开播才请求');
+
+    await _tapPlay(tester);
+    expect(calls, 1);
+    expect(harness.engine.queues, hasLength(1), reason: '拒绝通知权限不影响播放');
+    await tester.pumpAndSettle();
+    final notice = DayGetStrings.chinese.podcastNotificationDeniedNotice;
+    expect(find.text(notice), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+    expect(find.text(notice), findsNothing);
+
+    // 暂停再继续：不再请求原生、也不再弹提示（拒绝后不反复弹）。
+    await _tapPlay(tester);
+    await _tapPlay(tester);
+    expect(calls, 1);
+    expect(harness.engine.resumeCalls, 1);
+    await tester.pumpAndSettle();
+    expect(find.text(notice), findsNothing);
+  });
+
+  testWidgets('已授权：首次开播请求一次、不弹降级提示；后续开播不再请求', (tester) async {
+    const notificationsChannel = MethodChannel('dayget/notifications');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    var calls = 0;
+    messenger.setMockMethodCallHandler(notificationsChannel, (call) async {
+      calls++;
+      return 'granted';
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(notificationsChannel, null),
+    );
+    final harness = await _pumpApp(tester, episode: _episode());
+    await _openDetail(tester, 'ep1');
+    await _tapPlay(tester);
+    expect(calls, 1);
+    expect(harness.engine.queues, hasLength(1));
+    await tester.pumpAndSettle();
+    expect(
+      find.text(DayGetStrings.chinese.podcastNotificationDeniedNotice),
+      findsNothing,
+    );
+    await _tapPlay(tester);
+    await _tapPlay(tester);
+    expect(calls, 1);
+    expect(harness.engine.resumeCalls, 1);
   });
 }

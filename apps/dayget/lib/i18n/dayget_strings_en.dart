@@ -639,5 +639,8 @@ class _EnDayGetStrings extends DayGetStrings {
       'This podcast is not ready yet. It can be played once generation finishes';
   @override
   String get podcastProgressLabel => 'Playback progress';
+  @override
+  String get podcastNotificationDeniedNotice =>
+      'Notification permission is off: playback still works, but media controls may not appear in the notification bar or lock screen';
 
 }
