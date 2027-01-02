@@ -32,7 +32,7 @@
 /// - 3 套预设：`swissThemeTokens` / `eInkThemeTokens` / `ios26ThemeTokens`
 ///
 /// 组件：
-/// - 骨架：`Header` / `SettingsScreen` / `SettingsSectionHeader` / `SettingsCard`
+/// - 骨架：统一页头 `KitHeader` + 页面骨架 `KitHeaderScaffold`（`Header` 为兼容旧名）/ `SettingsScreen` / `SettingsSectionHeader` / `SettingsCard`
 /// - 搜索：`KitSearchBar` / `SearchToggleButton`
 /// - 日历：`AppCalendar` / `CalendarDay` / `CalendarViewMode`
 /// - 占位：`SkeletonTextLine` / `SkeletonRect` / `SkeletonCircle` /
@@ -180,7 +180,13 @@ export 'src/ui/components/field_row.dart';
 export 'src/ui/components/feedback.dart';
 export 'src/ui/components/action_toast.dart';
 export 'src/ui/components/header.dart';
+export 'src/ui/components/kit_header.dart';
+export 'src/ui/components/kit_header_frost.dart';
+export 'src/ui/components/kit_header_layout.dart';
+export 'src/ui/components/kit_header_scaffold.dart';
 export 'src/ui/components/ios26_alert.dart';
+export 'src/ui/components/kit_bottom_sheet.dart';
+export 'src/ui/components/kit_icon_button.dart';
 export 'src/ui/components/list_items.dart';
 export 'src/ui/components/liquid_glass.dart';
 export 'src/ui/components/scroll_edge_effect.dart';
@@ -192,6 +198,7 @@ export 'src/ui/components/page_backdrop.dart';
 export 'src/ui/components/page_indicator.dart';
 export 'src/ui/components/paper_texture.dart';
 export 'src/ui/components/progress.dart';
+export 'src/ui/components/removable_chip.dart';
 export 'src/ui/components/search_bar.dart';
 export 'src/ui/components/settings_rows.dart';
 export 'src/ui/components/skeleton.dart';
@@ -199,6 +206,7 @@ export 'src/ui/components/startup_error_screen.dart';
 export 'src/ui/components/stats.dart';
 export 'src/ui/components/surfaces.dart';
 export 'src/ui/components/status_mark.dart';
+export 'src/ui/components/swipe_delete.dart';
 export 'src/ui/components/tag_text.dart';
 export 'src/ui/components/text_fields.dart';
 export 'src/ui/components/today_brief_card.dart';
