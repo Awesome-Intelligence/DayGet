@@ -9,6 +9,12 @@
 - **`KitSlider`（kit_ui 滑块封装，2027-01-02，DayGet 播客批 3 回流）**：封装 Material `Slider`（值/范围/分档/起止回调/禁用态/读屏标签与值格式化），外观走底座 `SliderTheme`（iOS 26 圆钮/10pt 圆角轨），作为下游 app 的合规滑块出口（LAYER-GUARD R5）；`kit/lib/src/ui/components/kit_slider.dart` + `kit_ui.dart` 导出 + `kit/test/ui/kit_slider_test.dart` 3 例。
 
 ### 变更
+- **Juno 侧栏轮（2027-01-02，DayGet 接线）**：
+  - 合并底座 `0c7eaee` / `5abcafd`（推挤遮罩 0.20、搜索页「取消」替代 × 且无设置齿轮、底部栏新建胶囊「加号 + 可见文字」、`KitSidebarProfile` 无副标题紧凑形态）；DayGet 零自造按钮/数值，仅吃底座默认口径。
+  - 标题按宽度截断：新增 `lib/chat/conversation_title.dart`（`questionDerivedTitle`：去首尾空白、压连续空白；上限 `conversationTitleMaxGraphemes = 100` grapheme cluster，超限按 grapheme 截断 + 「…」，不拆代理对/组合字符）；`_titleFor`（原 20 字 substring）与 `_firstQuestionTitle`（原 24 runes）统一走该口径，不再源头定长砍死；展示层侧栏行 / 首页继续学习行 / 对话页头均已按实际宽度 `maxLines: 1` + ellipsis（复核补齐测试）。存量已截断标题不回填、不迁移，新对话起生效；用户重命名不被首问派生冲掉。`conversation_topic.dart` 的 18 字标注分组主题语义不同，本批不动。
+  - 日文 `newChatAction` 改为短标签「新規会話」（可见标签与无障碍名同源；原「新しいチャット」在 360/375 紧凑档会挤压搜索胶囊）。
+  - 测试：`apps/dayget` 328 → **343（+15）**：`conversation_title_test.dart` 11（纯函数：短标题/空白、60+ 字中英混排 emoji 完整保留、100 恰好/101 截断、emoji 代理对 / 组合字符 / ZWJ 序列不拆；控制器：长标题完整存盘与重启恢复、超限截断不拆 emoji、老对话占位名走新口径、存量已截断不回填、重命名不被冲掉）+ `title_width_test.dart` 4（窄屏 360 侧栏行/首页继续学习行/对话页头三处按宽度单行省略不溢出；同标题窄 360 省略 vs 宽 956 首页行完整显示；侧栏行屏宽 430 比 360 宽）；`conversation_history_test.dart` 旧 20 字截断断言随新口径更新；DayGet 合计 1813 → **1848**（kit 随底座 1035→1055）。
+  - 版本号未涨（仍 `1.0.0+7`）。
 - **DayGet 播客 MVP 批 4 验收打回修复（2027-01-02）**：
   - **B1 阻塞修复（Android 13+ 通知权限）**：`AndroidManifest.xml` 补 `POST_NOTIFICATIONS`；`MainActivity.kt` 新增 `dayget/notifications` 通道（`ensureNotificationPermission`：API 33+ 未授权且此前未问过才 `requestPermissions`，持久化「已问过」标记——拒绝后播放照常、不崩、跨启动不再反复弹，授权成功对进行中的队列补发通知；返回 `granted`/`denied`/`pending`）；Dart `PlaybackNotificationPermission.ensureOnFirstPlay()` 在播放页**首次开播**时触发（同实例只真正请求一次、不阻塞播放），拒绝时每次进播放页首次开播最多弹一次四语言温和提示（「媒体控制可能不会显示在通知栏或锁屏」——AVD API 36 实测拒绝后媒体卡片因系统 media session 豁免仍可能显示，故措辞用「可能」）；`TtsEngineAdapter.refreshPlaybackNotification()` 授权后补发前台通知。AVD API 36 实证：授权前 `granted=false` → 首次开播弹系统授权框 → 允许后 `granted=true` 且通知栏出现 MediaStyle 卡片（Playing/暂停态 Paused/恢复 Playing，非 ongoing 与 ongoing 随状态切换，dumpsys 佐证）。
   - **§8.2/§8.3 打断与路由口径**：iOS `AppDelegate.swift` 打断 began 仅在 `synth.isSpeaking` 时置 `ttsPausedByInterruption`（手动暂停后被打断结束不再自行续播）；`routeUnavailable` 改走底座新 `TtsEngineRouteUnavailableEvent`（Dart 侧路由暂停不记打断暂停，后续 `interruptionEnded(shouldResume)` 不自动恢复，与原生对齐）。

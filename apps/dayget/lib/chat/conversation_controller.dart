@@ -15,6 +15,7 @@ import 'detached_annotation.dart';
 import 'document_import.dart';
 import '../i18n/dayget_strings.dart';
 import 'conversation_repository.dart';
+import 'conversation_title.dart';
 import 'dayget_skill.dart';
 
 part 'conversation_controller_actions.dart';
@@ -263,11 +264,14 @@ class ConversationController extends ChangeNotifier {
     }
   }
 
+  /// 自动生成对话题目：取首条非空用户提问，去空白 / 压换行后保留完整标题
+  /// （防爆上限 [conversationTitleMaxGraphemes] = 100 grapheme cluster，超限按
+  /// grapheme 截断 + 「…」，不拆代理对 / 组合字符）；不再按 20 字定长砍死，
+  /// 展示层按实际宽度单行省略。存量已截断标题不回填、不迁移。
   String _titleFor(List<ConversationMessage> messages) {
     for (final m in messages) {
       if (m.role == MessageRole.user && m.text.trim().isNotEmpty) {
-        final text = m.text.trim();
-        return text.length <= 20 ? text : text.substring(0, 20);
+        return questionDerivedTitle(m.text);
       }
     }
     return _strings.legacyConversationTitle;

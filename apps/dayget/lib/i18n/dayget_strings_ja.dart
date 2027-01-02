@@ -414,7 +414,7 @@ class _JaDayGetStrings extends DayGetStrings {
   @override
   String get homeContinueTitle => '学習を続ける';
   @override
-  String get newChatAction => '新しいチャット';
+  String get newChatAction => '新規会話';
   @override
   String get homeEmptyGuide =>
       'まだ会話がありません。下の質問を選ぶか、新しいチャットを始めましょう。';

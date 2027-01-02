@@ -310,7 +310,7 @@ void main() {
     // 空对话：显示「新对话」占位。
     expect(controller.currentConversationTitle, '新对话');
 
-    // 首问后：题目取首问（≤20 字原样）。
+    // 首问后：题目取首问（≤100 grapheme 原样）。
     await controller.send('光合作用是什么？');
     expect(controller.currentConversationTitle, '光合作用是什么？');
     final firstId = controller.currentConversationId;
@@ -319,11 +319,15 @@ void main() {
     controller.renameConversation(firstId, '生物复习：光合作用');
     expect(controller.currentConversationTitle, '生物复习：光合作用');
 
-    // 新建对话：回到「新对话」占位；首问超 20 字取前 20 字题目。
+    // 新建对话：回到「新对话」占位；首问保留完整标题，不再按 20 字定长砍死
+    // （展示层按实际宽度单行省略，见 title_width_test）。
     controller.newConversation();
     expect(controller.currentConversationTitle, '新对话');
     await controller.send('光合作用发生在叶绿体的哪个部位以及需要哪些条件才能进行？');
-    expect(controller.currentConversationTitle, '光合作用发生在叶绿体的哪个部位以及需要哪');
+    expect(
+      controller.currentConversationTitle,
+      '光合作用发生在叶绿体的哪个部位以及需要哪些条件才能进行？',
+    );
 
     // 切回旧对话：标题跟着换回重命名后的题目。
     controller.switchConversation(firstId);

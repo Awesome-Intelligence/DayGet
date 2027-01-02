@@ -2,9 +2,10 @@ part of 'conversation_controller.dart';
 
 /// 对话历史管理：真实历史列表、搜索、置顶、重命名、删除、标注提问计数。
 extension ConversationControllerConversations on ConversationController {
-  /// 对话页顶栏标题：优先已存题目（用户重命名 / 首个提问自动生成的前 20 字）；
-  /// 没有存盘题目（老对话只有占位名）时取首条用户提问；空对话显示「新对话」占位。
-  /// 超长标题由页头 Text 单行省略号截断，不挤压两侧按钮。
+  /// 对话页顶栏标题：优先已存题目（用户重命名 / 首个提问自动生成的完整标题，
+  /// 防爆上限 100 grapheme cluster）；没有存盘题目（老对话只有占位名）时
+  /// 按同一口径取首条用户提问；空对话显示「新对话」占位。
+  /// 展示层由页头 Text 单行省略号按实际宽度截断，不挤压两侧按钮。
   String get currentConversationTitle {
     final meta = _conversations
         .where((c) => c.id == _currentConversationId)
@@ -30,9 +31,7 @@ extension ConversationControllerConversations on ConversationController {
   static String? _firstQuestionTitle(List<ConversationMessage> messages) {
     for (final m in messages) {
       if (m.role == MessageRole.user && m.text.trim().isNotEmpty) {
-        final text = m.text.trim().replaceAll(RegExp(r'\s+'), ' ');
-        final runes = text.runes.toList();
-        return runes.length <= 24 ? text : String.fromCharCodes(runes.take(24));
+        return questionDerivedTitle(m.text);
       }
     }
     return null;
