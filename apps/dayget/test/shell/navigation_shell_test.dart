@@ -51,8 +51,19 @@ void main() {
     await tester.tap(entry);
     await tester.pumpAndSettle();
 
-    // 推挤式：内容整体右移侧栏宽度（256），不是盖在上面的抽屉。
-    expect(tester.getTopLeft(content).dx, closeTo(256, 0.5));
+    // 推挤式：内容整体右移侧栏宽度——吃底座窄屏口径 resolver
+    // （390 屏 → 0.82×390 = 319.8，约 320；不再是旧固定 256），不是抽屉。
+    final expectedSidebarWidth = KitSidebar.resolveNarrowWidth(390);
+    expect(expectedSidebarWidth, closeTo(320, 0.5));
+    expect(
+      tester.getTopLeft(content).dx,
+      closeTo(expectedSidebarWidth, 0.5),
+    );
+    expect(
+      tester.getRect(find.byType(KitSidebar)).right,
+      closeTo(expectedSidebarWidth, 0.5),
+      reason: '侧栏内部排版宽与推挤位移同口径',
+    );
 
     final sidebar = find.byType(KitSidebar);
     // 侧栏主体是对话历史；新建 / 搜索 / 设置统一走底座侧栏底部栏
@@ -238,6 +249,44 @@ void main() {
       find.byKey(const ValueKey('kit_bottom_nav_indicator')),
       findsOneWidget,
     );
+  });
+
+  testWidgets('窄屏侧栏宽度吃底座口径：320→256（露出 64）/ 375 / 390≈320 / 430 / 440 上限 360', (
+    tester,
+  ) async {
+    for (final width in [320.0, 375.0, 390.0, 430.0, 440.0]) {
+      tester.view.physicalSize = Size(width * 3, 844 * 3);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        DayGetApp(key: ValueKey('dayget-$width')),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('侧边栏'));
+      await tester.pumpAndSettle();
+
+      final expected = KitSidebar.resolveNarrowWidth(width);
+      final content = find.byKey(const ValueKey('kit_push_sidebar_content'));
+      expect(
+        tester.getTopLeft(content).dx,
+        closeTo(expected, 0.5),
+        reason: '$width 屏侧栏位移应等于 resolver 宽',
+      );
+      final sidebarRect = tester.getRect(find.byType(KitSidebar));
+      expect(sidebarRect.right, closeTo(expected, 0.5));
+      // 右侧至少露出 64pt 可点关闭（极窄屏 320 → 256）。
+      expect(
+        width - sidebarRect.right,
+        greaterThanOrEqualTo(64 - 0.5),
+        reason: '$width 屏右侧露出条不得小于 64pt',
+      );
+    }
+    // 关键参考值（与底座 resolver 数值表一致）。
+    expect(KitSidebar.resolveNarrowWidth(390), closeTo(320, 0.5));
+    expect(KitSidebar.resolveNarrowWidth(320), 256);
+    expect(KitSidebar.resolveNarrowWidth(440), 360);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('宽屏：对话历史侧边栏常驻，页头按钮折叠成窄 Rail（图标列）', (tester) async {
