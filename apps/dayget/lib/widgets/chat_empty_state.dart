@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:kit/kit_ui.dart'
     show
         AnswerChip,
+        Ios26TextMarks,
         KitTheme,
         showAppNotice,
         themedInsets,
@@ -122,14 +123,15 @@ class _AskDemoStrip extends StatelessWidget {
       height: 1.4,
       color: scheme.onSurface,
     );
+    // 被问短语与真实标注同一套样式（底座 Ios26TextMarks token：高亮底色 +
+    // 细下划线），不自造颜色/粗细，示例里看到的划线就是正文里标注的样子。
+    final marks = tokens.ios26TextMarks;
     final markStyle = baseStyle?.copyWith(
-      fontWeight: FontWeight.w600,
-      backgroundColor: scheme.primary.withValues(
-        alpha: tokens.isDark ? 0.28 : 0.12,
-      ),
+      backgroundColor: marks.annotatedFill,
       decoration: TextDecoration.underline,
-      decorationColor: scheme.primary.withValues(alpha: 0.55),
-      decorationThickness: 0.9,
+      decorationColor: marks.annotatedUnderline,
+      decorationThickness: Ios26TextMarks.annotatedUnderlineWidth,
+      decorationStyle: TextDecorationStyle.solid,
     );
     final spans = start < 0
         ? [TextSpan(text: text)]

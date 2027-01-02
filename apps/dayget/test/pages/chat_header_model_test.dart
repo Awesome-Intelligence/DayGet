@@ -233,15 +233,23 @@ void main() {
     expect(titleText.maxLines, 1);
     expect(titleText.overflow, TextOverflow.ellipsis);
 
-    // 不重叠：侧栏按钮 | 标题 | 新建对话图标 | 紧凑模型选择（全部在屏内）。
+    // 不重叠且留呼吸间距：侧栏按钮 |≥8pt| 标题 |≥8pt| 新建对话图标 | 紧凑模型选择（全部在屏内）。
     final sidebar = tester.getRect(find.byTooltip('侧边栏'));
     final title = tester.getRect(titleFinder);
     final newChat = tester.getRect(find.byTooltip('新建对话'));
     final switcher = tester.getRect(
       find.byKey(const ValueKey('chat-model-switcher')),
     );
-    expect(title.left, greaterThanOrEqualTo(sidebar.right - 0.5));
-    expect(title.right, lessThanOrEqualTo(newChat.left + 0.5));
+    expect(
+      title.left - sidebar.right,
+      greaterThanOrEqualTo(8.0 - 0.01),
+      reason: '标题与侧栏按钮至少留 8pt',
+    );
+    expect(
+      newChat.left - title.right,
+      greaterThanOrEqualTo(8.0 - 0.01),
+      reason: '标题与新建对话按钮至少留 8pt',
+    );
     expect(newChat.right, lessThanOrEqualTo(switcher.left + 0.5));
     expect(switcher.right, lessThanOrEqualTo(390));
 

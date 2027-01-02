@@ -328,7 +328,7 @@ class _ZhDayGetStrings extends DayGetStrings {
   @override
   String get demoStripText => '植物用光能合成有机物，把光能变成化学能。';
   @override
-  String get demoStripHighlight => '把光能变成化学能储存起来';
+  String get demoStripHighlight => '把光能变成化学能';
   @override
   String get demoStripQuestion => '这里说的化学能是什么？';
   @override

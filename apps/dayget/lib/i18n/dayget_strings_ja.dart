@@ -84,7 +84,7 @@ class _JaDayGetStrings extends DayGetStrings {
   @override
   String get demoStripText => '植物は光エネルギーを化学エネルギーに変える。';
   @override
-  String get demoStripHighlight => '化学エネルギーとして蓄える';
+  String get demoStripHighlight => '光エネルギーを化学エネルギーに変える';
   @override
   String get demoStripQuestion => 'ここでいう化学エネルギーって？';
   @override

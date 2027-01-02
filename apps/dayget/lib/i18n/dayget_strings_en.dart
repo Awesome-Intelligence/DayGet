@@ -91,7 +91,7 @@ class _EnDayGetStrings extends DayGetStrings {
   @override
   String get demoStripText => 'Plants turn light into chemical energy.';
   @override
-  String get demoStripHighlight => 'turn light energy into chemical energy';
+  String get demoStripHighlight => 'turn light into chemical energy';
   @override
   String get demoStripQuestion => 'What does chemical energy mean here?';
   @override

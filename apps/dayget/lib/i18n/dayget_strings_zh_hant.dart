@@ -79,7 +79,7 @@ class _ZhHantDayGetStrings extends _ZhDayGetStrings {
   @override
   String get demoStripText => '植物用光能合成有機物，把光能變成化學能。';
   @override
-  String get demoStripHighlight => '把光能變成化學能儲存起來';
+  String get demoStripHighlight => '把光能變成化學能';
   @override
   String get demoStripQuestion => '這裡說的化學能是什麼？';
   @override

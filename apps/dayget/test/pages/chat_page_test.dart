@@ -4,6 +4,7 @@ import 'package:dayget/i18n/dayget_strings.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kit/kit.dart'
     show JsonCodec, MemoryEntityStore, MemoryStorageBackend;
+import 'package:kit/kit_ui.dart' show Ios26TextMarks, KitTheme;
 import 'package:kit_agent/kit_agent.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -161,6 +162,62 @@ void main() {
       find.descendant(of: demoStrip, matching: find.byType(GestureDetector)),
       findsNothing,
     );
+    // 示例句里被问的短语必须有可见高亮 span：与真实标注同一套样式
+    // （底座 Ios26TextMarks：高亮底色 + 细下划线），不是裸文本。
+    final stripRichText = tester
+        .widgetList<Text>(
+          find.descendant(of: demoStrip, matching: find.byType(Text)),
+        )
+        .firstWhere((text) => text.textSpan != null);
+    final stripHighlighted = <TextSpan>[];
+    void collectStrip(InlineSpan span) {
+      if (span is TextSpan) {
+        if (span.style?.backgroundColor != null && span.text != null) {
+          stripHighlighted.add(span);
+        }
+        for (final child in span.children ?? const <InlineSpan>[]) {
+          collectStrip(child);
+        }
+      }
+    }
+
+    collectStrip(stripRichText.textSpan!);
+    expect(stripHighlighted, hasLength(1), reason: '示例句只高亮被问的那一个短语');
+    expect(
+      stripHighlighted.single.text,
+      DayGetStrings.chinese.demoStripHighlight,
+    );
+    expect(
+      stripHighlighted.single.style?.decoration,
+      TextDecoration.underline,
+      reason: '示例高亮与真实标注一样带下划线',
+    );
+    final marks = KitTheme.of(tester.element(demoStrip)).ios26TextMarks;
+    expect(
+      stripHighlighted.single.style?.backgroundColor,
+      marks.annotatedFill,
+      reason: '高亮底色复用真实标注 token',
+    );
+    expect(stripHighlighted.single.style?.decorationColor, marks.annotatedUnderline);
+    expect(
+      stripHighlighted.single.style?.decorationThickness,
+      Ios26TextMarks.annotatedUnderlineWidth,
+      reason: '下划线粗细复用真实标注 token',
+    );
+    // 四语言示例句都要能匹配到被高亮短语（否之 indexOf 落空就整句无高亮）。
+    for (final strings in [
+      DayGetStrings.chinese,
+      DayGetStrings.traditionalChinese,
+      DayGetStrings.english,
+      DayGetStrings.japanese,
+    ]) {
+      expect(strings.demoStripHighlight, isNotEmpty);
+      expect(
+        strings.demoStripText.indexOf(strings.demoStripHighlight),
+        greaterThanOrEqualTo(0),
+        reason: '${strings.runtimeType} 示例高亮短语必须出现在示例句中',
+      );
+    }
     expect(tester.getSize(demoStrip).height, lessThan(140), reason: '小尺寸，不占大块');
     expect(find.byKey(const ValueKey('example-answer')), findsOneWidget);
     expect(find.text('示例回答'), findsOneWidget);
