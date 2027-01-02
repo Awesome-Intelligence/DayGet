@@ -426,17 +426,17 @@ class _ZhHantDayGetStrings extends _ZhDayGetStrings {
   @override
   String get editCancelAction => '取消';
   @override
-  String get editSaveAction => '儲存並重答';
+  String get editSaveAction => '改好，重新回答';
   @override
   String get regenerateConfirmTitle => '重新產生這則回答？';
   @override
   String regenerateConfirmMessage(int count) =>
-      '將刪除這則回答之後的 $count 則訊息，然後重新產生。';
+      '新回答會替換這則回答及其後的 $count 則訊息，原回答與後續內容會被刪除。此操作無法復原。';
   @override
-  String get editConfirmTitle => '儲存並重答？';
+  String get editConfirmTitle => '改好，重新回答？';
   @override
   String editConfirmMessage(int count) =>
-      '此提問之後的 $count 則訊息將被刪除，然後依新提問重新作答。';
+      '將刪除此提問之後的 $count 則訊息（包含原回答）。新回答會替換原回答及後續內容，此操作無法復原。';
   @override
   String get confirmEditAction => '刪除並重答';
   @override

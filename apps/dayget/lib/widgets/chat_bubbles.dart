@@ -35,6 +35,8 @@ class ChatBubble extends StatelessWidget {
     this.editing = false,
     this.copied = false,
     this.speaking = false,
+    this.showActions = true,
+    this.editingActive = false,
     this.onStartEdit,
     this.onCancelEdit,
     this.onSaveEdit,
@@ -66,6 +68,13 @@ class ChatBubble extends StatelessWidget {
   /// 本条回答正在朗读（停止图标 + 状态文案）。
   final bool speaking;
 
+  /// 是否常驻整答操作行：只有最新一条已完成回答为 true；更早的回答不常驻，
+  /// 由对话页长按气泡（非文本区）唤出同样的操作菜单。
+  final bool showActions;
+
+  /// 当前是否处于提问编辑态（长按唤出 / 其他消息的改动类动作禁用）。
+  final bool editingActive;
+
   final VoidCallback? onStartEdit;
   final VoidCallback? onCancelEdit;
   final ValueChanged<String>? onSaveEdit;
@@ -74,15 +83,20 @@ class ChatBubble extends StatelessWidget {
   final VoidCallback? onToggleSpeak;
 
   /// 已完成回答下方的整答操作行：复制整答 / 重新生成 / 朗读。
-  /// 流式生成中（未完成）不渲染；生成出错的消息只给重新生成。
+  /// 只在最新一条已完成回答下常驻（[showActions]）；流式生成中（未完成）不渲染；
+  /// 生成出错的消息只给重新生成。状态文案（已复制 / 正在朗读…）由底座操作行
+  /// 行内槽位承载，尺寸/行高与常态一致不跳动。
+  /// 流式生成中：复制 / 朗读（只读动作）保留可用，重新生成禁用置灰；
+  /// 编辑态中：重新生成禁用。编辑入口的禁用由用户消息气泡自己处理。
   Widget _answerActions(BuildContext context, DayGetStrings s, bool busy) {
     final caption = copied
         ? s.copiedFeedback
         : speaking
         ? s.speakingIndicator
         : null;
-    return _ActionRowWithStatus(
+    return KitMessageActionBar(
       statusKey: ValueKey('message-action-status-${message.id}'),
+      status: caption,
       actions: [
         KitMessageAction(
           id: 'copy',
@@ -97,7 +111,7 @@ class ChatBubble extends StatelessWidget {
           key: ValueKey('msg-regenerate-${message.id}'),
           label: s.regenerateAction,
           icon: Icons.refresh,
-          enabled: !busy,
+          enabled: !busy && !editingActive,
           onPressed: onRegenerate,
         ),
         KitMessageAction(
@@ -111,7 +125,6 @@ class ChatBubble extends StatelessWidget {
           onPressed: onToggleSpeak,
         ),
       ],
-      caption: caption,
     );
   }
 
@@ -161,8 +174,10 @@ class ChatBubble extends StatelessWidget {
                     id: 'edit',
                     key: ValueKey('msg-edit-${message.id}'),
                     label: s.editQuestionAction,
-                    icon: Icons.edit_outlined,
-                    enabled: !busy,
+                    // 编辑用裸铅笔（表意「编辑」），与顶栏新建对话的
+                    // 「带加号对话气泡」轮廓明显不同，不再同形/近形误认。
+                    icon: Icons.mode_edit_outline,
+                    enabled: !busy && !editingActive,
                     onPressed: onStartEdit,
                   ),
                 ],
@@ -182,7 +197,7 @@ class ChatBubble extends StatelessWidget {
                 onContinueAsk: onContinueAsk,
                 onQuestioningChanged: onQuestioningChanged,
               ),
-              _answerActions(context, s, busy),
+              if (showActions) _answerActions(context, s, busy),
             ],
           );
         }
@@ -199,7 +214,10 @@ class ChatBubble extends StatelessWidget {
         if (!message.complete || controller == null) return bubble;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          children: [bubble, _answerActions(context, s, busy)],
+          children: [
+            bubble,
+            if (showActions) _answerActions(context, s, busy),
+          ],
         );
       case MessageRole.system:
         return Text(
@@ -224,7 +242,7 @@ class ChatBubble extends StatelessWidget {
                       key: ValueKey('msg-regenerate-${message.id}'),
                       label: s.regenerateAction,
                       icon: Icons.refresh,
-                      enabled: !busy,
+                      enabled: !busy && !editingActive,
                       onPressed: onRegenerate,
                     ),
                   ],
@@ -235,43 +253,6 @@ class ChatBubble extends StatelessWidget {
       case MessageRole.document:
         return DocumentMessageCard(message: message);
     }
-  }
-}
-
-/// 操作行 + 短暂状态文案（已复制 / 正在朗读…）：图标 + 文字双保险，
-/// 不弹窗打断。
-class _ActionRowWithStatus extends StatelessWidget {
-  const _ActionRowWithStatus({
-    required this.actions,
-    required this.statusKey,
-    this.caption,
-  });
-
-  final List<KitMessageAction> actions;
-  final Key statusKey;
-  final String? caption;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = KitTheme.of(context);
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        KitMessageActionBar(actions: actions),
-        if (caption != null)
-          Padding(
-            padding: const EdgeInsetsDirectional.only(start: 2, end: 6),
-            child: Text(
-              caption!,
-              key: statusKey,
-              style: tokens.textTheme.labelSmall?.copyWith(
-                color: tokens.colorScheme.primary,
-              ),
-            ),
-          ),
-      ],
-    );
   }
 }
 

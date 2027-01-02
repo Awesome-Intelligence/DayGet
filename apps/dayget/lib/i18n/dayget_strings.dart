@@ -725,17 +725,17 @@ class _ZhDayGetStrings extends DayGetStrings {
   @override
   String get editCancelAction => '取消';
   @override
-  String get editSaveAction => '保存并重答';
+  String get editSaveAction => '改好，重新回答';
   @override
   String get regenerateConfirmTitle => '重新生成这条回答？';
   @override
   String regenerateConfirmMessage(int count) =>
-      '将删除这条回答之后的 $count 条消息，然后重新生成。';
+      '新回答会替换这条回答及其后的 $count 条消息，原回答和后续内容会被删除。此操作不能撤销。';
   @override
-  String get editConfirmTitle => '保存并重答？';
+  String get editConfirmTitle => '改好，重新回答？';
   @override
   String editConfirmMessage(int count) =>
-      '此提问之后的 $count 条消息将被删除，然后按新提问重新作答。';
+      '将删除此提问之后的 $count 条消息（包含原回答）。新回答会替换原回答及后续内容，此操作不能撤销。';
   @override
   String get confirmEditAction => '删除并重答';
   @override

@@ -16,7 +16,7 @@ import 'package:kit/kit.dart'
         MemoryTtsService,
         TtsService;
 import 'package:kit/kit_ui.dart'
-    show ConfirmDialog, KitMessageActionBar, themedIcon;
+    show ConfirmDialog, KitMessageActionBar, PrimaryButton, themedIcon;
 import 'package:kit_agent/kit_agent.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -108,6 +108,19 @@ void expectSidebarHeader(WidgetTester tester) {
   expect(icon.icon, themedIcon(ctx, Icons.view_sidebar_outlined));
 }
 
+/// 旧回答（非最新已完成回答）没有常驻操作行：长按气泡非文本区（左侧留白）
+/// 唤出底座锚点菜单（复制 / 重新生成 / 朗读）。
+Future<void> longPressOldAnswer(WidgetTester tester, String id) async {
+  final rect = tester.getRect(find.byKey(ValueKey('msg-$id')));
+  await tester.longPressAt(Offset(rect.left + 6, rect.center.dy));
+  await tester.pumpAndSettle();
+}
+
+Future<void> tapMenuItem(WidgetTester tester, String key) async {
+  await tester.tap(find.byKey(ValueKey(key)));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('操作行：已完成回答显示复制/重新生成/朗读 + 用户提问编辑入口；流式中不显示且保留停止钮', (
     tester,
@@ -150,8 +163,17 @@ void main() {
       matching: find.byType(Column),
     );
     expect(newAnswer, findsWidgets);
-    // 新回答完成后出现自己的操作行（共 4 行：两条回答 + 两条提问编辑）。
-    expect(find.byType(KitMessageActionBar), findsNWidgets(4));
+    // 新回答完成后操作行只在新回答下常驻：旧回答 a1 不再有常驻操作行
+    //（共 3 行：新回答 1 + 两条提问编辑入口 2；旧回答改长按唤出）。
+    expect(find.byType(KitMessageActionBar), findsNWidgets(3));
+    expect(find.byKey(const ValueKey('msg-copy-a1')), findsNothing);
+    expect(find.byKey(const ValueKey('msg-speak-a1')), findsNothing);
+    expect(find.byTooltip('复制整答'), findsOneWidget);
+    // 旧回答长按仍可唤出同样操作。
+    await longPressOldAnswer(tester, 'a1');
+    expect(find.byKey(const ValueKey('menu-copy-a1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('menu-regenerate-a1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('menu-speak-a1')), findsOneWidget);
   });
 
   testWidgets('复制整答：复制 Markdown 原文并给短暂可见反馈（对勾 + 已复制），不弹窗', (tester) async {
@@ -222,22 +244,25 @@ void main() {
     final runtime = FakeAgentRuntime(replies: [const FakeReply.text('新回答。')]);
     await pumpDayGet(tester, store: store, runtime: runtime);
 
-    await tester.tap(find.byKey(const ValueKey('msg-regenerate-a1')));
-    await tester.pumpAndSettle();
+    // 旧回答 a1 无常态行：长按唤出菜单 → 重新生成。
+    await longPressOldAnswer(tester, 'a1');
+    await tapMenuItem(tester, 'menu-regenerate-a1');
     expect(find.text('重新生成这条回答？'), findsOneWidget);
     expect(
       find.textContaining('2 条'),
       findsOneWidget,
       reason: '明示将删除后续 2 条消息',
     );
+    expect(find.textContaining('替换'), findsOneWidget, reason: '明示新回答将替换原回答');
+    expect(find.textContaining('不能撤销'), findsOneWidget, reason: '明示不能撤销');
     await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();
     expect(runtime.inputs, isEmpty);
     expect(find.text('原回答。'), findsOneWidget);
     expect(find.text('后续回答。'), findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey('msg-regenerate-a1')));
-    await tester.pumpAndSettle();
+    await longPressOldAnswer(tester, 'a1');
+    await tapMenuItem(tester, 'menu-regenerate-a1');
     await tapDialogButton(tester, '重新生成');
     expect(runtime.inputs, ['原问题']);
     expect(find.text('新回答。'), findsOneWidget);
@@ -263,12 +288,22 @@ void main() {
       findsOneWidget,
       reason: '编辑态预填原提问',
     );
+    // 主按钮为明确主操作形态 + 文案「改好，重新回答」；编辑态隐藏底部输入区与底栏。
+    expect(
+      find.descendant(of: editField, matching: find.text('改好，重新回答')),
+      findsOneWidget,
+    );
+    expect(find.byType(PrimaryButton), findsOneWidget);
+    expect(find.byKey(const ValueKey('chat-composer')), findsNothing);
+    expect(find.text('首页'), findsNothing, reason: '编辑态底部 tab 隐藏');
 
-    // 取消：原样恢复，不调用模型。
+    // 取消：原样恢复，不调用模型；输入区与底栏恢复。
     await tester.tap(find.byKey(const ValueKey('message-edit-cancel')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('edit-field-u1')), findsNothing);
     expect(find.text('原问题'), findsWidgets, reason: '取消后原文恢复（气泡 + 标题）');
+    expect(find.byKey(const ValueKey('chat-composer')), findsOneWidget);
+    expect(find.text('首页'), findsWidgets, reason: '退出编辑后底部 tab 恢复');
     expect(runtime.inputs, isEmpty);
 
     // 再进编辑态：空内容不可提交（保存按钮禁用，不弹确认、不改数据）。
@@ -282,16 +317,20 @@ void main() {
     await tester.pump();
     await tester.tap(find.byKey(const ValueKey('message-edit-save')));
     await tester.pump();
-    expect(find.text('保存并重答？'), findsNothing);
+    expect(find.text('改好，重新回答？'), findsNothing);
     expect(runtime.inputs, isEmpty);
 
-    // 改文字保存：有后续消息 → 弹确认明示删除 3 条；取消保留编辑态不改数据。
+    // 改文字保存：有后续消息 → 弹确认明示删除 3 条（含原回答）+ 替换 + 不能撤销；
+    // 取消保留编辑态不改数据。
     await tester.enterText(editTextField, '  新问题  ');
     await tester.pump();
     await tester.tap(find.byKey(const ValueKey('message-edit-save')));
     await tester.pumpAndSettle();
-    expect(find.text('保存并重答？'), findsOneWidget);
+    expect(find.text('改好，重新回答？'), findsOneWidget);
     expect(find.textContaining('3 条'), findsOneWidget);
+    expect(find.textContaining('含原回答'), findsOneWidget, reason: '明示包含原回答');
+    expect(find.textContaining('替换'), findsOneWidget, reason: '明示新回答将替换原回答及后续内容');
+    expect(find.textContaining('不能撤销'), findsOneWidget, reason: '明示不能撤销');
     await tester.tap(
       find.descendant(
         of: find.byType(ConfirmDialog),
@@ -338,8 +377,10 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('message-edit-save')));
     await tester.pumpAndSettle();
     // 该提问之后还有原回答 1 条 → 截断前如实明示条数。
-    expect(find.text('保存并重答？'), findsOneWidget);
+    expect(find.text('改好，重新回答？'), findsOneWidget);
     expect(find.textContaining('1 条'), findsOneWidget);
+    expect(find.textContaining('替换'), findsOneWidget);
+    expect(find.textContaining('不能撤销'), findsOneWidget);
     await tapDialogButton(tester, '删除并重答');
     expect(runtime.inputs, ['新问题']);
     expect(find.text('新回答。'), findsOneWidget);
@@ -362,22 +403,19 @@ void main() {
     final runtime = FakeAgentRuntime(replies: [const FakeReply.text('重生成回答。')]);
     await pumpDayGet(tester, store: store, runtime: runtime, ttsService: tts);
 
-    // 点朗读 a1：进入播放中状态（停止图标 + 正在朗读…），文本已去 Markdown。
-    await tester.tap(find.byKey(const ValueKey('msg-speak-a1')));
-    await tester.pumpAndSettle();
+    // 旧回答 a1 无常态操作行：长按唤出菜单 → 朗读（文本已去 Markdown）。
+    await longPressOldAnswer(tester, 'a1');
+    await tapMenuItem(tester, 'menu-speak-a1');
     expect(tts.spoken, hasLength(1));
     expect(tts.spoken.first.text, '标题 重点 内容', reason: '标题/加粗去壳，代码块跳过');
     expect(tts.spoken.first.languageTag, 'zh-CN', reason: '语言跟随内容 / app 语言');
-    expect(find.text('正在朗读…'), findsOneWidget);
-    expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('msg-speak-a1')),
-        matching: find.byIcon(Icons.stop_circle_outlined),
-      ),
-      findsOneWidget,
-    );
+    // 朗读状态在长按菜单里以「停止朗读」体现（旧回答无常驻行，不显示状态文案）。
+    await longPressOldAnswer(tester, 'a1');
+    expect(find.text('停止朗读'), findsOneWidget);
+    await tester.tapAt(const Offset(20, 800));
+    await tester.pumpAndSettle();
 
-    // 开始读另一条：自动停上一条，同一时刻只读一条。
+    // 开始读最新回答 a2：自动停上一条，同一时刻只读一条；最新行有状态文案 + 停止图标。
     await tester.tap(find.byKey(const ValueKey('msg-speak-a2')));
     await tester.pumpAndSettle();
     expect(tts.stopCalls, greaterThanOrEqualTo(1));
@@ -390,6 +428,13 @@ void main() {
     );
     expect(
       find.byKey(const ValueKey('message-action-status-a2')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('msg-speak-a2')),
+        matching: find.byIcon(Icons.stop_circle_outlined),
+      ),
       findsOneWidget,
     );
 
@@ -413,21 +458,20 @@ void main() {
     expect(tts.stopCalls, greaterThan(beforeRegenStops));
     expect(find.text('重生成回答。'), findsOneWidget);
 
-    // 编辑提问时自动停：先读 a1（文本仍在），再点编辑 u1。
-    await tester.tap(find.byKey(const ValueKey('msg-speak-a1')));
-    await tester.pumpAndSettle();
-    expect(find.text('正在朗读…'), findsOneWidget);
+    // 编辑提问时自动停：先长按菜单读旧回答 a1（文本仍在），再点编辑 u1。
+    await longPressOldAnswer(tester, 'a1');
+    await tapMenuItem(tester, 'menu-speak-a1');
+    expect(tts.stopCalls, greaterThan(beforeRegenStops));
     await tester.tap(find.byKey(const ValueKey('msg-edit-u1')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('edit-field-u1')), findsOneWidget);
     expect(find.text('正在朗读…'), findsNothing);
 
-    // 离开对话页（切到首页）自动停：先退出编辑、重新读 a1，再点底部「首页」。
+    // 离开对话页（切到首页）自动停：先退出编辑、再长按菜单读 a1，然后点底部「首页」。
     await tester.tap(find.byKey(const ValueKey('message-edit-cancel')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('msg-speak-a1')));
-    await tester.pumpAndSettle();
-    expect(find.text('正在朗读…'), findsOneWidget);
+    await longPressOldAnswer(tester, 'a1');
+    await tapMenuItem(tester, 'menu-speak-a1');
     await tester.tap(find.text('首页').last);
     await tester.pumpAndSettle();
     expect(find.text('正在朗读…'), findsNothing);

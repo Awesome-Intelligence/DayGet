@@ -458,17 +458,17 @@ class _JaDayGetStrings extends DayGetStrings {
   @override
   String get editCancelAction => 'キャンセル';
   @override
-  String get editSaveAction => '保存して再回答';
+  String get editSaveAction => '直して再回答';
   @override
   String get regenerateConfirmTitle => 'この回答を再生成しますか？';
   @override
   String regenerateConfirmMessage(int count) =>
-      'この回答より後の $count 件のメッセージを削除してから再生成します。';
+      'この回答より後の $count 件のメッセージを削除し、新しい回答が元の回答とそれ以降の内容を置き換えます。この操作は元に戻せません。';
   @override
-  String get editConfirmTitle => '保存して再回答しますか？';
+  String get editConfirmTitle => '直して再回答しますか？';
   @override
   String editConfirmMessage(int count) =>
-      'この質問より後の $count 件のメッセージを削除し、新しい質問で再回答します。';
+      'この質問より後の $count 件のメッセージ（元の回答を含む）を削除します。新しい回答が元の回答とそれ以降の内容を置き換えます。この操作は元に戻せません。';
   @override
   String get confirmEditAction => '削除して再回答';
   @override

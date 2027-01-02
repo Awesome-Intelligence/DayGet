@@ -426,6 +426,9 @@ class _DayGetShellState extends State<_DayGetShell> {
   late DayGetSection _section = _initialSection;
   bool _collapsed = false;
 
+  /// 对话页是否处于提问编辑态：编辑期间隐藏底部 tab（同一时刻只有一个输入区）。
+  bool _chatEditing = false;
+
   DayGetSection get _initialSection => switch (widget.initialRoute) {
     'settings' => DayGetSection.settings,
     'chat' => DayGetSection.chat,
@@ -528,6 +531,8 @@ class _DayGetShellState extends State<_DayGetShell> {
             sidebarController: _sidebarController,
             collapsed: _collapsed,
             onCollapsedChanged: (value) => setState(() => _collapsed = value),
+            // 提问编辑态隐藏底部 tab（含 iOS 26 悬浮胶囊形态），取消/提交后恢复。
+            showBottomNavigation: !_chatEditing,
             selectedIndex: _section.index,
             onDestinationSelected: (index) =>
                 _select(DayGetSection.values[index]),
@@ -596,6 +601,11 @@ class _DayGetShellState extends State<_DayGetShell> {
                           widget.aiConfig?.config.providerLabel ?? 'AI',
                       aiConfig: widget.aiConfig,
                       ttsService: widget.ttsService,
+                      onEditingChanged: (editing) {
+                        if (mounted && _chatEditing != editing) {
+                          setState(() => _chatEditing = editing);
+                        }
+                      },
                     )
                   else
                     const SizedBox.shrink(),

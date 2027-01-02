@@ -13,6 +13,9 @@ import 'package:kit/kit_ui.dart'
         ComposerField,
         ConfirmDialog,
         Header,
+        KitAnchoredMenu,
+        KitAnchoredMenuController,
+        KitSelectionMenuItem,
         KitStringsExtra,
         KitStringsScope,
         KitTheme,
@@ -22,6 +25,7 @@ import 'package:kit/kit_ui.dart'
         SimpleMenuItem,
         TextActionButton,
         showAppNotice,
+        themedDisabledContentColor,
         themedIcon,
         themedInsets;
 import 'package:kit_agent/kit_agent.dart'
@@ -41,6 +45,8 @@ import '../widgets/chat_bubbles.dart';
 import '../widgets/chat_empty_state.dart';
 import '../widgets/shell_controls.dart';
 
+part 'chat_page_actions.dart';
+
 /// 对话页：输入发送 → kit-agent 流式回复（带多轮历史）→ 历史落盘恢复。
 ///
 /// 降级走底座口径：入口始终展示；AI 未配置 / 用户关闭 / 未同意时明确提示，
@@ -56,6 +62,7 @@ class ChatPage extends StatefulWidget {
     this.aiProviderName = 'AI',
     this.aiConfig,
     this.ttsService,
+    this.onEditingChanged,
   });
 
   final ConversationController controller;
@@ -74,6 +81,9 @@ class ChatPage extends StatefulWidget {
   /// 系统朗读服务；null 用底座 `MethodChannelTtsService`（`kit/tts` 通道）。
   final TtsService? ttsService;
 
+  /// 提问编辑态变化回调：外壳据此隐藏/恢复底部 tab（编辑期间只有一个输入区）。
+  final ValueChanged<bool>? onEditingChanged;
+
   @override
   State<ChatPage> createState() => ChatPageState();
 }
@@ -91,6 +101,7 @@ class ChatPageState extends State<ChatPage> {
   Timer? _copyTimer;
   String? _copiedMessageId;
   String? _editingMessageId;
+  final KitAnchoredMenuController _actionMenu = KitAnchoredMenuController();
 
   @override
   void initState() {
@@ -129,6 +140,7 @@ class ChatPageState extends State<ChatPage> {
     _copyTimer?.cancel();
     _tts.removeListener(_handleTtsChanged);
     _tts.dispose();
+    _actionMenu.dispose();
     _scroll.dispose();
     _input.dispose();
     super.dispose();
@@ -147,128 +159,22 @@ class ChatPageState extends State<ChatPage> {
     unawaited(_tts.stop());
   }
 
-  /// 外壳切走对话页 / 切换对话 / 新建对话时调用：停朗读并退出提问编辑态。
+  /// 外壳切走对话页 / 切换对话 / 新建对话时调用：停朗读、收菜单并退出编辑态。
   void leaveChatTransientState() {
     unawaited(_tts.stop());
-    if (_editingMessageId != null && mounted) {
-      setState(() => _editingMessageId = null);
-    }
+    _actionMenu.close();
+    _setEditingMessage(null);
   }
 
-  /// 复制整答：复制 Markdown 原文（保留格式），给短暂对勾 + 「已复制」反馈，
-  /// 不弹窗打断。
-  Future<void> _copyAnswer(ConversationMessage message) async {
-    try {
-      await Clipboard.setData(ClipboardData(text: message.text));
-    } catch (_) {
-      return;
-    }
-    if (!mounted) return;
-    _copyTimer?.cancel();
-    setState(() => _copiedMessageId = message.id);
-    _copyTimer = Timer(const Duration(milliseconds: 1600), () {
-      if (!mounted) return;
-      if (_copiedMessageId == message.id) {
-        setState(() => _copiedMessageId = null);
-      }
-    });
+  /// 进入 / 退出提问编辑态（同步通知外壳隐藏/恢复底部 tab）。
+  void _setEditingMessage(String? id) {
+    if (_editingMessageId == id) return;
+    if (mounted) setState(() => _editingMessageId = id);
+    widget.onEditingChanged?.call(id != null);
   }
 
-  /// 朗读整答：点同一条开始 / 停止；开始读另一条时由 TtsPlayer 自动停上一条。
-  /// 文本去 Markdown 记号与跳过代码块、长文分段由底座 TtsPlayer 统一处理。
-  Future<void> _toggleSpeak(ConversationMessage message) async {
-    if (_tts.isSpeakingItem(message.id)) {
-      await _tts.stop();
-      return;
-    }
-    final s = DayGetStrings.of(context);
-    final appTag = Localizations.localeOf(context).toLanguageTag();
-    final languageTag = TtsLanguage.resolve(
-      message.text,
-      appLanguageTag: appTag,
-    );
-    try {
-      final started = await _tts.speak(
-        itemId: message.id,
-        text: message.text,
-        languageTag: languageTag,
-      );
-      if (!started && mounted) {
-        showAppNotice(context, message: s.ttsNothingToRead);
-      }
-    } on TtsUnavailableException {
-      if (mounted) showAppNotice(context, message: s.ttsUnavailable);
-    } catch (_) {
-      if (mounted) showAppNotice(context, message: s.ttsUnavailable);
-    }
-  }
-
-  /// 确认弹窗关闭后等退场动画走完再触发重绘/流式：避免在弹窗路由还在退场时
-  /// 重建页头（此时 `Navigator.canPop()` 仍为 true，侧栏钮会误判成二级页返回钮）。
-  Future<void> _afterDialogClosed() =>
-      Future<void>.delayed(const Duration(milliseconds: 320));
-
-  /// 重新生成某条回答（或出错消息）：之后还有消息时先弹确认明示删除条数。
-  Future<void> _regenerate(ConversationMessage message) async {
-    if (widget.controller.busy) return;
-    final s = DayGetStrings.of(context);
-    unawaited(_tts.stop());
-    final after = widget.controller.messagesAfterCount(message.id);
-    if (after > 0) {
-      final confirmed = await ConfirmDialog.show(
-        context,
-        title: s.regenerateConfirmTitle,
-        message: s.regenerateConfirmMessage(after),
-        confirmText: s.regenerateAction,
-        dismissText: s.editCancelAction,
-        destructive: true,
-      );
-      if (!confirmed || !mounted) return;
-      await _afterDialogClosed();
-      if (!mounted) return;
-    }
-    if (message.role == MessageRole.error) {
-      await widget.controller.regenerateFailed(message.id);
-    } else {
-      await widget.controller.regenerateAnswer(message.id);
-    }
-  }
-
-  void _startEdit(ConversationMessage message) {
-    if (widget.controller.busy) return;
-    unawaited(_tts.stop());
-    setState(() => _editingMessageId = message.id);
-  }
-
-  void _cancelEdit() {
-    if (_editingMessageId == null) return;
-    setState(() => _editingMessageId = null);
-  }
-
-  /// 保存编辑后的提问：之后有消息时先弹确认明示删除条数，再截断并重答。
-  Future<void> _saveEdit(ConversationMessage message, String text) async {
-    final trimmed = text.trim();
-    if (trimmed.isEmpty || widget.controller.busy) return;
-    final s = DayGetStrings.of(context);
-    unawaited(_tts.stop());
-    final after = widget.controller.messagesAfterCount(message.id);
-    if (after > 0) {
-      final confirmed = await ConfirmDialog.show(
-        context,
-        title: s.editConfirmTitle,
-        message: s.editConfirmMessage(after),
-        confirmText: s.confirmEditAction,
-        dismissText: s.editCancelAction,
-        destructive: true,
-      );
-      if (!confirmed || !mounted) return;
-      await _afterDialogClosed();
-      if (!mounted) return;
-    }
-    if (!mounted) return;
-    setState(() => _editingMessageId = null);
-    await widget.controller.editQuestion(message.id, trimmed);
-  }
+  /// 供同库 part 里的动作扩展更新本页状态（extension 不能直接调受保护的 setState）。
+  void _updateState(VoidCallback fn) => setState(fn);
 
   /// 首次使用 AI 前的同意弹窗：说明内容会发给 AI 服务。
   Future<void> _presentConsentDialog() async {
@@ -329,6 +235,7 @@ class ChatPageState extends State<ChatPage> {
     if (!await _ensureAiAvailable()) return;
     if (!mounted) return;
     unawaited(_tts.stop());
+    _actionMenu.close();
     _input.clear();
     await widget.controller.send(text);
   }
@@ -508,6 +415,8 @@ class ChatPageState extends State<ChatPage> {
           final availability = widget.availability.current;
           final showBanner = !availability.isAvailable;
           final busy = widget.controller.busy;
+          final editing = _editingActive;
+          final latestAnswerId = _latestCompletedAnswerId(messages);
           // 顶栏：侧栏入口（对话历史）+ 对话题目 + 新建对话图标 + 紧凑模型
           // 选择（短名小字，点开快速切换已配置模型）。题目取首问或已存标题，
           // 空对话显示「新对话」占位；超长由页头单行省略号截断，不挤两侧按钮。
@@ -603,37 +512,56 @@ class ChatPageState extends State<ChatPage> {
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               for (final message in messages)
-                                Padding(
-                                  key: _messageKeys.putIfAbsent(
-                                    message.id,
-                                    GlobalKey.new,
-                                  ),
-                                  padding: const EdgeInsets.only(bottom: 10),
-                                  child: ChatBubble(
-                                    key: ValueKey('msg-${message.id}'),
-                                    message: message,
-                                    controller: widget.controller,
-                                    focusAnnotationId:
-                                        message.id == _focusMessageId
-                                        ? _focusAnnotationId
-                                        : null,
-                                    onContinueAsk: _continueAsk,
-                                    onQuestioningChanged: _setQuestioning,
-                                    editing:
-                                        _editingMessageId == message.id,
-                                    copied: _copiedMessageId == message.id,
-                                    speaking: _tts.isSpeakingItem(message.id),
-                                    onStartEdit: () => _startEdit(message),
-                                    onCancelEdit: _cancelEdit,
-                                    onSaveEdit: (text) => unawaited(
-                                      _saveEdit(message, text),
+                                GestureDetector(
+                                  // 旧回答（非最新已完成回答）长按气泡唤出操作
+                                  // 菜单；长按在可划线文本上时选区手势优先（在
+                                  // 文本区之外的气泡留白/行距处触发），不抢选字。
+                                  behavior: HitTestBehavior.translucent,
+                                  onLongPressStart:
+                                      !editing &&
+                                          message.role ==
+                                              MessageRole.assistant &&
+                                          message.complete &&
+                                          message.id != latestAnswerId
+                                      ? (details) => _openMessageMenu(
+                                          message,
+                                          details.globalPosition,
+                                        )
+                                      : null,
+                                  child: Padding(
+                                    key: _messageKeys.putIfAbsent(
+                                      message.id,
+                                      GlobalKey.new,
                                     ),
-                                    onCopy: () =>
-                                        unawaited(_copyAnswer(message)),
-                                    onRegenerate: () =>
-                                        unawaited(_regenerate(message)),
-                                    onToggleSpeak: () =>
-                                        unawaited(_toggleSpeak(message)),
+                                    padding: const EdgeInsets.only(bottom: 10),
+                                    child: ChatBubble(
+                                      key: ValueKey('msg-${message.id}'),
+                                      message: message,
+                                      controller: widget.controller,
+                                      focusAnnotationId:
+                                          message.id == _focusMessageId
+                                          ? _focusAnnotationId
+                                          : null,
+                                      onContinueAsk: _continueAsk,
+                                      onQuestioningChanged: _setQuestioning,
+                                      editing:
+                                          _editingMessageId == message.id,
+                                      editingActive: editing,
+                                      showActions: message.id == latestAnswerId,
+                                      copied: _copiedMessageId == message.id,
+                                      speaking: _tts.isSpeakingItem(message.id),
+                                      onStartEdit: () => _startEdit(message),
+                                      onCancelEdit: _cancelEdit,
+                                      onSaveEdit: (text) => unawaited(
+                                        _saveEdit(message, text),
+                                      ),
+                                      onCopy: () =>
+                                          unawaited(_copyAnswer(message)),
+                                      onRegenerate: () =>
+                                          unawaited(_regenerate(message)),
+                                      onToggleSpeak: () =>
+                                          unawaited(_toggleSpeak(message)),
+                                    ),
                                   ),
                                 ),
                             ],
@@ -642,7 +570,7 @@ class ChatPageState extends State<ChatPage> {
                       ),
                       ),
               ),
-              if (widget.controller.activeDocument() != null)
+              if (!editing && widget.controller.activeDocument() != null)
                 Padding(
                   padding: themedInsets(
                     context,
@@ -678,40 +606,48 @@ class ChatPageState extends State<ChatPage> {
               // 流式生成中同一框内位置切停止态；框外不再有发送/停止钮，输入框
               // 宽度回收。SafeArea 底边距由外壳注入（悬浮胶囊占用高度），让输入框
               // 停在胶囊上方；键盘弹起时该余量归零、输入框紧贴键盘。
-              SafeArea(
-                top: false,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
-                  child: ComposerField(
-                    key: const ValueKey('chat-composer'),
-                    value: _input.text,
-                    controller: _input,
-                    onValueChange: (_) {},
-                    placeholder: s.composerPlaceholder,
-                    showMic: false,
-                    onMicTap: () {},
-                    micContentDescription: s.composerPlaceholder,
-                    onSubmit: _send,
-                    busy: busy,
-                    onStop: widget.controller.stopGenerating,
-                    stopLabel: s.stopGenerating,
-                    allowEmptySend:
-                        widget.controller.activeDocument() != null,
-                    sendKey: const ValueKey('composer-send-button'),
-                    stopKey: const ValueKey('stop-generating-button'),
-                    leading: IconButton(
-                      key: const ValueKey('composer-attach-button'),
-                      onPressed: busy ? null : _importDocument,
-                      tooltip: s.importFileTooltip,
-                      icon: Icon(
-                        Icons.attach_file,
-                        size: 20,
-                        color: KitTheme.of(context).colorScheme.onSurfaceVariant,
+              // 编辑态期间隐藏底部输入区（同一时刻只有一个输入区）。
+              if (!editing)
+                SafeArea(
+                  top: false,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+                    child: ComposerField(
+                      key: const ValueKey('chat-composer'),
+                      value: _input.text,
+                      controller: _input,
+                      onValueChange: (_) {},
+                      placeholder: s.composerPlaceholder,
+                      showMic: false,
+                      onMicTap: () {},
+                      micContentDescription: s.composerPlaceholder,
+                      onSubmit: _send,
+                      busy: busy,
+                      enabled: !busy,
+                      onStop: widget.controller.stopGenerating,
+                      stopLabel: s.stopGenerating,
+                      allowEmptySend:
+                          widget.controller.activeDocument() != null,
+                      sendKey: const ValueKey('composer-send-button'),
+                      stopKey: const ValueKey('stop-generating-button'),
+                      leading: IconButton(
+                        key: const ValueKey('composer-attach-button'),
+                        onPressed: busy ? null : _importDocument,
+                        tooltip: s.importFileTooltip,
+                        icon: Icon(
+                          Icons.attach_file,
+                          size: 20,
+                          color: busy
+                              ? themedDisabledContentColor(context)
+                              : KitTheme.of(
+                                  context,
+                                ).colorScheme.onSurfaceVariant,
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
+              KitAnchoredMenu(controller: _actionMenu),
             ],
           );
         },

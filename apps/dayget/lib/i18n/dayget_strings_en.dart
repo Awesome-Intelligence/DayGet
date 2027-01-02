@@ -496,17 +496,17 @@ class _EnDayGetStrings extends DayGetStrings {
   @override
   String get editCancelAction => 'Cancel';
   @override
-  String get editSaveAction => 'Save & answer';
+  String get editSaveAction => 'Update & answer again';
   @override
   String get regenerateConfirmTitle => 'Regenerate this answer?';
   @override
   String regenerateConfirmMessage(int count) =>
-      'The $count message(s) after this answer will be deleted, then it will be regenerated.';
+      'The new answer replaces this answer and the $count message(s) after it; the original answer and what follows will be deleted. This cannot be undone.';
   @override
-  String get editConfirmTitle => 'Save and answer again?';
+  String get editConfirmTitle => 'Update and answer again?';
   @override
   String editConfirmMessage(int count) =>
-      'The $count message(s) after this question will be deleted, then it will be answered again.';
+      'The $count message(s) after this question, including the original answer, will be deleted. The new answer replaces the original answer and everything after it. This cannot be undone.';
   @override
   String get confirmEditAction => 'Delete & answer';
   @override
