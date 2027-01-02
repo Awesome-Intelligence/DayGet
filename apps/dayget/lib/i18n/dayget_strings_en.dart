@@ -598,4 +598,46 @@ class _EnDayGetStrings extends DayGetStrings {
   String podcastDeleteConfirmMessage(String title) =>
       '"$title" will be removed from your library. This cannot be undone.';
 
+  // Podcast playback (batch 3)
+  @override
+  String get podcastPlayAction => 'Play';
+  @override
+  String get podcastPauseAction => 'Pause';
+  @override
+  String get podcastResumeAction => 'Resume';
+  @override
+  String get podcastPreviousSentence => 'Previous sentence';
+  @override
+  String get podcastNextSentence => 'Next sentence';
+  @override
+  String get podcastRateLabel => 'Speed';
+  @override
+  String podcastSentenceCounter(int current, int total) =>
+      'Sentence $current of $total';
+  @override
+  String podcastPlaybackTime(String elapsed, String total) =>
+      'About $elapsed played of $total';
+  @override
+  String podcastResumeFromSentence(int sentence) =>
+      'Continuing from sentence $sentence';
+  @override
+  String podcastResumeHashMismatch(int sentence) =>
+      'The script changed; continuing from sentence $sentence (start of its paragraph)';
+  @override
+  String podcastResumeClamped(int sentence) =>
+      'The saved position was out of range; moved to sentence $sentence';
+  @override
+  String get podcastFinishedNotice => 'Finished. Saved progress was cleared';
+  @override
+  String get podcastAnnotateHint =>
+      'Long-press or drag to highlight and ask about the script';
+  @override
+  String get podcastAndroidPauseNote =>
+      'System speech cannot pause mid-sentence here: after pausing, playback restarts from the beginning of the current sentence';
+  @override
+  String get podcastNotReady =>
+      'This podcast is not ready yet. It can be played once generation finishes';
+  @override
+  String get podcastProgressLabel => 'Playback progress';
+
 }

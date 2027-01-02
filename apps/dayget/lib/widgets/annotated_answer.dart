@@ -39,6 +39,12 @@ class AnnotatedAnswer extends StatefulWidget {
     this.focusAnnotationId,
     this.onContinueAsk,
     this.onQuestioningChanged,
+    this.plain = false,
+    this.textKey,
+    this.spokenRange,
+    this.sentenceRanges,
+    this.onSentenceTap,
+    this.textStyle,
   });
 
   final ConversationMessage message;
@@ -53,6 +59,24 @@ class AnnotatedAnswer extends StatefulWidget {
   /// 提问框开关状态（对话页据此收敛顶部导航）。
   final ValueChanged<bool>? onQuestioningChanged;
 
+  /// 无气泡底/内边距的正文形态（播客播放页文稿直接铺在页面上复用同一管线）。
+  final bool plain;
+
+  /// 外部持有的文本 key（播客播放页用它驱动播放自动滚动）。
+  final GlobalKey<AnnotatableTextState>? textKey;
+
+  /// 播客播放页：当前在播句高亮范围（见 [AnnotatableText.spokenRange]）。
+  final AnnotationRange? spokenRange;
+
+  /// 播客播放页：逐句范围（见 [AnnotatableText.sentenceRanges]）。
+  final List<AnnotationRange>? sentenceRanges;
+
+  /// 播客播放页：点句回调。
+  final ValueChanged<int>? onSentenceTap;
+
+  /// 播客播放页：文稿行高微调。
+  final TextStyle? textStyle;
+
   @override
   State<AnnotatedAnswer> createState() => _AnnotatedAnswerState();
 }
@@ -61,6 +85,8 @@ class _AnnotatedAnswerState extends State<AnnotatedAnswer>
     with WidgetsBindingObserver {
   final GlobalKey<AnnotatableTextState> _textKey =
       GlobalKey<AnnotatableTextState>();
+  GlobalKey<AnnotatableTextState> get _effectiveTextKey =>
+      widget.textKey ?? _textKey;
   String? _expandedId;
   String? _focusedId;
   AnnotationRange? _pendingRange;
@@ -178,7 +204,7 @@ class _AnnotatedAnswerState extends State<AnnotatedAnswer>
         _focusedId = added.id;
       });
     }
-    _textKey.currentState?.clearSelection();
+    _effectiveTextKey.currentState?.clearSelection();
   }
 
   /// 划选句居中：把待确认范围滚到「原文可见区」垂直中心，键盘/浮层不切掉下半截。
@@ -187,7 +213,7 @@ class _AnnotatedAnswerState extends State<AnnotatedAnswer>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || _pendingRange == null) return;
       unawaited(
-        _textKey.currentState?.revealRange(
+        _effectiveTextKey.currentState?.revealRange(
               _pendingRange!,
               bottomObstruction: _sheetHeight,
             ) ??
@@ -205,7 +231,7 @@ class _AnnotatedAnswerState extends State<AnnotatedAnswer>
     widget.onQuestioningChanged?.call(true);
     setState(() => _pendingRange = range);
     // 折叠系统选区：待确认范围改由选区态 span 渲染，避免系统选区高亮残留/互相打架。
-    _textKey.currentState?.clearSelection();
+    _effectiveTextKey.currentState?.clearSelection();
     _scheduleReveal();
     if (!mounted) {
       _composerOpen = false;
@@ -228,7 +254,7 @@ class _AnnotatedAnswerState extends State<AnnotatedAnswer>
     _sheetHeight = 0;
     widget.onQuestioningChanged?.call(false);
     setState(() => _pendingRange = null);
-    _textKey.currentState?.clearSelection();
+    _effectiveTextKey.currentState?.clearSelection();
     if (result == null) return;
     switch (result.action) {
       case AnnotationComposerAction.cancel:
@@ -273,31 +299,11 @@ class _AnnotatedAnswerState extends State<AnnotatedAnswer>
     final batchError = controller.batchErrorFor(message.id);
     final batchInfo = controller.batchInfoFor(message.id);
 
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => _textKey.currentState?.clearSelection(),
-        child: Container(
-          width: double.infinity,
-          padding: themedInsets(
-            context,
-            const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          ),
-          decoration: BoxDecoration(
-            color: tokens.extras.surfaceVariant,
-            borderRadius: const BorderRadius.only(
-              topLeft: Radius.circular(22),
-              topRight: Radius.circular(22),
-              bottomLeft: Radius.circular(6),
-              bottomRight: Radius.circular(22),
-            ),
-          ),
-          child: Column(
+    final Widget content = Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               AnnotatableText(
-                key: _textKey,
+                key: _effectiveTextKey,
                 document: document,
                 annotations: ordered,
                 pendingRange: _pendingRange,
@@ -306,6 +312,10 @@ class _AnnotatedAnswerState extends State<AnnotatedAnswer>
                 onAskRequested: (range) => unawaited(_openComposer(range)),
                 onHighlightRequested: _addHighlight,
                 onAnnotationTap: _toggleAnnotation,
+                spokenRange: widget.spokenRange,
+                sentenceRanges: widget.sentenceRanges,
+                onSentenceTap: widget.onSentenceTap,
+                textStyle: widget.textStyle,
               ),
               // 标注入口按原文顺序原地排列：展开项在自己原位变成大卡片。
               if (ordered.isNotEmpty) ...[
@@ -326,8 +336,9 @@ class _AnnotatedAnswerState extends State<AnnotatedAnswer>
                           onFocusOriginal: () => _focusOriginal(ordered[i]),
                           onDelete: () => unawaited(_confirmDelete(ordered[i])),
                           onCollapse: () => _toggleAnnotation(ordered[i]),
-                          onContinueAsk: () =>
-                              unawaited(_continueAsk(ordered[i])),
+                          onContinueAsk: widget.onContinueAsk == null
+                              ? null
+                              : () => unawaited(_continueAsk(ordered[i])),
                         )
                       else
                         AnnotationRow(
@@ -365,7 +376,35 @@ class _AnnotatedAnswerState extends State<AnnotatedAnswer>
                 OrphanSection(message: message, orphans: orphans),
               ],
             ],
+    );
+    if (widget.plain) {
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => _effectiveTextKey.currentState?.clearSelection(),
+        child: content,
+      );
+    }
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => _effectiveTextKey.currentState?.clearSelection(),
+        child: Container(
+          width: double.infinity,
+          padding: themedInsets(
+            context,
+            const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           ),
+          decoration: BoxDecoration(
+            color: tokens.extras.surfaceVariant,
+            borderRadius: const BorderRadius.only(
+              topLeft: Radius.circular(22),
+              topRight: Radius.circular(22),
+              bottomLeft: Radius.circular(6),
+              bottomRight: Radius.circular(22),
+            ),
+          ),
+          child: content,
         ),
       ),
     );

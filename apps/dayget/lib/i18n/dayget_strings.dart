@@ -307,5 +307,23 @@ abstract class DayGetStrings extends AppStrings {
   String get podcastDeleteConfirmTitle;
   String podcastDeleteConfirmMessage(String title);
 
+  // 播客（批 3：播放页）
+  String get podcastPlayAction;
+  String get podcastPauseAction;
+  String get podcastResumeAction;
+  String get podcastPreviousSentence;
+  String get podcastNextSentence;
+  String get podcastRateLabel;
+  String podcastSentenceCounter(int current, int total);
+  String podcastPlaybackTime(String elapsed, String total);
+  String podcastResumeFromSentence(int sentence);
+  String podcastResumeHashMismatch(int sentence);
+  String podcastResumeClamped(int sentence);
+  String get podcastFinishedNotice;
+  String get podcastAnnotateHint;
+  String get podcastAndroidPauseNote;
+  String get podcastNotReady;
+  String get podcastProgressLabel;
+
 }
 

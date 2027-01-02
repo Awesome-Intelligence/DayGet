@@ -553,4 +553,42 @@ class _JaDayGetStrings extends DayGetStrings {
   String podcastDeleteConfirmMessage(String title) =>
       '「$title」をライブラリから削除します。元に戻せません。';
 
+  // ポッドキャスト（バッチ 3：再生ページ）
+  @override
+  String get podcastPlayAction => '再生';
+  @override
+  String get podcastPauseAction => '一時停止';
+  @override
+  String get podcastResumeAction => '再開';
+  @override
+  String get podcastPreviousSentence => '前の文';
+  @override
+  String get podcastNextSentence => '次の文';
+  @override
+  String get podcastRateLabel => '再生速度';
+  @override
+  String podcastSentenceCounter(int current, int total) => '$current / $total 文目';
+  @override
+  String podcastPlaybackTime(String elapsed, String total) =>
+      '再生済み（目安）$elapsed / 全体 $total';
+  @override
+  String podcastResumeFromSentence(int sentence) => '$sentence 文目から続きを再生';
+  @override
+  String podcastResumeHashMismatch(int sentence) =>
+      '原稿が変わったため、$sentence 文目（段落の先頭）から続きを再生します';
+  @override
+  String podcastResumeClamped(int sentence) =>
+      '前回の位置が範囲外だったため、$sentence 文目に移動しました';
+  @override
+  String get podcastFinishedNotice => '最後まで再生しました。保存した進捗は消去されました';
+  @override
+  String get podcastAnnotateHint => '長押しまたはドラッグで原稿を選択し、注釈や質問ができます';
+  @override
+  String get podcastAndroidPauseNote =>
+      'このシステムの読み上げは文中での一時停止に対応していません。一時停止後に再生すると、現在の文の先頭から読み直します';
+  @override
+  String get podcastNotReady => 'このポッドキャストはまだ準備できていません。生成が完了すると再生できます';
+  @override
+  String get podcastProgressLabel => '再生の進捗';
+
 }

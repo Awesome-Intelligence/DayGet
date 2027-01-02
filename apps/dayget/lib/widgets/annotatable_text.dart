@@ -35,6 +35,10 @@ class AnnotatableText extends StatefulWidget {
     this.onAskRequested,
     this.onHighlightRequested,
     this.enabled = true,
+    this.spokenRange,
+    this.sentenceRanges,
+    this.onSentenceTap,
+    this.textStyle,
   });
 
   /// 整段回答文档（连续文本 + 块/行内样式区间）。
@@ -64,6 +68,21 @@ class AnnotatableText extends StatefulWidget {
   /// false 时不触发自动弹提问框（如忙碌中）。
   final bool enabled;
 
+  /// 播客播放页用：当前正在朗读的句子范围（底色高亮、无下划线；暂停/定位
+  /// 态不传，避免误报在播）。
+  final AnnotationRange? spokenRange;
+
+  /// 播客播放页用：逐句范围（点句跳播/定位的命中区域，与 [onSentenceTap] 配套）。
+  /// 必须按句子顺序与句号下标一一对应。
+  final List<AnnotationRange>? sentenceRanges;
+
+  /// 点句回调（下标为 [sentenceRanges] 的下标）；落在高亮标注上时优先走
+  /// [onAnnotationTap]，不会误触发跳播。
+  final ValueChanged<int>? onSentenceTap;
+
+  /// 正文字体样式微调（如播客文稿行高）；null 用主题默认。
+  final TextStyle? textStyle;
+
   /// 已标注态下划线粗细（细、轻，不像超链接）。
   static const double annotationUnderlineThickness =
       Ios26TextMarks.annotatedUnderlineWidth;
@@ -83,6 +102,7 @@ class AnnotatableTextState extends State<AnnotatableText>
     with SingleTickerProviderStateMixin {
   final FocusNode _focusNode = FocusNode();
   final Map<String, TapGestureRecognizer> _recognizers = {};
+  final Map<int, TapGestureRecognizer> _sentenceRecognizers = {};
   int _selectionEpoch = 0;
   bool _hadFocus = false;
   late final AnimationController _flash;
@@ -122,6 +142,10 @@ class AnnotatableTextState extends State<AnnotatableText>
       recognizer.dispose();
     }
     _recognizers.clear();
+    for (final recognizer in _sentenceRecognizers.values) {
+      recognizer.dispose();
+    }
+    _sentenceRecognizers.clear();
     super.dispose();
   }
 
@@ -171,17 +195,62 @@ class AnnotatableTextState extends State<AnnotatableText>
     double bottomObstruction = 0,
   }) async {
     if (!mounted) return;
+    final m = _rangeScrollMetrics(range, bottomObstruction: bottomObstruction);
+    if (m == null) return;
+    final targetCenter = (m.viewportTop + m.viewportBottom) / 2;
+    final target = (m.position.pixels + (m.centerY - targetCenter))
+        .clamp(m.position.minScrollExtent, m.position.maxScrollExtent)
+        .toDouble();
+    if ((target - m.position.pixels).abs() < 0.5) return;
+    await m.position.animateTo(
+      target,
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  /// 播放自动滚动（不打扰阅读）：当前句的中心仍在视口中部舒适带
+  /// （自上而下 22%–72%）内时不动；越出带外才把它滚回上中部（42%）。
+  /// 是否允许滚动（用户刚手动滚动过就先不抢）由调用方决定。
+  Future<void> revealRangeIfNeeded(AnnotationRange range) async {
+    if (!mounted) return;
+    final m = _rangeScrollMetrics(range);
+    if (m == null) return;
+    final height = m.viewportBottom - m.viewportTop;
+    final bandTop = m.viewportTop + height * 0.22;
+    final bandBottom = m.viewportTop + height * 0.72;
+    if (m.centerY >= bandTop && m.centerY <= bandBottom) return;
+    final targetCenter = m.viewportTop + height * 0.42;
+    final target = (m.position.pixels + (m.centerY - targetCenter))
+        .clamp(m.position.minScrollExtent, m.position.maxScrollExtent)
+        .toDouble();
+    if ((target - m.position.pixels).abs() < 1.0) return;
+    await m.position.animateTo(
+      target,
+      duration: const Duration(milliseconds: 260),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  /// 范围中心线（全局 Y）与可见滚动视口；算不出来返回 null。
+  ({
+    ScrollPosition position,
+    double centerY,
+    double viewportTop,
+    double viewportBottom,
+  })?
+  _rangeScrollMetrics(AnnotationRange range, {double bottomObstruction = 0}) {
     final scrollable = Scrollable.maybeOf(context);
     final renderObject = context.findRenderObject();
     if (scrollable == null ||
         renderObject is! RenderBox ||
         !renderObject.hasSize) {
-      return;
+      return null;
     }
     final text = widget.document.plainText;
     final start = range.start.clamp(0, text.length);
     final end = range.end.clamp(0, text.length);
-    if (end <= start) return;
+    if (end <= start) return null;
     final painter = TextPainter(
       text: TextSpan(
         style: _baseStyle(context, BlockType.paragraph),
@@ -205,7 +274,7 @@ class AnnotatableTextState extends State<AnnotatableText>
         .localToGlobal(Offset(0, centerLocalY))
         .dy;
     final viewportObject = scrollable.context.findRenderObject();
-    if (viewportObject is! RenderBox || !viewportObject.hasSize) return;
+    if (viewportObject is! RenderBox || !viewportObject.hasSize) return null;
     final viewportTop = viewportObject.localToGlobal(Offset.zero).dy;
     final viewportBottom = viewportObject
         .localToGlobal(Offset(0, viewportObject.size.height))
@@ -215,17 +284,12 @@ class AnnotatableTextState extends State<AnnotatableText>
       viewportBottom,
       screenHeight - math.max(0, bottomObstruction),
     );
-    if (visibleBottom <= viewportTop) return;
-    final targetCenter = (viewportTop + visibleBottom) / 2;
-    final position = scrollable.position;
-    final target = (position.pixels + (centerGlobalY - targetCenter))
-        .clamp(position.minScrollExtent, position.maxScrollExtent)
-        .toDouble();
-    if ((target - position.pixels).abs() < 0.5) return;
-    await position.animateTo(
-      target,
-      duration: const Duration(milliseconds: 220),
-      curve: Curves.easeOutCubic,
+    if (visibleBottom <= viewportTop) return null;
+    return (
+      position: scrollable.position,
+      centerY: centerGlobalY,
+      viewportTop: viewportTop,
+      viewportBottom: visibleBottom,
     );
   }
 
@@ -240,6 +304,17 @@ class AnnotatableTextState extends State<AnnotatableText>
     }
     final recognizer = TapGestureRecognizer()..onTap = onTap;
     _recognizers[annotation.id] = recognizer;
+    return recognizer;
+  }
+
+  TapGestureRecognizer _sentenceRecognizerFor(int index, VoidCallback onTap) {
+    final existing = _sentenceRecognizers[index];
+    if (existing != null) {
+      existing.onTap = onTap;
+      return existing;
+    }
+    final recognizer = TapGestureRecognizer()..onTap = onTap;
+    _sentenceRecognizers[index] = recognizer;
     return recognizer;
   }
 
@@ -289,16 +364,19 @@ class AnnotatableTextState extends State<AnnotatableText>
     final body = tokens.textTheme.bodyLarge?.copyWith(
       color: tokens.colorScheme.onSurface,
     );
+    final TextStyle base;
     switch (type) {
       case BlockType.heading:
-        return (tokens.textTheme.titleMedium ?? body)?.copyWith(
+        base =
+            (tokens.textTheme.titleMedium ?? body)?.copyWith(
               fontWeight: FontWeight.w700,
               color: tokens.colorScheme.onSurface,
             ) ??
             const TextStyle();
       case BlockType.code:
       case BlockType.table:
-        return (tokens.textTheme.bodyMedium ?? body)?.copyWith(
+        base =
+            (tokens.textTheme.bodyMedium ?? body)?.copyWith(
               fontFamily: 'monospace',
               height: 1.4,
               color: tokens.colorScheme.onSurface,
@@ -307,8 +385,10 @@ class AnnotatableTextState extends State<AnnotatableText>
       case BlockType.listItem:
       case BlockType.paragraph:
       case null:
-        return body ?? const TextStyle();
+        base = body ?? const TextStyle();
     }
+    final override = widget.textStyle;
+    return override == null ? base : base.merge(override);
   }
 
   /// 把整段文本按「块边界 ∪ 行内样式 ∪ 高亮区间 ∪ 待确认范围」切段。
@@ -351,6 +431,25 @@ class AnnotatableTextState extends State<AnnotatableText>
       boundaries
         ..add(pending.start)
         ..add(pending.end);
+    }
+    final spoken = widget.spokenRange;
+    if (spoken != null &&
+        spoken.isValid &&
+        spoken.start >= 0 &&
+        spoken.end <= length) {
+      boundaries
+        ..add(spoken.start)
+        ..add(spoken.end);
+    }
+    final sentenceRanges = widget.sentenceRanges;
+    if (sentenceRanges != null) {
+      for (final range in sentenceRanges) {
+        if (range.isValid && range.start >= 0 && range.end <= length) {
+          boundaries
+            ..add(range.start)
+            ..add(range.end);
+        }
+      }
     }
     final sorted = boundaries.toList()..sort();
     final marks = tokens.ios26TextMarks;
@@ -396,6 +495,16 @@ class AnnotatableTextState extends State<AnnotatableText>
           decoration: TextDecoration.underline,
         );
       }
+      int? sentenceIndex;
+      if (sentenceRanges != null && widget.onSentenceTap != null) {
+        for (var s = 0; s < sentenceRanges.length; s++) {
+          final range = sentenceRanges[s];
+          if (range.start <= start && range.end >= end) {
+            sentenceIndex = s;
+            break;
+          }
+        }
+      }
       TapGestureRecognizer? recognizer;
       var underlineWidth = 0.0;
       Color? underlineColor;
@@ -405,7 +514,11 @@ class AnnotatableTextState extends State<AnnotatableText>
         recognizer = _recognizerFor(first, () => widget.onAnnotationTap(first));
         if (isFocused) {
           // 当前展开/定位：底色加深一档 + 较粗下划线 + 闪一下（样式取底座 token）。
-          background = Color.lerp(marks.focusedFill, marks.focusedFlashFill, pulse);
+          background = Color.lerp(
+            marks.focusedFill,
+            marks.focusedFlashFill,
+            pulse,
+          );
           underlineWidth = AnnotatableText.focusedUnderlineThickness;
           underlineColor = marks.focusedUnderline;
         } else if (hasFocus) {
@@ -419,6 +532,22 @@ class AnnotatableTextState extends State<AnnotatableText>
           underlineWidth = AnnotatableText.annotationUnderlineThickness;
           underlineColor = marks.annotatedUnderline;
         }
+      } else if (sentenceRanges != null &&
+          widget.onSentenceTap != null &&
+          sentenceIndex != null) {
+        // 点句跳播/定位：没被标注覆盖的句子片段绑定点击（标注优先）。
+        final tapIndex = sentenceIndex;
+        recognizer = _sentenceRecognizerFor(
+          tapIndex,
+          () => widget.onSentenceTap!(tapIndex),
+        );
+      }
+      if (spoken != null &&
+          spoken.isValid &&
+          spoken.start <= start &&
+          spoken.end >= end) {
+        // 在播句高亮：与待确认选区同档填充（底座 token），不额外加下划线。
+        background = marks.pendingFill;
       }
       if (pending != null &&
           pending.isValid &&

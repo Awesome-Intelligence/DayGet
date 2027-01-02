@@ -520,4 +520,41 @@ class _ZhHantDayGetStrings extends _ZhDayGetStrings {
   String podcastDeleteConfirmMessage(String title) =>
       '《$title》將從播客庫中移除，無法復原。';
 
+  // 播客（批 3：播放頁）
+  @override
+  String get podcastPlayAction => '播放';
+  @override
+  String get podcastPauseAction => '暫停';
+  @override
+  String get podcastResumeAction => '繼續';
+  @override
+  String get podcastPreviousSentence => '上一句';
+  @override
+  String get podcastNextSentence => '下一句';
+  @override
+  String get podcastRateLabel => '倍速';
+  @override
+  String podcastSentenceCounter(int current, int total) => '第 $current / $total 句';
+  @override
+  String podcastPlaybackTime(String elapsed, String total) =>
+      '預計已播 $elapsed / 共 $total';
+  @override
+  String podcastResumeFromSentence(int sentence) => '從第 $sentence 句繼續';
+  @override
+  String podcastResumeHashMismatch(int sentence) =>
+      '文稿有變化，已從第 $sentence 句（所在段落開頭）繼續';
+  @override
+  String podcastResumeClamped(int sentence) => '上次進度超出範圍，已定位到第 $sentence 句';
+  @override
+  String get podcastFinishedNotice => '已播完，進度已清除';
+  @override
+  String get podcastAnnotateHint => '長按或拖選文稿可標註、提問';
+  @override
+  String get podcastAndroidPauseNote =>
+      '目前系統的朗讀不支援句中暫停：暫停後再播放會從本句開頭重讀';
+  @override
+  String get podcastNotReady => '這期播客還沒準備好，完整生成後才能播放';
+  @override
+  String get podcastProgressLabel => '播放進度';
+
 }

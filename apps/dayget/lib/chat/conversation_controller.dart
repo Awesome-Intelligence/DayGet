@@ -20,6 +20,7 @@ import 'dayget_skill.dart';
 part 'conversation_controller_actions.dart';
 part 'conversation_controller_annotations.dart';
 part 'conversation_controller_conversations.dart';
+part 'conversation_controller_external.dart';
 
 /// 一次批问的结果（UI 据此提示回填/缺失/失败）。
 class BatchAskOutcome {
@@ -108,6 +109,11 @@ class ConversationController extends ChangeNotifier {
 
   /// 其它对话的消息（切换时与 [_messages] 互换；标注清单看全部）。
   final Map<String, List<ConversationMessage>> _otherConversations = {};
+
+  /// 外部文档消息（播客文稿等，conversationId 以 kExternalConversationPrefix
+  /// 开头）：复用标注/批问管线但不进对话列表 / 标注清单 / 模型上下文。
+  final Map<String, ConversationMessage> _external =
+      <String, ConversationMessage>{};
 
   /// 待发送附件（选好文件、尚未发送成功）：只在输入区 chip 可见，不进消息
   /// 列表、不落盘；发送成功后才由 [_commitPendingDocument] 落成消息里的卡片。
@@ -222,6 +228,7 @@ class ConversationController extends ChangeNotifier {
       // 存储读坏：不覆盖原文件，对话照常可用，但必须让用户看见（界面横幅）。
       _loadFailed = true;
     }
+    _anchorExternalAnnotations();
     try {
       final detached = await _repository.loadDetached();
       _detached
@@ -237,9 +244,12 @@ class ConversationController extends ChangeNotifier {
   void _groupConversations(List<ConversationMessage> history) {
     _messages.clear();
     _otherConversations.clear();
+    _external.clear();
     for (final m in history) {
       if (m.seq >= _nextSeq) _nextSeq = m.seq + 1;
-      if (m.conversationId == _currentConversationId) {
+      if (m.conversationId.startsWith(kExternalConversationPrefix)) {
+        _external[m.id] = m;
+      } else if (m.conversationId == _currentConversationId) {
         _messages.add(m);
       } else {
         (_otherConversations[m.conversationId] ??= []).add(m);
@@ -368,6 +378,7 @@ class ConversationController extends ChangeNotifier {
     _pendingDocument = null;
     _messages.clear();
     _otherConversations.clear();
+    _external.clear();
     _detached.clear();
     _currentConversationId = ConversationMessage.legacyConversationId;
     _conversations

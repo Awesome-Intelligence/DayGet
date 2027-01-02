@@ -1,6 +1,7 @@
 import 'dart:async';
 
-import 'package:kit/kit.dart' show PodcastEpisode;
+import 'package:kit/kit.dart'
+    show PodcastEpisode, TtsProgressStore, TtsQueueEngine;
 import 'package:kit/kit_ui.dart'
     show
         AppCard,
@@ -21,6 +22,7 @@ import 'package:kit_agent/kit_agent.dart'
     show AiAvailabilityController, AiConsentController;
 import 'package:material_ui/material_ui.dart';
 
+import '../chat/conversation_controller.dart';
 import '../i18n/dayget_strings.dart';
 import '../podcast/podcast_format.dart';
 import '../podcast/podcast_generation_controller.dart';
@@ -43,6 +45,9 @@ class PodcastLibraryPage extends StatefulWidget {
     required this.aiProviderName,
     required this.languageTag,
     this.onOpenSettings,
+    this.chat,
+    this.progressStore,
+    this.engineBuilder,
   });
 
   final PodcastLibraryController library;
@@ -52,6 +57,15 @@ class PodcastLibraryPage extends StatefulWidget {
   final String aiProviderName;
   final String languageTag;
   final VoidCallback? onOpenSettings;
+
+  /// 播客播放页复用标注 / 批问管线的对话控制器（可空：仅外壳测试省略）。
+  final ConversationController? chat;
+
+  /// 朗读进度存储（单实例；null 时详情页取 library.progressStore）。
+  final TtsProgressStore? progressStore;
+
+  /// 测试 / 截图注入的 TTS 队列引擎工厂；null 用平台通道引擎。
+  final TtsQueueEngine Function()? engineBuilder;
 
   @override
   State<PodcastLibraryPage> createState() => _PodcastLibraryPageState();
@@ -87,6 +101,10 @@ class _PodcastLibraryPageState extends State<PodcastLibraryPage> {
         builder: (_) => PodcastDetailPage(
           library: widget.library,
           episodeId: episode.id,
+          chat: widget.chat,
+          progressStore: widget.progressStore,
+          languageTag: widget.languageTag,
+          engineBuilder: widget.engineBuilder,
         ),
       ),
     );

@@ -8,6 +8,7 @@ import 'package:kit/kit.dart'
         MemoryStorageBackend,
         StorageBackend,
         ThemeStyle,
+        TtsQueueEngine,
         TtsService;
 import 'package:kit/kit_ui.dart'
     show
@@ -117,6 +118,7 @@ class DayGetApp extends StatefulWidget {
     this.connectionTester,
     this.runtimeBuilder,
     this.ttsService,
+    this.podcastTtsEngineBuilder,
   });
 
   /// `'home'` / `'settings'` / `'chat'`（见 [appInitialRoute]）。
@@ -155,6 +157,9 @@ class DayGetApp extends StatefulWidget {
 
   /// 系统朗读服务测试注入点；null 用底座 `MethodChannelTtsService`。
   final TtsService? ttsService;
+
+  /// 播客级队列引擎测试注入点；null 用底座 `MethodChannelTtsQueueEngine`。
+  final TtsQueueEngine Function()? podcastTtsEngineBuilder;
 
   @override
   State<DayGetApp> createState() => _DayGetAppState();
@@ -342,6 +347,7 @@ class _DayGetAppState extends State<DayGetApp> {
       aiConfig: _aiConfig,
       documentPicker: widget.documentPicker,
       ttsService: widget.ttsService,
+      podcastTtsEngineBuilder: widget.podcastTtsEngineBuilder,
       podcastLibrary: _podcastLibrary,
       podcastGeneration: _podcastGeneration,
       desktopKeyStorageNotice: _desktopKeyNotice,
@@ -371,6 +377,7 @@ class DayGetAppShell extends StatelessWidget {
     this.aiConfig,
     this.documentPicker,
     this.ttsService,
+    this.podcastTtsEngineBuilder,
     this.podcastLibrary,
     this.podcastGeneration,
     this.desktopKeyStorageNotice = false,
@@ -396,6 +403,9 @@ class DayGetAppShell extends StatelessWidget {
   final DocumentPicker? documentPicker;
   final TtsService? ttsService;
 
+  /// 播客级队列引擎测试注入点；null 用平台通道引擎。
+  final TtsQueueEngine Function()? podcastTtsEngineBuilder;
+
   /// 播客库与生成控制器（可空：仅外壳测试时可省略）。
   final PodcastLibraryController? podcastLibrary;
   final PodcastGenerationController? podcastGeneration;
@@ -419,6 +429,7 @@ class DayGetAppShell extends StatelessWidget {
       aiConfig: aiConfig,
       documentPicker: documentPicker,
       ttsService: ttsService,
+      podcastTtsEngineBuilder: podcastTtsEngineBuilder,
       podcastLibrary: podcastLibrary,
       podcastGeneration: podcastGeneration,
       desktopKeyStorageNotice: desktopKeyStorageNotice,
@@ -445,6 +456,7 @@ class _DayGetShell extends StatefulWidget {
     this.documentPicker,
     this.aiConfig,
     this.ttsService,
+    this.podcastTtsEngineBuilder,
     this.podcastLibrary,
     this.podcastGeneration,
     required this.desktopKeyStorageNotice,
@@ -463,6 +475,7 @@ class _DayGetShell extends StatefulWidget {
   final AiConfigController? aiConfig;
   final DocumentPicker? documentPicker;
   final TtsService? ttsService;
+  final TtsQueueEngine Function()? podcastTtsEngineBuilder;
   final PodcastLibraryController? podcastLibrary;
   final PodcastGenerationController? podcastGeneration;
   final bool desktopKeyStorageNotice;
@@ -583,6 +596,9 @@ class _DayGetShellState extends State<_DayGetShell> {
           aiProviderName: widget.aiConfig?.config.providerLabel ?? 'AI',
           languageTag: podcastLanguageTag(widget.settings.value.language),
           onOpenSettings: () => _select(DayGetSection.settings),
+          chat: widget.chat,
+          progressStore: library.progressStore,
+          engineBuilder: widget.podcastTtsEngineBuilder,
         ),
       ),
     );

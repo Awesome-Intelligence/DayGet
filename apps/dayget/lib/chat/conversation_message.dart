@@ -4,6 +4,10 @@ import 'answer_document.dart';
 /// 对话里一条消息的角色。
 enum MessageRole { user, assistant, system, error, document }
 
+/// 外部文档消息（播客文稿等）的会话 id 前缀：复用同一套消息/标注/批问模型与
+/// 仓库落盘，但不进对话列表 / 侧栏 / 标注清单，也不参与对话多轮上下文。
+const String kExternalConversationPrefix = 'ext:';
+
 /// DayGet 对话的一条消息（应用层展示/持久化模型）。
 ///
 /// 为什么落盘不直接用 `kit_agent.ChatLog` 的消息：落盘需要稳定的 `messageId`

@@ -104,8 +104,7 @@ class ConversationRepository {
   }
 
   /// 删除一条标注快照；本来不存在返回 false。
-  Future<bool> deleteDetached(String key) =>
-      _store.delete(detachedSubdir, key);
+  Future<bool> deleteDetached(String key) => _store.delete(detachedSubdir, key);
 
   /// 删除若干条消息（按对话删除时用）；返回删除条数。
   Future<int> deleteByIds(Iterable<String> ids) async {
@@ -134,8 +133,16 @@ class ConversationRepository {
     final complete = completeRaw is bool ? completeRaw : true;
 
     // 连续文本始终由正文确定解析出（确定性块 id 兼容旧标注迁移）。
+    // 外部文档（播客文稿等）：正文就是连续文稿原样（不再按 Markdown 解析），
+    // 保证标注偏移与朗读切句的句子范围逐码元一致。
+    final conversationIdRaw = entity.fields['conversationId'];
+    final isExternal =
+        conversationIdRaw is String &&
+        conversationIdRaw.startsWith(kExternalConversationPrefix);
     final document = role == MessageRole.assistant
-        ? AnswerDocument.parse(entity.body, messageId: entity.id)
+        ? (isExternal
+              ? AnswerDocument(plainText: entity.body)
+              : AnswerDocument.parse(entity.body, messageId: entity.id))
         : AnswerDocument.empty;
 
     final annotationsRaw = entity.fields['annotations'];

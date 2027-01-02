@@ -91,7 +91,9 @@ class AnnotationExpansionCard extends StatelessWidget {
   final VoidCallback onFocusOriginal;
   final VoidCallback onDelete;
   final VoidCallback onCollapse;
-  final VoidCallback onContinueAsk;
+
+  /// 「继续问这句」追问入口；null 时不显示（如播客文稿上只批问不回填对话）。
+  final VoidCallback? onContinueAsk;
 
   @override
   Widget build(BuildContext context) {
@@ -130,14 +132,15 @@ class AnnotationExpansionCard extends StatelessWidget {
         noAnswerText: s.noAnswerYetPrompt,
         highlightBody: AnnotationContextText(annotation: annotation),
         footerActions: [
-          Flexible(
-            child: TextActionButton(
-              key: ValueKey('annotation-continue-ask-${annotation.id}'),
-              text: s.continueAsk,
-              icon: Icons.chat_bubble_outline,
-              onPressed: onContinueAsk,
+          if (onContinueAsk != null)
+            Flexible(
+              child: TextActionButton(
+                key: ValueKey('annotation-continue-ask-${annotation.id}'),
+                text: s.continueAsk,
+                icon: Icons.chat_bubble_outline,
+                onPressed: onContinueAsk!,
+              ),
             ),
-          ),
           const Spacer(),
           TextActionButton(
             key: ValueKey('annotation-collapse-${annotation.id}'),

@@ -260,7 +260,7 @@ void main() {
     );
   });
 
-  testWidgets('假 AI 成功生成：落库自动回列表可见 → 进详情看元信息与逐句文稿（无播放按钮）→ 删除确认同步', (
+  testWidgets('假 AI 成功生成：落库自动回列表可见 → 进详情看元信息与批 3 播放页（文稿 + 控制条）→ 删除确认同步', (
     tester,
   ) async {
     final runtime = _SequenceRuntime([() => _textReply(_validJson)]);
@@ -305,7 +305,7 @@ void main() {
       findsOneWidget,
     );
 
-    // 点条目进详情：元信息 + 逐句文稿只读展示；不放假播放按钮。
+    // 点条目进详情（批 3 播放页）：元信息 + 连续文稿（复用标注管线）+ 真实播放控制条。
     await tester.tap(find.byKey(ValueKey('podcast-item-${episode.id}')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('podcast-detail-meta')), findsOneWidget);
@@ -313,14 +313,23 @@ void main() {
     expect(find.text('主题：为什么天空是蓝的'), findsOneWidget);
     expect(find.textContaining('10 分钟 · 预计'), findsOneWidget);
     expect(find.textContaining('进阶'), findsOneWidget);
-    expect(find.byKey(const ValueKey('podcast-sentence-0')), findsOneWidget);
-    expect(find.byKey(const ValueKey('podcast-sentence-1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('podcast-manuscript')), findsOneWidget);
+    final manuscript = tester
+        .widget<SelectableText>(
+          find.descendant(
+            of: find.byKey(const ValueKey('podcast-manuscript')),
+            matching: find.byType(SelectableText),
+          ),
+        )
+        .textSpan!
+        .toPlainText();
+    expect(manuscript, contains('先说结论：天空呈蓝色是因为阳光被空气分子散射。'));
+    expect(manuscript, contains('波长越短的蓝紫光越容易被散射，于是我们抬头看到蓝色。'));
+    expect(find.byKey(const ValueKey('podcast-play-toggle')), findsOneWidget);
     expect(
-      find.text('先说结论：天空呈蓝色是因为阳光被空气分子散射。'),
+      find.text(DayGetStrings.chinese.podcastPlayAction),
       findsOneWidget,
     );
-    expect(find.byIcon(Icons.play_arrow), findsNothing);
-    expect(find.byIcon(Icons.play_circle_outline), findsNothing);
 
     // 详情页删除：先弹底座确认框，取消不删，确认后回列表且列表/占用同步为空。
     await tester.tap(find.byKey(const ValueKey('podcast-detail-delete')));

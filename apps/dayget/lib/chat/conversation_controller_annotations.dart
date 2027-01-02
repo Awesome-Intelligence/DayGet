@@ -20,7 +20,7 @@ extension ConversationControllerAnnotations on ConversationController {
 
     /// 这条标注的答案是否已读（标注清单「未读」小圆点用）。
     bool isAnswerRead(String messageId, String annotationId) {
-      final message = _messages.where((m) => m.id == messageId).firstOrNull;
+      final message = _lookupMessage(messageId);
       return message != null && message.readAnnotationIds.contains(annotationId);
     }
 
@@ -29,9 +29,8 @@ extension ConversationControllerAnnotations on ConversationController {
       required String messageId,
       required String annotationId,
     }) {
-      final index = _messages.indexWhere((m) => m.id == messageId);
-      if (index < 0) return;
-      final message = _messages[index];
+      final message = _lookupMessage(messageId);
+      if (message == null) return;
       final annotation = message.annotations
           .where((a) => a.id == annotationId)
           .firstOrNull;
@@ -43,12 +42,12 @@ extension ConversationControllerAnnotations on ConversationController {
           annotationId,
         }),
       );
-      _messages[index] = updated;
-      unawaited(_safeSave(updated));
+      if (!_storeMessage(updated)) return;
       _notify();
     }
 
     /// 在一段已完成的助手回答的整段文本上创建标注（任意字符范围，可跨段/重叠）。
+    /// 外部文档（播客文稿）同一条管线，按 messageId 统一查找与写回。
     /// 返回新标注；消息/选区无效返回 null。
     Annotation? addAnnotation({
       required String messageId,
@@ -56,9 +55,8 @@ extension ConversationControllerAnnotations on ConversationController {
       required int end,
       String? question,
     }) {
-      final index = _messages.indexWhere((m) => m.id == messageId);
-      if (index < 0) return null;
-      final message = _messages[index];
+      final message = _lookupMessage(messageId);
+      if (message == null) return null;
       if (message.role != MessageRole.assistant || !message.complete) {
         return null;
       }
@@ -81,8 +79,7 @@ extension ConversationControllerAnnotations on ConversationController {
           annotation,
         ]),
       );
-      _messages[index] = updated;
-      unawaited(_safeSave(updated));
+      if (!_storeMessage(updated)) return null;
       _notify();
       return annotation;
     }
@@ -93,9 +90,8 @@ extension ConversationControllerAnnotations on ConversationController {
       required String messageId,
       required String annotationId,
     }) {
-      final index = _messages.indexWhere((m) => m.id == messageId);
-      if (index < 0) return false;
-      final message = _messages[index];
+      final message = _lookupMessage(messageId);
+      if (message == null) return false;
       final target = message.annotations
           .where((a) => a.id == annotationId)
           .firstOrNull;
@@ -113,8 +109,7 @@ extension ConversationControllerAnnotations on ConversationController {
         annotations: List<Annotation>.unmodifiable(remaining),
         answers: List<AnnotationAnswer>.unmodifiable(answers),
       );
-      _messages[index] = updated;
-      unawaited(_safeSave(updated));
+      if (!_storeMessage(updated)) return false;
       _notify();
       return true;
     }
@@ -127,10 +122,10 @@ extension ConversationControllerAnnotations on ConversationController {
         return BatchAskOutcome(ok: false, error: _strings.busyRetry);
       }
       final index = _messages.indexWhere((m) => m.id == messageId);
-      if (index < 0) {
+      final message = _lookupMessage(messageId);
+      if (message == null) {
         return BatchAskOutcome(ok: false, error: _strings.messageNotFound);
       }
-      final message = _messages[index];
       if (!message.annotatable) {
         return BatchAskOutcome(ok: false, error: _strings.messageNotAnnotatable);
       }
@@ -149,7 +144,8 @@ extension ConversationControllerAnnotations on ConversationController {
         annotations: ordered,
       );
       // 批问是同一会话里的追问，带上此前的多轮上下文；失败不静默重试。
-      final history = _modelHistory();
+      // 外部文档（播客文稿）不挂聊天上下文：单次独立提问。
+      final history = index < 0 ? const <AgentTurn>[] : _modelHistory();
       var accumulated = '';
       var resultText = '';
       String? errorMessage;
@@ -217,8 +213,7 @@ extension ConversationControllerAnnotations on ConversationController {
         annotations: List<Annotation>.unmodifiable(updatedAnnotations),
         answers: List<AnnotationAnswer>.unmodifiable(answers),
       );
-      _messages[index] = updated;
-      unawaited(_safeSave(updated));
+      _storeMessage(updated);
 
       final missing = parsed.missingIds.length;
       final extra = parsed.ignoredExtra;
@@ -228,7 +223,7 @@ extension ConversationControllerAnnotations on ConversationController {
         extra,
       );
       _batchBusyMessageId = null;
-      _touchConversation(_currentConversationId);
+      if (index >= 0) _touchConversation(_currentConversationId);
       _releaseRetiredSessions();
       _notify();
       return BatchAskOutcome(
