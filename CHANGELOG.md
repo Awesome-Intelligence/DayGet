@@ -6,6 +6,14 @@
 ## [未发布]
 
 ### 变更
+- **DayGet 播客 MVP 批 2：主题生成 + 播客库（2027-01-02）**：
+  - **入口与信息架构**：首页「继续学习」下方新增唯一「播客」入口（底座 `AppListItem` + `GroupedSection`，副标题「输入主题，生成可听的口播稿」）；播客库 / 生成表单 / 详情页走路由栈推入，不加底栏 tab、不改设置出底栏与双保险、不与现有入口重复。
+  - **生成表单**：主题输入（空主题不可提交并明确提示「请先填写主题」）、时长档 5/10/15 分钟、深度档入门/进阶（底座 `SimpleTextField` + `KitFilterChipRow`）；默认 5 分钟 / 入门；选择与主题保存在 app 级 `PodcastGenerationController`，失败重试 / 生成中离开再回来都保留。
+  - **生成流程**：复用 DayGet 现有 AI 配置与 `AgentRuntime.session` 流式管线（`PodcastPromptBuilder.build` system/user + 模型，`history: []`）；`PodcastScriptCodec.parseModelOutput` 成功落库、修复告警只记日志；失败四类映射（无 AI 配置/未同意 → 去设置；网络失败 → 重试；模型报错 → 鉴权去设置 / 其余重试；解析拒绝 → 底座 `podcastParseErrorFor` 文案键 + 重试），原始报错只进日志；生成中显示「正在生成脚本…」+ 取消（真断订阅 + runId 作废，迟到结果不落库）、防重复提交、可离开且完成后自动进库（回列表刷新可见）；成功后清主题保留档位。
+  - **本地持久化**：`FilePodcastLibraryStore` 一期一文件 `podcasts/<id>.json`（存 `PodcastEpisode.toJson()` 全量，先写 `.tmp` flush 再 rename 原子替换；坏文件 / 坏条目跳过计入占用不崩溃；内存降级同口径）；`StorageTtsProgressStore` 落盘实现（`podcast-progress.json`，原子写、坏 JSON 降级、写入串行化，模型/校验/回退用底座 `TtsProgress`/`TtsProgressResolver`），接进 `DayGetStorage` 并在删除节目时清对应进度，为批 3 续播备好。
+  - **播客库**：按创建时间倒序的列表（标题/主题、时长档与预计时长、深度、创建时间、句数），顶部「共 N 期 · 占用 X」按落盘字节实算格式化；空库 `EmptyStateView` + 去生成入口；左滑删除与详情页删除均走底座 `DeleteConfirmDialog`，删除后列表与占用同步；详情页显示元信息 + 逐句文稿只读展示，无播放按钮/占位。
+  - 四语言新增 31 条文案（`DayGetStrings` 抽象成员 + zh/zh-Hant/en/ja；中文实现拆出 `dayget_strings_zh.dart` 保持单文件 < 800 行）。
+  - 测试：`apps/dayget` 253 → **287（+34）**：`test/podcast/podcast_storage_test.dart` 13（文件/内存 CRUD、倒序、占用字节实算、坏文件降级、同 id 原子覆盖、控制器降级、进度 store 往返/坏 JSON/哈希回退、格式化）、`test/podcast/podcast_generation_test.dart` 12（默认值、prompt 契约原样调用、成功落库、解析拒绝保留输入、网络/模型鉴权/服务端分类、无配置、空主题、防重复、取消迟到不落库、离开回来、告警日志、同内容 id 不覆盖）、`test/pages/podcast_widget_test.dart` 9（入口与空态、表单默认/空主题、假 AI 成功→列表→详情→删除确认同步、网络失败重试保留输入、解析拒绝文案、无配置去设置、生成中离开/取消/完成进库、删除确认取消与同步、生成中删旧条目边界）；既有功能测试全绿无回退。
 - **DayGet 播客 MVP 批 1：底座播客级 TTS 契约 + 系统 TTS 引擎适配 + 播客脚本/prompt/文本规范化（2027-01-02）**：
   - **TTS 契约扩展（kit 纯 Dart，`kit.dart` 导出；旧 `TtsService`/`TtsPlayer` 行为不变）**：
     - `tts_types.dart`：`TtsVoice`（id/name/languageTag/quality/isOffline）、`TtsCapabilities`（句级/词级回调、后台、真暂停、支持档位、engine）、`TtsRate` 五档 + `TtsRateCalibration`（iOS 校准表 0.75×→0.2 / 1×→0.5 / 1.25×→0.55 / 1.5×→0.6 / 2×→0.65；Android 线性独立映射 0.75/1.0/1.25/1.5/2.0，不复用 iOS 数值）、`TtsDuration`（0.228 秒/字 @1×，5/10/15 分钟 → 目标 1300/2600/3900 字，精确 1316/2632/3947）、9 类 `TtsErrorCategory`（recoverable + `messageKey` + `fromPlatformCode`，原始报错只进 debugDetail）、`TtsRemoteCommand`。

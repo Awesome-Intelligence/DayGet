@@ -17,6 +17,7 @@ class DayGetShellScope extends InheritedWidget {
     required this.onJumpToAnnotation,
     required this.onOpenConversation,
     required this.onNewConversation,
+    required this.onOpenPodcast,
     required super.child,
   });
 
@@ -42,6 +43,9 @@ class DayGetShellScope extends InheritedWidget {
   /// （首页空态示例问题用）。
   final void Function(String? question) onNewConversation;
 
+  /// 打开播客库（从首页入口进；用首页的 context 推路由）。
+  final void Function(BuildContext context) onOpenPodcast;
+
   static DayGetShellScope? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<DayGetShellScope>();
 
@@ -53,5 +57,6 @@ class DayGetShellScope extends InheritedWidget {
       canGoBack != oldWidget.canGoBack ||
       onJumpToAnnotation != oldWidget.onJumpToAnnotation ||
       onOpenConversation != oldWidget.onOpenConversation ||
-      onNewConversation != oldWidget.onNewConversation;
+      onNewConversation != oldWidget.onNewConversation ||
+      onOpenPodcast != oldWidget.onOpenPodcast;
 }

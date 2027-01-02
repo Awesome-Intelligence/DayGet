@@ -187,6 +187,23 @@ class HomePage extends StatelessWidget {
           ),
           SizedBox(height: themedSpace(context, 16)),
         ],
+        GroupedSection(
+          children: [
+            AppListItem(
+              key: const ValueKey('home-podcast-entry'),
+              headlineText: s.podcastLibraryTitle,
+              supportingText: s.homePodcastSubtitle,
+              trailingContent: Icon(
+                themedIcon(context, Icons.chevron_right),
+                size: 18,
+                color: tokens.colorScheme.onSurfaceVariant,
+              ),
+              onTap: () =>
+                  DayGetShellScope.maybeOf(context)?.onOpenPodcast(context),
+            ),
+          ],
+        ),
+        SizedBox(height: themedSpace(context, 16)),
         if (counts.pending + counts.answered > 0)
           GroupedSection(
             header: s.annotationListTitle,

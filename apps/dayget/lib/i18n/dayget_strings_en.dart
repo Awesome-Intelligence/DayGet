@@ -515,4 +515,87 @@ class _EnDayGetStrings extends DayGetStrings {
   String get confirmEditAction => 'Delete & answer';
   @override
   String get detachedSourceMissing => 'Source answer deleted';
+  // 播客（批 2：生成 + 播客库）
+  @override
+  String get homePodcastSubtitle =>
+      'Type a topic and generate a spoken-word podcast script';
+  @override
+  String get podcastLibraryTitle => 'Podcasts';
+  @override
+  String get podcastCreateAction => 'New podcast';
+  @override
+  String get podcastGenerateTitle => 'New podcast';
+  @override
+  String get podcastEmptyTitle => 'No podcasts yet';
+  @override
+  String get podcastEmptySubtitle =>
+      'Enter a topic and let AI write a script you can listen to.';
+  @override
+  String podcastStorageUsage(int count, String size) =>
+      '${count == 1 ? '1 episode' : '$count episodes'} · $size used';
+  @override
+  String get podcastTopicLabel => 'Topic';
+  @override
+  String get podcastTopicHint => 'e.g. Why is the sky blue?';
+  @override
+  String get podcastTopicRequired => 'Enter a topic first';
+  @override
+  String get podcastDurationTitle => 'Length';
+  @override
+  String get podcastDepthTitle => 'Depth';
+  @override
+  String podcastDurationMinutes(int minutes) => '$minutes min';
+  @override
+  String podcastDurationTag(int minutes, String expected) =>
+      '$minutes min · about $expected';
+  @override
+  String get podcastDepthIntro => 'Beginner';
+  @override
+  String get podcastDepthAdvanced => 'Advanced';
+  @override
+  String podcastItemMeta(String? topic, String dateLabel, int sentences) {
+    final parts = <String>[
+      if (topic != null && topic.trim().isNotEmpty) topic,
+      dateLabel,
+      sentences == 1 ? '1 sentence' : '$sentences sentences',
+    ];
+    return parts.join(' · ');
+  }
+  @override
+  String podcastDetailStats(String dateLabel, int sentences, int chars) =>
+      '$dateLabel · ${sentences == 1 ? '1 sentence' : '$sentences sentences'} · $chars chars';
+  @override
+  String podcastTopicLine(String topic) => 'Topic: $topic';
+  @override
+  String get podcastGenerateAction => 'Generate script';
+  @override
+  String get podcastGeneratingTitle => 'Writing the script…';
+  @override
+  String get podcastGeneratingHint =>
+      'Writing a spoken script for the selected length and depth. It usually takes under a minute. You can leave this page; it will appear in your library when done.';
+  @override
+  String get podcastErrorNotConfigured =>
+      'AI is not set up or consented yet. Check Settings and try again.';
+  @override
+  String get podcastErrorNetwork =>
+      'Network connection failed. Check your network and try again.';
+  @override
+  String get podcastErrorModel =>
+      'The model failed to generate the script. Please try again.';
+  @override
+  String get podcastErrorModelAuth =>
+      'The API key is invalid or has no permission. Check Settings and try again.';
+  @override
+  String get podcastGeneratedNotice => 'Generated and saved to your library';
+  @override
+  String get podcastDeletedNotice => 'Podcast deleted';
+  @override
+  String get podcastEpisodeMissing =>
+      'This podcast was deleted or no longer exists';
+  @override
+  String get podcastDeleteConfirmTitle => 'Delete this podcast?';
+  @override
+  String podcastDeleteConfirmMessage(String title) =>
+      '"$title" will be removed from your library. This cannot be undone.';
+
 }

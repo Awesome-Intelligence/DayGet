@@ -10,6 +10,8 @@ import 'package:kit/kit.dart'
 import 'package:kit/kit_io.dart' show FileEntityStore, FileStorageBackend;
 import 'package:path_provider/path_provider.dart';
 
+import '../podcast/podcast_storage.dart';
+
 /// DayGet 的持久化 —— 全部复用底座存储层（`kit` 的 `EntityStore` / `StorageBackend`）：
 ///
 /// - `chatMessages`：对话消息 +（后续）标注，`FileEntityStore` + `JsonCodec`，
@@ -26,6 +28,8 @@ class DayGetStorage {
     required this.aiConsent,
     this.aiConfig,
     this.conversations,
+    this.podcastLibrary,
+    this.podcastProgress,
     this.persistent = true,
   });
 
@@ -38,6 +42,12 @@ class DayGetStorage {
   /// 对话列表元数据（conversations.json）；null 时入口退化为内存实现。
   final StorageBackend? conversations;
 
+  /// 播客库（`podcasts/<id>.json`，原子写）；null 时入口退化为内存实现。
+  final PodcastLibraryStore? podcastLibrary;
+
+  /// 播客朗读进度（`podcast-progress.json`，原子写）；null 时退化为内存实现。
+  final StorageBackend? podcastProgress;
+
   /// 是否落盘持久化；false = 内存降级（重启即丢），设置页须明示。
   final bool persistent;
 
@@ -47,6 +57,8 @@ class DayGetStorage {
         aiConsent: MemoryStorageBackend(),
         aiConfig: MemoryStorageBackend(),
         conversations: MemoryStorageBackend(),
+        podcastLibrary: MemoryPodcastLibraryStore(),
+        podcastProgress: MemoryStorageBackend(),
         persistent: false,
       );
 }
@@ -62,6 +74,10 @@ Future<DayGetStorage> createDayGetStorage() async {
       aiConsent: FileStorageBackend(path('ai-consent.json')),
       aiConfig: FileStorageBackend(path('ai-config.json')),
       conversations: FileStorageBackend(path('conversations.json')),
+      podcastLibrary: FilePodcastLibraryStore(
+        '$base${Platform.pathSeparator}podcasts',
+      ),
+      podcastProgress: AtomicFileStorageBackend(path('podcast-progress.json')),
     );
   } catch (_) {
     // 拿不到私有目录（权限/平台限制）：退化成内存实现，app 照常可用。

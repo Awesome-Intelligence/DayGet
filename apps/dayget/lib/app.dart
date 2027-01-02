@@ -42,7 +42,12 @@ import 'i18n/dayget_strings.dart';
 import 'pages/annotation_list_page.dart';
 import 'pages/chat_page.dart';
 import 'pages/home_page.dart';
+import 'pages/podcast_library_page.dart';
 import 'pages/settings_page.dart';
+import 'podcast/podcast_generation_controller.dart';
+import 'podcast/podcast_library_controller.dart';
+import 'podcast/podcast_progress_store.dart';
+import 'podcast/podcast_storage.dart';
 import 'shell/dayget_shell_scope.dart';
 import 'widgets/history_sidebar.dart';
 
@@ -84,6 +89,16 @@ const ThemeOptions dayGetThemeOptions = ThemeOptions(
   accentColor: dayGetAccentLight,
   accentColorDark: dayGetAccentDark,
 );
+
+/// 播客 prompt 的 languageTag：英文走英文模板，其余按中文模板（底座 prompt
+/// 契约只有 zh/en 两套模板，日文界面当前沿用中文模板，见报告遗留）。
+String podcastLanguageTag(AppLanguage language) => switch (language) {
+  AppLanguage.english => 'en',
+  AppLanguage.japanese => 'ja',
+  AppLanguage.system ||
+  AppLanguage.chinese ||
+  AppLanguage.traditionalChinese => 'zh-Hans',
+};
 
 /// DayGet 根组件：持有 AppSettings、存储、AI 同意门与对话控制器，
 /// 交给 [DayGetAppShell] 定主题/文案/语言。
@@ -187,6 +202,9 @@ class _DayGetAppState extends State<DayGetApp> {
   late AgentRuntime _runtime;
   late AiAvailabilityController _availability;
   late final ConversationController _chat;
+  late final PodcastLibraryController _podcastLibrary;
+  late final StorageTtsProgressStore _podcastProgressStore;
+  late final PodcastGenerationController _podcastGeneration;
   String? _appliedSignature;
 
   /// 生效 key：设置页保存的优先，构建期 dart-define 兜底。
@@ -230,6 +248,19 @@ class _DayGetAppState extends State<DayGetApp> {
       consent: _consent,
       configured: _isConfigured,
     );
+    _podcastProgressStore = StorageTtsProgressStore(
+      _storage.podcastProgress ?? MemoryStorageBackend(),
+    );
+    _podcastLibrary = PodcastLibraryController(
+      store: _storage.podcastLibrary ?? MemoryPodcastLibraryStore(),
+      progressStore: _podcastProgressStore,
+    );
+    _podcastGeneration = PodcastGenerationController(
+      runtime: _runtime,
+      library: _podcastLibrary,
+      model: _aiConfig.config.model,
+      isAvailable: () => _availability.current.isAvailable,
+    );
     _settings.addListener(_syncChatStrings);
     _syncChatStrings();
     _aiConfig.addListener(_onAiConfigChanged);
@@ -266,10 +297,15 @@ class _DayGetAppState extends State<DayGetApp> {
     final skill = dayGetChatSkillWithModel(config.model);
     if (widget.agentRuntime != null) {
       _chat.rebind(runtime: widget.agentRuntime!, skill: skill);
+      _podcastGeneration.rebind(
+        runtime: widget.agentRuntime!,
+        model: config.model,
+      );
       return;
     }
     _runtime = _buildRuntime(config, key);
     _chat.rebind(runtime: _runtime, skill: skill);
+    _podcastGeneration.rebind(runtime: _runtime, model: config.model);
   }
 
   /// 控制器里的系统提示（错误 / 批问结果）跟随当前界面语言。
@@ -282,6 +318,8 @@ class _DayGetAppState extends State<DayGetApp> {
     _settings.removeListener(_syncChatStrings);
     _aiConfig.removeListener(_onAiConfigChanged);
     _chat.dispose();
+    _podcastGeneration.dispose();
+    _podcastLibrary.dispose();
     _aiConfig.dispose();
     _availability.dispose();
     _consent.dispose();
@@ -304,6 +342,8 @@ class _DayGetAppState extends State<DayGetApp> {
       aiConfig: _aiConfig,
       documentPicker: widget.documentPicker,
       ttsService: widget.ttsService,
+      podcastLibrary: _podcastLibrary,
+      podcastGeneration: _podcastGeneration,
       desktopKeyStorageNotice: _desktopKeyNotice,
       storageMemoryNotice: !_storage.persistent,
     );
@@ -331,6 +371,8 @@ class DayGetAppShell extends StatelessWidget {
     this.aiConfig,
     this.documentPicker,
     this.ttsService,
+    this.podcastLibrary,
+    this.podcastGeneration,
     this.desktopKeyStorageNotice = false,
     this.storageMemoryNotice = false,
   });
@@ -354,6 +396,10 @@ class DayGetAppShell extends StatelessWidget {
   final DocumentPicker? documentPicker;
   final TtsService? ttsService;
 
+  /// 播客库与生成控制器（可空：仅外壳测试时可省略）。
+  final PodcastLibraryController? podcastLibrary;
+  final PodcastGenerationController? podcastGeneration;
+
   /// 桌面端安全存储未接入（key 仅内存暂存）时在设置页展示提示。
   final bool desktopKeyStorageNotice;
   final bool storageMemoryNotice;
@@ -373,6 +419,8 @@ class DayGetAppShell extends StatelessWidget {
       aiConfig: aiConfig,
       documentPicker: documentPicker,
       ttsService: ttsService,
+      podcastLibrary: podcastLibrary,
+      podcastGeneration: podcastGeneration,
       desktopKeyStorageNotice: desktopKeyStorageNotice,
       storageMemoryNotice: storageMemoryNotice,
     );
@@ -397,6 +445,8 @@ class _DayGetShell extends StatefulWidget {
     this.documentPicker,
     this.aiConfig,
     this.ttsService,
+    this.podcastLibrary,
+    this.podcastGeneration,
     required this.desktopKeyStorageNotice,
     required this.storageMemoryNotice,
   });
@@ -413,6 +463,8 @@ class _DayGetShell extends StatefulWidget {
   final AiConfigController? aiConfig;
   final DocumentPicker? documentPicker;
   final TtsService? ttsService;
+  final PodcastLibraryController? podcastLibrary;
+  final PodcastGenerationController? podcastGeneration;
   final bool desktopKeyStorageNotice;
   final bool storageMemoryNotice;
 
@@ -506,6 +558,34 @@ class _DayGetShellState extends State<_DayGetShell> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _chatKey.currentState?.askPreset(question);
     });
+  }
+
+  /// 首页「播客」入口：推入播客库页（库 → 生成 / 详情都是路由栈内页面，
+  /// 不再新增底栏 tab 或侧栏项，避免与现有导航重复）。
+  void _openPodcast(BuildContext context) {
+    final library = widget.podcastLibrary;
+    final generation = widget.podcastGeneration;
+    final availability = widget.availability;
+    final consent = widget.consent;
+    if (library == null ||
+        generation == null ||
+        availability == null ||
+        consent == null) {
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => PodcastLibraryPage(
+          library: library,
+          generation: generation,
+          availability: availability,
+          consent: consent,
+          aiProviderName: widget.aiConfig?.config.providerLabel ?? 'AI',
+          languageTag: podcastLanguageTag(widget.settings.value.language),
+          onOpenSettings: () => _select(DayGetSection.settings),
+        ),
+      ),
+    );
   }
 
   /// 页头侧边栏按钮：窄屏推开/收起推挤式侧栏；宽屏切换常驻侧栏折叠。
@@ -615,6 +695,7 @@ class _DayGetShellState extends State<_DayGetShell> {
               onJumpToAnnotation: _jumpToAnnotation,
               onOpenConversation: _openConversation,
               onNewConversation: _startNewConversation,
+              onOpenPodcast: _openPodcast,
               child: IndexedStack(
                 index: _section.index,
                 children: [

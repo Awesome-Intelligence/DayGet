@@ -445,4 +445,79 @@ class _ZhHantDayGetStrings extends _ZhDayGetStrings {
   String get confirmEditAction => '刪除並重答';
   @override
   String get detachedSourceMissing => '來源回答已刪除';
+  // 播客（批 2：生成 + 播客庫）
+  @override
+  String get homePodcastSubtitle => '輸入主題，生成可聽的口播稿';
+  @override
+  String get podcastLibraryTitle => '播客';
+  @override
+  String get podcastCreateAction => '生成播客';
+  @override
+  String get podcastGenerateTitle => '生成播客';
+  @override
+  String get podcastEmptyTitle => '還沒有播客';
+  @override
+  String get podcastEmptySubtitle => '輸入一個主題，讓 AI 寫成可直接朗讀的口播稿。';
+  @override
+  String podcastStorageUsage(int count, String size) => '共 $count 期 · 佔用 $size';
+  @override
+  String get podcastTopicLabel => '主題';
+  @override
+  String get podcastTopicHint => '例如：為什麼天空是藍的';
+  @override
+  String get podcastTopicRequired => '請先填寫主題';
+  @override
+  String get podcastDurationTitle => '時長';
+  @override
+  String get podcastDepthTitle => '深度';
+  @override
+  String podcastDurationMinutes(int minutes) => '$minutes 分鐘';
+  @override
+  String podcastDurationTag(int minutes, String expected) =>
+      '$minutes 分鐘 · 預計 $expected';
+  @override
+  String get podcastDepthIntro => '入門';
+  @override
+  String get podcastDepthAdvanced => '進階';
+  @override
+  String podcastItemMeta(String? topic, String dateLabel, int sentences) {
+    final parts = <String>[
+      if (topic != null && topic.trim().isNotEmpty) topic,
+      dateLabel,
+      '$sentences 句',
+    ];
+    return parts.join(' · ');
+  }
+  @override
+  String podcastDetailStats(String dateLabel, int sentences, int chars) =>
+      '$dateLabel · $sentences 句 · $chars 字';
+  @override
+  String podcastTopicLine(String topic) => '主題：$topic';
+  @override
+  String get podcastGenerateAction => '生成腳本';
+  @override
+  String get podcastGeneratingTitle => '正在生成腳本…';
+  @override
+  String get podcastGeneratingHint =>
+      '正在按所選時長和深度寫口播稿，通常需要幾十秒。可以先離開，完成後會出現在播客庫。';
+  @override
+  String get podcastErrorNotConfigured => '還沒有完成 AI 設定或同意，請先到設定檢查後再試';
+  @override
+  String get podcastErrorNetwork => '網路連線失敗，請檢查網路後重試';
+  @override
+  String get podcastErrorModel => '模型生成失敗，請稍後重試';
+  @override
+  String get podcastErrorModelAuth => 'API Key 無效或沒有權限，請到設定檢查後重試';
+  @override
+  String get podcastGeneratedNotice => '已生成並儲存到播客庫';
+  @override
+  String get podcastDeletedNotice => '已刪除這期播客';
+  @override
+  String get podcastEpisodeMissing => '這期播客已刪除或不存在';
+  @override
+  String get podcastDeleteConfirmTitle => '刪除這期播客？';
+  @override
+  String podcastDeleteConfirmMessage(String title) =>
+      '《$title》將從播客庫中移除，無法復原。';
+
 }

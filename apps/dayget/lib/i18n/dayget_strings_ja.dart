@@ -477,4 +477,80 @@ class _JaDayGetStrings extends DayGetStrings {
   String get confirmEditAction => '削除して再回答';
   @override
   String get detachedSourceMissing => '元の回答は削除されました';
+  // 播客（批 2：生成 + 播客ライブラリ）
+  @override
+  String get homePodcastSubtitle => 'テーマを入力して、聞ける音声原稿を生成';
+  @override
+  String get podcastLibraryTitle => 'ポッドキャスト';
+  @override
+  String get podcastCreateAction => 'ポッドキャストを作成';
+  @override
+  String get podcastGenerateTitle => 'ポッドキャストを作成';
+  @override
+  String get podcastEmptyTitle => 'ポッドキャストはまだありません';
+  @override
+  String get podcastEmptySubtitle => 'テーマを入力すると、AI が読み上げ用の原稿を書きます。';
+  @override
+  String podcastStorageUsage(int count, String size) => '全 $count 件 · $size 使用';
+  @override
+  String get podcastTopicLabel => 'テーマ';
+  @override
+  String get podcastTopicHint => '例：空はなぜ青いのか';
+  @override
+  String get podcastTopicRequired => 'テーマを入力してください';
+  @override
+  String get podcastDurationTitle => '長さ';
+  @override
+  String get podcastDepthTitle => '深さ';
+  @override
+  String podcastDurationMinutes(int minutes) => '$minutes 分';
+  @override
+  String podcastDurationTag(int minutes, String expected) =>
+      '$minutes 分 · 目安 $expected';
+  @override
+  String get podcastDepthIntro => '入門';
+  @override
+  String get podcastDepthAdvanced => '上級';
+  @override
+  String podcastItemMeta(String? topic, String dateLabel, int sentences) {
+    final parts = <String>[
+      if (topic != null && topic.trim().isNotEmpty) topic,
+      dateLabel,
+      '$sentences 文',
+    ];
+    return parts.join(' · ');
+  }
+  @override
+  String podcastDetailStats(String dateLabel, int sentences, int chars) =>
+      '$dateLabel · $sentences 文 · $chars 字';
+  @override
+  String podcastTopicLine(String topic) => 'テーマ：$topic';
+  @override
+  String get podcastGenerateAction => '原稿を生成';
+  @override
+  String get podcastGeneratingTitle => '原稿を生成中…';
+  @override
+  String get podcastGeneratingHint =>
+      '選択した長さと深さで読み上げ原稿を書いています。通常は数十秒かかります。このページを離れても、完了するとライブラリに追加されます。';
+  @override
+  String get podcastErrorNotConfigured =>
+      'AI の設定または同意がまだ完了していません。設定を確認してから再試行してください';
+  @override
+  String get podcastErrorNetwork => 'ネットワーク接続に失敗しました。ネットワークを確認して再試行してください';
+  @override
+  String get podcastErrorModel => 'モデルの生成に失敗しました。しばらくしてから再試行してください';
+  @override
+  String get podcastErrorModelAuth => 'API Key が無効か権限がありません。設定を確認してから再試行してください';
+  @override
+  String get podcastGeneratedNotice => '生成してライブラリに保存しました';
+  @override
+  String get podcastDeletedNotice => 'ポッドキャストを削除しました';
+  @override
+  String get podcastEpisodeMissing => 'このポッドキャストは削除されたか存在しません';
+  @override
+  String get podcastDeleteConfirmTitle => 'このポッドキャストを削除しますか？';
+  @override
+  String podcastDeleteConfirmMessage(String title) =>
+      '「$title」をライブラリから削除します。元に戻せません。';
+
 }
