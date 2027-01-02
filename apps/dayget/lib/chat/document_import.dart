@@ -35,7 +35,7 @@ class ImportedDocument {
   /// 规范化后的正文（已按 [DocumentImporter.maxChars] 截断）。
   final String content;
 
-  /// 截断前正文字符数（UTF-16 码元）。
+  /// 截断前正文字数（口径同 [DocumentImporter.charCount]：不含换行符）。
   final int originalLength;
 
   final bool truncated;
@@ -66,6 +66,30 @@ abstract final class DocumentImporter {
   static const int maxChars = 12000;
   static const int maxBytes = 5 * 1024 * 1024;
   static const Set<String> supportedExtensions = {'txt', 'md', 'markdown'};
+
+  /// 全 app 唯一的字数口径：规范化换行（`\r\n` / `\r` → `\n`）后的正文按
+  /// Unicode 码点（runes）计数，**不含换行符**；emoji 等代理对算 1 个字。
+  ///
+  /// 已发送卡片、待发送附件 chip、截断提示全部走这一个函数并在同一份正文
+  /// （`message.text`）上计算，保证同一文件在任何位置显示的字数完全相同。
+  static int charCount(String text) {
+    var count = 0;
+    for (final rune in text.runes) {
+      if (rune != 0x0A && rune != 0x0D) count++;
+    }
+    return count;
+  }
+
+  /// 附件卡片副标题（未截断时）：`<格式> · N 字`（字数口径见 [charCount]）。
+  static String metaLine(
+    DayGetStrings strings,
+    String? format,
+    String text,
+  ) {
+    final count = strings.charCount(charCount(text));
+    if (format == null || format.isEmpty) return count;
+    return '$format · $count';
+  }
 
   static DocumentImportOutcome importBytes({
     required String name,
@@ -100,15 +124,21 @@ abstract final class DocumentImporter {
       return DocumentImportOutcome.failed(strings.importEmpty);
     }
 
-    final length = text.length;
+    final originalCount = charCount(text);
     var content = text;
     var truncated = false;
-    if (length > maxChars) {
-      var cut = maxChars;
-      // 不把代理对（emoji 等）从中间切断。
-      final last = text.codeUnitAt(cut - 1);
-      if (last >= 0xD800 && last <= 0xDBFF) cut -= 1;
-      content = text.substring(0, cut);
+    if (originalCount > maxChars) {
+      // 按同一字数口径截取前 maxChars 字（不含换行的码点数，不切断代理对）。
+      final buffer = StringBuffer();
+      var kept = 0;
+      for (final rune in text.runes) {
+        if (rune != 0x0A && rune != 0x0D) {
+          if (kept >= maxChars) break;
+          kept++;
+        }
+        buffer.writeCharCode(rune);
+      }
+      content = buffer.toString();
       truncated = true;
     }
     return DocumentImportOutcome.ok(
@@ -116,10 +146,13 @@ abstract final class DocumentImporter {
         name: name,
         format: ext == 'markdown' ? 'md' : ext,
         content: content,
-        originalLength: length,
+        originalLength: originalCount,
         truncated: truncated,
         notice: truncated
-            ? strings.importTruncatedNotice(content.length, length)
+            ? strings.importTruncatedNotice(
+                charCount(content),
+                originalCount,
+              )
             : null,
       ),
     );

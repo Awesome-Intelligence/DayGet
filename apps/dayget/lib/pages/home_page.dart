@@ -18,7 +18,7 @@ import '../widgets/shell_controls.dart';
 
 /// 首页「继续学习」：去重复大标题（标题只在页头）；明确「新建对话」主按钮；
 /// 最近 3 条真实对话（标题 + 更新时间，点进对应对话；空态一句引导 + 示例问题）；
-/// 标注待问 / 已答真实计数（为零不占块，点进标注清单）。右上角齿轮保留进设置。
+/// 标注还没答 / 已回答真实计数（为零不占块，点进标注清单）。右上角齿轮保留进设置。
 class HomePage extends StatelessWidget {
   const HomePage({super.key, this.controller});
 

@@ -202,8 +202,9 @@ void main() {
     final s = DayGetStrings.chinese;
     await tester.tap(find.byKey(const ValueKey('sidebar-conversation-menu-c2')));
     await tester.pumpAndSettle();
-    expect(find.text(s.pinConversation), findsOneWidget);
-    await tester.tap(find.text(s.pinConversation));
+    // 菜单项「置顶」与分区标题同名：取最后一个（菜单浮层在最后）。
+    expect(find.text(s.pinConversation), findsWidgets);
+    await tester.tap(find.text(s.pinConversation).last);
     await tester.pumpAndSettle();
 
     // c2 置顶（更新时间比 c4 新）→ 排在 c4 前面。
@@ -242,6 +243,67 @@ void main() {
     expect(_inSidebar(find.text('社保复习')), findsOneWidget);
     expect(_inSidebar(find.text('社保断缴有影响吗？')), findsNothing);
     expect(await conversations.read(), contains('社保复习'));
+  });
+
+  testWidgets('侧栏置顶与选中是两套视觉语言：分区标题+中性图钉 vs 背景高亮；并存时一目了然', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    await _openSidebar(tester);
+    final s = DayGetStrings.chinese;
+
+    // 置顶 c4 与其它条目分成「置顶 / 最近」两个分区（各自小标题）。
+    expect(_inSidebar(find.byKey(const ValueKey('sidebar-pinned-header'))), findsOneWidget);
+    expect(_inSidebar(find.byKey(const ValueKey('sidebar-recent-header'))), findsOneWidget);
+    expect(_inSidebar(find.text(s.pinnedSectionTitle)), findsOneWidget);
+    expect(_inSidebar(find.text(s.recentSectionTitle)), findsOneWidget);
+    final c4Top = tester.getTopLeft(find.byKey(const ValueKey('sidebar-conversation-c4'))).dy;
+    final pinnedHeaderBottom = tester
+        .getBottomLeft(find.byKey(const ValueKey('sidebar-pinned-header')))
+        .dy;
+    final recentHeaderTop = tester
+        .getTopLeft(find.byKey(const ValueKey('sidebar-recent-header')))
+        .dy;
+    expect(pinnedHeaderBottom, lessThanOrEqualTo(c4Top));
+    expect(c4Top, lessThan(recentHeaderTop), reason: '置顶行在置顶分区，最近行在其后');
+
+    // 置顶但未选中：行透明底 + 中性灰图钉（不跟选中强调色）。
+    expect(rowColor(tester, 'c4'), Colors.transparent);
+    final pinIconFinder = find.descendant(
+      of: find.byKey(const ValueKey('sidebar-conversation-c4')),
+      // 图钉图标走 themedIcon（iOS26 映射成 SF Symbol，IconData 不是 Icons.push_pin），
+      // 以尺寸 14 区分行内 20pt 的「更多」按钮图标。
+      matching: find.byWidgetPredicate(
+        (w) => w is Icon && w.size == 14,
+      ),
+    );
+    expect(pinIconFinder, findsOneWidget);
+    final pinIcon = tester.widget<Icon>(pinIconFinder);
+    expect(pinIcon.color, isNot(const Color(0xFF111111)));
+
+    // 当前选中 c1（非置顶）：背景高亮 + 强调色加粗标题。
+    expect(rowColor(tester, 'c1'), isNot(Colors.transparent));
+    final selectedTitle = tester.widget<Text>(
+      _inSidebar(find.text('光合作用是什么？')),
+    );
+    expect(selectedTitle.style?.fontWeight, FontWeight.w600);
+
+    // 切到置顶的 c4（置顶且正打开）：分区/图钉仍在，同时行背景高亮 + 标题加粗。
+    await tester.tap(find.byKey(const ValueKey('sidebar-conversation-c4')));
+    await tester.pumpAndSettle();
+    await _openSidebar(tester);
+    expect(_inSidebar(find.byKey(const ValueKey('sidebar-pinned-header'))), findsOneWidget);
+    final c4Pin = find.descendant(
+      of: find.byKey(const ValueKey('sidebar-conversation-c4')),
+      matching: find.byWidgetPredicate((w) => w is Icon && w.size == 14),
+    );
+    expect(c4Pin, findsOneWidget);
+    expect(rowColor(tester, 'c4'), isNot(Colors.transparent), reason: '选中底色');
+    expect(rowColor(tester, 'c1'), Colors.transparent);
+    final c4Title = tester.widget<Text>(_inSidebar(find.text('天空为什么是蓝的？')));
+    expect(c4Title.style?.fontWeight, FontWeight.w600, reason: '选中标题加粗');
+    final pinColor = tester.widget<Icon>(c4Pin).color;
+    expect(pinColor, isNot(c4Title.style?.color), reason: '图钉与选中标题不同色，不靠同一色块表达两件事');
   });
 
   testWidgets('侧栏删除：必须确认（取消不删，确认后移除行与消息）', (tester) async {

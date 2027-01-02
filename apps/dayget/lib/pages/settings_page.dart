@@ -403,7 +403,10 @@ class _SettingsPageState extends State<SettingsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final sidebar = dayGetSidebarButton(context);
+    // 设置页是侧栏「应用」分组直达的分区，页头只留返回箭头、不放侧栏入口：
+    // - 两个入口并排易误触（连点返回可能误开侧栏），单入口 44pt 玻璃圆钮热区清晰；
+    // - 设置仍可双路进入：首页右上角齿轮 + 侧栏底部「设置」行，侧栏在首页/对话/
+    //   标注清单页都能打开，设置页不再需要重复入口。
     final back = dayGetBackButton(
       context,
       onPopFallback: () => Navigator.of(context).maybePop(),
@@ -420,11 +423,7 @@ class _SettingsPageState extends State<SettingsPage> {
         return Scaffold(
           body: Column(
             children: [
-              Header(
-                title: strings.settings,
-                leading1: sidebar ?? back,
-                leading2: sidebar == null ? null : back,
-              ),
+              Header(title: strings.settings, leading1: back),
               Expanded(
                 child: Builder(
                   builder: (context) {

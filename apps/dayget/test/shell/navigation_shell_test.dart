@@ -255,4 +255,31 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets('设置页顶栏防误触：只留返回箭头（44pt 玻璃圆钮），不并排侧栏入口；首页齿轮仍在', (
+    tester,
+  ) async {
+    await _pumpPhone(tester);
+    // 首页右上角齿轮是设置的第二条入口（双保险）。
+    expect(find.byTooltip('设置'), findsOneWidget);
+    await tester.tap(find.byTooltip('设置'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SettingsPage), findsOneWidget);
+
+    // 设置页顶栏只有一个返回入口，没有并排的侧栏图标（避免连点返回误开侧栏）。
+    expect(find.byTooltip('返回'), findsOneWidget);
+    expect(find.byTooltip('侧边栏'), findsNothing);
+    expect(find.byKey(const ValueKey('dayget_sidebar_button')), findsNothing);
+    final back = tester.getRect(find.byTooltip('返回'));
+    expect(back.width, greaterThanOrEqualTo(44));
+    expect(back.height, greaterThanOrEqualTo(44));
+
+    // 点返回回首页；侧栏底部「设置」行仍可直达设置（双保险未破坏）。
+    await tester.tap(find.byTooltip('返回'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SettingsPage), findsNothing);
+    await tester.tap(find.byTooltip('侧边栏'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('sidebar-settings-row')), findsOneWidget);
+  });
 }

@@ -80,6 +80,14 @@ class _JaDayGetStrings extends DayGetStrings {
   @override
   String get exampleTapHint => '上のハイライトされた文をなぞってみて';
   @override
+  String get demoStripLabel => '例・なぞって質問';
+  @override
+  String get demoStripText => '植物は光エネルギーを化学エネルギーに変える。';
+  @override
+  String get demoStripHighlight => '化学エネルギーとして蓄える';
+  @override
+  String get demoStripQuestion => 'ここでいう化学エネルギーって？';
+  @override
   String get exampleAnswerMarkdown =>
       '賃貸契約では、満了 30 日前までに書面で更新しない旨を伝えないと 1 年自動更新されることが多いです。途中解約の違約金は通常 1 か月分の家賃まで。ただし雨漏りやホルムアルデヒド基準超過など居住安全に影響する問題があれば、借主はいつでも違約金なしで解約できます。';
   @override
@@ -140,7 +148,6 @@ class _JaDayGetStrings extends DayGetStrings {
   @override
   String get orphanCannotLocate => '本文が変更され、位置を特定できません';
   @override
-  String get batchQuestionTag => '問';
   @override
   String get deleteAnnotationTitle => 'この注釈を削除しますか？';
   @override
@@ -412,6 +419,10 @@ class _JaDayGetStrings extends DayGetStrings {
   String get sidebarNoConversations => 'まだ会話がありません';
   @override
   String get pinConversation => 'ピン留め';
+  @override
+  String get pinnedSectionTitle => 'ピン留め';
+  @override
+  String get recentSectionTitle => '最近';
   @override
   String get unpinConversation => 'ピン留めを解除';
   @override

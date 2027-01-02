@@ -50,6 +50,7 @@ class ConversationRepository {
           'annotations': [for (final a in message.annotations) a.toJson()],
           'answers': [for (final a in message.answers) a.toJson()],
           'attachmentName': message.attachmentName,
+          'attachmentFormat': message.attachmentFormat,
           'attachmentNote': message.attachmentNote,
           'documentActive': message.documentActive,
           'createdAt': message.createdAt?.toIso8601String(),
@@ -130,7 +131,24 @@ class ConversationRepository {
     }
 
     final attachmentName = entity.fields['attachmentName'];
-    final attachmentNote = entity.fields['attachmentNote'];
+    final attachmentFormatRaw = entity.fields['attachmentFormat'];
+    var attachmentFormat = attachmentFormatRaw is String
+        ? attachmentFormatRaw
+        : null;
+    final attachmentNoteRaw = entity.fields['attachmentNote'];
+    var attachmentNote = attachmentNoteRaw is String ? attachmentNoteRaw : null;
+    // 旧数据（build 6 及以前）：attachmentNote 存的是 `txt · 52 字` 这种
+    // 「格式 · 字数」行，字数是导入当时缓存的、口径与正文可能不一致。
+    // 这里拆出格式、丢掉旧字数缓存，展示时统一按正文重算（同一文件同一数字）。
+    if (attachmentFormat == null &&
+        attachmentNote != null &&
+        role == MessageRole.document) {
+      final legacy = RegExp(r'^([A-Za-z]+) · ').firstMatch(attachmentNote);
+      if (legacy != null) {
+        attachmentFormat = legacy.group(1);
+        attachmentNote = null;
+      }
+    }
     final documentActiveRaw = entity.fields['documentActive'];
     // 旧数据没有 documentActive：文档消息默认视为当前参考资料，
     // 控制器取最新一份生效，与旧行为一致；用户移除后字段落盘为 false。
@@ -162,7 +180,8 @@ class ConversationRepository {
       annotations: List<Annotation>.unmodifiable(annotations),
       answers: List<AnnotationAnswer>.unmodifiable(answers),
       attachmentName: attachmentName is String ? attachmentName : null,
-      attachmentNote: attachmentNote is String ? attachmentNote : null,
+      attachmentFormat: attachmentFormat,
+      attachmentNote: attachmentNote,
       documentActive: documentActive,
       createdAt: createdAt,
       readAnnotationIds: Set<String>.unmodifiable(readAnnotationIds),

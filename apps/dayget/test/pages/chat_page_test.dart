@@ -25,7 +25,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('home-new-chat')));
     await tester.pumpAndSettle();
-    expect(find.text('划线提问'), findsOneWidget, reason: '第一屏顶栏只留一个标题');
+    expect(find.text('新对话'), findsOneWidget, reason: '空对话顶栏显示「新对话」占位标题');
     expect(find.text('AI 对话'), findsNothing, reason: '去掉重复的 AI 对话标题');
   });
 
@@ -79,7 +79,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(runtime.inputs, ['第二个问题']);
     expect(find.text('这是流式回复内容'), findsOneWidget);
-    expect(find.text('第二个问题'), findsOneWidget);
+    // 用户气泡 + 顶栏对话题目各一处（题目取首问）。
+    expect(find.text('第二个问题'), findsWidgets);
   });
 
   testWidgets('对话历史落盘，重启重进可恢复', (tester) async {
@@ -113,7 +114,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('记住的问题'), findsOneWidget);
+    // 顶栏对话题目（取首问）+ 用户气泡各一处。
+    expect(find.text('记住的问题'), findsWidgets);
     expect(find.text('记住的回复'), findsOneWidget);
   });
 
@@ -121,11 +123,45 @@ void main() {
     await tester.pumpWidget(const DayGetApp(initialRoute: 'chat'));
     await tester.pumpAndSettle();
 
-    // 标题层级去重：第一屏顶栏只留「划线提问」，去掉与主标题抢层级的「AI 对话」。
-    expect(find.text('划线提问'), findsOneWidget);
+    // 空对话顶栏显示「新对话」占位标题（对话题目在首问后接替），不再用「AI 对话」。
+    expect(find.text('新对话'), findsOneWidget);
     expect(find.text('AI 对话'), findsNothing);
     expect(find.text('开始和 AI 对话吧'), findsNothing);
     expect(find.text('在 AI 的回答上划一句，追问看不懂的地方'), findsOneWidget);
+    // 小尺寸「划线就能问」示例条：高亮划线 + 冒出的小气泡，明示示例、不可点。
+    final demoStrip = find.byKey(const ValueKey('ask-demo-strip'));
+    expect(demoStrip, findsOneWidget);
+    expect(
+      find.descendant(
+        of: demoStrip,
+        matching: find.text(DayGetStrings.chinese.demoStripLabel),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: demoStrip,
+        matching: find.byKey(const ValueKey('ask-demo-bubble')),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: demoStrip,
+        matching: find.text(DayGetStrings.chinese.demoStripQuestion),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: demoStrip, matching: find.byType(InkWell)),
+      findsNothing,
+      reason: '纯展示示例，不能长得像按钮',
+    );
+    expect(
+      find.descendant(of: demoStrip, matching: find.byType(GestureDetector)),
+      findsNothing,
+    );
+    expect(tester.getSize(demoStrip).height, lessThan(140), reason: '小尺寸，不占大块');
     expect(find.byKey(const ValueKey('example-answer')), findsOneWidget);
     expect(find.text('示例回答'), findsOneWidget);
     expect(find.text('试试划一下上面高亮这句'), findsOneWidget);
@@ -329,7 +365,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(runtime.inputs, [preset]);
-    expect(find.text(preset), findsOneWidget);
+    // 预设问题成为首问：用户气泡 + 顶栏题目各一处。
+    expect(find.text(preset), findsWidgets);
     expect(find.text('复利按本金加已有利息计息。'), findsOneWidget);
   });
 

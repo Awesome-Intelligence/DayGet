@@ -20,6 +20,7 @@ class ConversationMessage {
     this.annotations = const <Annotation>[],
     this.answers = const <AnnotationAnswer>[],
     this.attachmentName,
+    this.attachmentFormat,
     this.attachmentNote,
     this.documentActive = false,
     this.createdAt,
@@ -56,7 +57,13 @@ class ConversationMessage {
   /// 导入文档消息（`role == document`）的文件名。
   final String? attachmentName;
 
-  /// 导入文档的截断/字数提示。
+  /// 导入文档的格式（`txt` / `md`）；旧数据缺失时由仓库从旧版
+  /// `attachmentNote`（`txt · N 字`）里拆出。
+  final String? attachmentFormat;
+
+  /// 导入文档的截断提示；未截断为 null。
+  /// 字数不在落盘字段里缓存 —— 展示时统一按正文用
+  /// `DocumentImporter.charCount` 重算，保证同一文件任何位置数字相同。
   final String? attachmentNote;
 
   /// 导入文档是否为当前参考资料（会随提问一起发送）。
@@ -93,6 +100,7 @@ class ConversationMessage {
     List<Annotation>? annotations,
     List<AnnotationAnswer>? answers,
     String? attachmentName,
+    String? attachmentFormat,
     String? attachmentNote,
     bool? documentActive,
     DateTime? createdAt,
@@ -109,6 +117,7 @@ class ConversationMessage {
       annotations: annotations ?? this.annotations,
       answers: answers ?? this.answers,
       attachmentName: attachmentName ?? this.attachmentName,
+      attachmentFormat: attachmentFormat ?? this.attachmentFormat,
       attachmentNote: attachmentNote ?? this.attachmentNote,
       documentActive: documentActive ?? this.documentActive,
       createdAt: createdAt ?? this.createdAt,

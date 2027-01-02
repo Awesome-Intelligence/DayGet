@@ -44,24 +44,27 @@ class _RecordingRuntime implements AgentRuntime {
 }
 
 Future<DayGetStorage> _storage({
+  String preset = 'openai',
   String model = 'gpt-5',
   MemoryEntityStore? store,
+  MemoryStorageBackend? conversations,
 }) async {
   final aiConfig = MemoryStorageBackend();
   await aiConfig.write(
     jsonEncode({
-      'preset': 'openai',
-      'provider': 'openai',
+      'preset': preset,
+      'provider': preset,
       'model': model,
       'baseUrl': '',
     }),
   );
   final consent = MemoryStorageBackend();
-  await consent.write('{"aiConsentGiven.openai":true}');
+  await consent.write(jsonEncode({'aiConsentGiven.$preset': true}));
   return DayGetStorage(
     chatMessages: store ?? MemoryEntityStore(const JsonCodec()),
     aiConsent: consent,
     aiConfig: aiConfig,
+    conversations: conversations,
   );
 }
 
@@ -134,7 +137,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('需要同意后才能使用 AI 功能'), findsNothing);
-    expect(find.text('划线提问'), findsOneWidget);
+    expect(find.text('新对话'), findsOneWidget);
   });
 
   testWidgets('对话页顶栏新建对话图标：清空当前屏开新对话', (tester) async {
@@ -166,7 +169,146 @@ void main() {
     await tester.tap(find.byTooltip('新建对话'));
     await tester.pumpAndSettle();
     expect(find.text('记住的回复内容'), findsNothing);
-    expect(find.text('划线提问'), findsOneWidget, reason: '新对话回到第一屏');
+    expect(find.text('新对话'), findsOneWidget, reason: '新对话回到空状态占位标题');
+  });
+
+  testWidgets('顶栏标题：长题目单行省略、不挤压两侧按钮；无存盘题目时取首问', (tester) async {
+    const longTitle = '光合作用发生在叶绿体的哪个部位以及需要哪些条件才能顺利进行？';
+    final store = MemoryEntityStore(const JsonCodec());
+    final repo = ConversationRepository(store);
+    await repo.save(
+      ConversationMessage(
+        id: 'm1',
+        seq: 1,
+        role: MessageRole.user,
+        text: '光合作用发生在哪里？',
+        createdAt: DateTime.now(),
+        conversationId: 'c1',
+      ),
+    );
+    await repo.save(
+      ConversationMessage(
+        id: 'm2',
+        seq: 2,
+        role: MessageRole.assistant,
+        text: '叶绿体是光合作用的场所。',
+        document: AnswerDocument.parse('叶绿体是光合作用的场所。', messageId: 'm2'),
+        complete: true,
+        createdAt: DateTime.now(),
+        conversationId: 'c1',
+      ),
+    );
+    final conversations = MemoryStorageBackend();
+    await conversations.write(
+      jsonEncode([
+        {
+          'id': 'c1',
+          'title': longTitle,
+          'updatedAt': DateTime.now().toIso8601String(),
+          'pinned': false,
+        },
+      ]),
+    );
+    tester.view.physicalSize = const Size(390 * 3, 844 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      DayGetApp(
+        initialRoute: 'chat',
+        storage: await _storage(
+          model: 'gpt-5',
+          store: store,
+          conversations: conversations,
+        ),
+        aiKeyStore: MemoryAiKeyStore(initialKeys: {'openai': 'sk-test-key'}),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 标题显示对话题目（用户重命名的长题目），单行省略号。
+    final titleFinder = find.text(longTitle);
+    expect(titleFinder, findsOneWidget);
+    final titleText = tester.widget<Text>(titleFinder);
+    expect(titleText.maxLines, 1);
+    expect(titleText.overflow, TextOverflow.ellipsis);
+
+    // 不重叠：侧栏按钮 | 标题 | 新建对话图标 | 紧凑模型选择（全部在屏内）。
+    final sidebar = tester.getRect(find.byTooltip('侧边栏'));
+    final title = tester.getRect(titleFinder);
+    final newChat = tester.getRect(find.byTooltip('新建对话'));
+    final switcher = tester.getRect(
+      find.byKey(const ValueKey('chat-model-switcher')),
+    );
+    expect(title.left, greaterThanOrEqualTo(sidebar.right - 0.5));
+    expect(title.right, lessThanOrEqualTo(newChat.left + 0.5));
+    expect(newChat.right, lessThanOrEqualTo(switcher.left + 0.5));
+    expect(switcher.right, lessThanOrEqualTo(390));
+
+    // 没有存盘题目（新控制器读消息自动取首问）：首问成为标题。
+    final store2 = MemoryEntityStore(const JsonCodec());
+    final repo2 = ConversationRepository(store2);
+    await repo2.save(
+      ConversationMessage(
+        id: 'u1',
+        seq: 1,
+        role: MessageRole.user,
+        text: '合同试用期多久？',
+        createdAt: DateTime.now(),
+      ),
+    );
+    await tester.pumpWidget(
+      DayGetApp(
+        key: UniqueKey(),
+        initialRoute: 'chat',
+        storage: await _storage(model: 'gpt-5', store: store2),
+        aiKeyStore: MemoryAiKeyStore(initialKeys: {'openai': 'sk-test-key'}),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('合同试用期多久？'), findsWidgets);
+  });
+
+  testWidgets('顶栏模型选择紧凑：短名小字、热区 ≥44pt，点开仍是完整模型目录', (tester) async {
+    const longModel = 'claude-sonnet-4-5-20250929';
+    tester.view.physicalSize = const Size(390 * 3, 844 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      DayGetApp(
+        initialRoute: 'chat',
+        storage: await _storage(preset: 'anthropic', model: longModel),
+        aiKeyStore: MemoryAiKeyStore(initialKeys: {'anthropic': 'sk-test-key'}),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final switcher = find.byKey(const ValueKey('chat-model-switcher'));
+    expect(switcher, findsOneWidget);
+    // 短名（截断到 10 个码点 + 省略号）小字显示。
+    expect(
+      find.descendant(of: switcher, matching: find.text('claude-son…')),
+      findsOneWidget,
+    );
+    final size = tester.getSize(switcher);
+    expect(size.height, greaterThanOrEqualTo(44), reason: '热区不小于 44pt');
+    expect(size.width, lessThanOrEqualTo(130), reason: '紧凑形态比旧大字标签窄');
+    final label = tester.widget<Text>(
+      find.descendant(of: switcher, matching: find.text('claude-son…')),
+    );
+    expect(label.style?.fontSize, 12);
+
+    // 点开仍是该服务商完整模型目录；当前模型完整名出现在菜单里。
+    await tester.tap(switcher);
+    await tester.pumpAndSettle();
+    expect(find.text(longModel), findsOneWidget);
+    expect(find.text('claude-opus-5-5'), findsOneWidget);
+    await tester.tap(find.text('claude-opus-5-5'));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: switcher, matching: find.text('claude-opu…')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('输入框附件按钮：点一下就地唤起文件选择（复用现有导入逻辑）', (tester) async {

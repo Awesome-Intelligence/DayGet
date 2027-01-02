@@ -87,3 +87,18 @@ class AiConfig {
   @override
   String toString() => 'AiConfig($presetId, $model)';
 }
+
+/// 顶栏模型短名：去掉厂商前缀（最后一个 `/` 及之前的部分，如
+/// `deepseek/deepseek-chat` → `deepseek-chat`）；超过 [maxChars] 个码点时
+/// 截断并加省略号（界面 Text 还有一层 maxWidth + ellipsis 兜底）。
+/// 完整模型名保留在菜单项与无障碍标签里，不丢信息。
+String shortModelLabel(String model, {int maxChars = 10}) {
+  var label = model.trim();
+  final slash = label.lastIndexOf('/');
+  if (slash >= 0 && slash < label.length - 1) {
+    label = label.substring(slash + 1);
+  }
+  final runes = label.runes.toList();
+  if (runes.length <= maxChars) return label;
+  return '${String.fromCharCodes(runes.take(maxChars))}…';
+}

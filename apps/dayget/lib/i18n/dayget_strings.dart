@@ -70,6 +70,10 @@ abstract class DayGetStrings extends AppStrings {
   String get exampleReselectNotice;
   String get exampleAnswerLabel;
   String get exampleTapHint;
+  String get demoStripLabel;
+  String get demoStripText;
+  String get demoStripHighlight;
+  String get demoStripQuestion;
   String get exampleAnswerMarkdown;
   String get exampleHighlightSentence;
   String get exampleQuestion;
@@ -98,7 +102,6 @@ abstract class DayGetStrings extends AppStrings {
   String questionLine(String question);
   String answerLine(String answer);
   String get orphanCannotLocate;
-  String get batchQuestionTag;
   String get deleteAnnotationTitle;
   String get deleteAnnotationMessage;
   String get locateOriginal;
@@ -236,6 +239,8 @@ abstract class DayGetStrings extends AppStrings {
   String get sidebarNoConversations;
   String get pinConversation;
   String get unpinConversation;
+  String get pinnedSectionTitle;
+  String get recentSectionTitle;
   String get renameConversation;
   String get deleteConversationConfirmTitle;
   String get deleteConversationConfirmMessage;
@@ -319,6 +324,14 @@ class _ZhDayGetStrings extends DayGetStrings {
   @override
   String get exampleTapHint => '试试划一下上面高亮这句';
   @override
+  String get demoStripLabel => '示例 · 划线就能问';
+  @override
+  String get demoStripText => '植物用光能合成有机物，把光能变成化学能。';
+  @override
+  String get demoStripHighlight => '把光能变成化学能储存起来';
+  @override
+  String get demoStripQuestion => '这里说的化学能是什么？';
+  @override
   String get exampleAnswerMarkdown =>
       '租房合同常约定：租期届满前 30 天未书面提出不续租的，自动续期一年。提前退租违约金一般不超过一个月租金；但房屋有漏水、甲醛超标等影响居住安全的问题时，租客可随时解约且无需付违约金。';
   @override
@@ -367,9 +380,9 @@ class _ZhDayGetStrings extends DayGetStrings {
   @override
   String get answerLabel => '回答';
   @override
-  String get noQuestionYetLabel => '还没有提问';
+  String get noQuestionYetLabel => '还没问过';
   @override
-  String get noAnswerYetPrompt => '还没有回答，点「批问」可一起问';
+  String get noAnswerYetPrompt => '还没回答，点「批问」可一起问';
   @override
   String orphanSectionTitle(int count) => '找不到原文的标注（$count）';
   @override
@@ -379,7 +392,6 @@ class _ZhDayGetStrings extends DayGetStrings {
   @override
   String get orphanCannotLocate => '原文已变化，无法定位';
   @override
-  String get batchQuestionTag => '问';
   @override
   String get deleteAnnotationTitle => '删除这条标注？';
   @override
@@ -426,9 +438,9 @@ class _ZhDayGetStrings extends DayGetStrings {
   @override
   String get annotationListEmptyHint => '还没有标注：在 AI 回答上划一句试试';
   @override
-  String get noAnswerYet => '还没有回答';
+  String get noAnswerYet => '还没回答';
   @override
-  String get unansweredLabel => '未答';
+  String get unansweredLabel => '还没答';
   @override
   String get unreadLabel => '未读';
   @override
@@ -445,13 +457,13 @@ class _ZhDayGetStrings extends DayGetStrings {
     int answered,
     int unanswered,
     int highlights,
-  ) => '共 $total 条标注：$answered 条已答 · $unanswered 条未答 · $highlights 条还没有提问';
+  ) => '共 $total 条标注：$answered 条已回答 · $unanswered 条还没答 · $highlights 条还没问过';
   @override
-  String get reviewOnlyUnanswered => '只看未答';
+  String get reviewOnlyUnanswered => '只看还没答';
   @override
   String get reviewShowAll => '显示全部';
   @override
-  String get reviewNoUnanswered => '没有未答的标注';
+  String get reviewNoUnanswered => '所有标注都回答过了';
 
   @override
   String get aiEmptyReply => 'AI 没有返回内容，请重试';
@@ -644,11 +656,15 @@ class _ZhDayGetStrings extends DayGetStrings {
   String get homeEmptyGuide => '还没有对话，从下面选个问题开始，或新建一个对话。';
   @override
   String homeAnnotationCounts(int pending, int answered) =>
-      '待问 $pending · 已答 $answered';
+      '还没答 $pending · 已回答 $answered';
   @override
   String get sidebarNoConversations => '还没有对话';
   @override
   String get pinConversation => '置顶';
+  @override
+  String get pinnedSectionTitle => '置顶';
+  @override
+  String get recentSectionTitle => '最近';
   @override
   String get unpinConversation => '取消置顶';
   @override

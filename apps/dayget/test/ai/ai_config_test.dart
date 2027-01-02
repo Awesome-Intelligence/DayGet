@@ -39,6 +39,19 @@ AiConfigController _controller({
 );
 
 void main() {
+  group('shortModelLabel（顶栏模型短名）', () {
+    test('去掉厂商前缀，超长按码点截断加省略号', () {
+      expect(shortModelLabel('gpt-5-mini'), 'gpt-5-mini');
+      expect(shortModelLabel('deepseek/deepseek-chat'), 'deepseek-c…');
+      expect(shortModelLabel('openrouter/anthropic/claude'), 'claude');
+      expect(shortModelLabel('claude-sonnet-4-5-20250929'), 'claude-son…');
+      expect(shortModelLabel('   '), '');
+      // 去掉前缀后正好 10 个码点：原样保留。
+      expect(shortModelLabel('模型/中文名超长测试模型名'), '中文名超长测试模型名');
+      expect(shortModelLabel('模型/中文名超长测试模型名字'), '中文名超长测试模型名…');
+    });
+  });
+
   group('maskApiKey', () {
     test('长 key 只露首 3 尾 4，中间掩码', () {
       const key = 'sk-test-dayget-fake-1234567890';

@@ -18,7 +18,8 @@ void main() {
     expect(doc.content, '第一行\n第二行\n第三行');
     expect(doc.truncated, isFalse);
     expect(doc.notice, isNull);
-    expect(doc.originalLength, doc.content.length);
+    expect(doc.originalLength, DocumentImporter.charCount(doc.content));
+    expect(doc.originalLength, 9, reason: '3 行共 9 个字（不含 2 个换行符）');
   });
 
   test('md：复用底座 MarkdownPlainText 去标记成可读文本', () {
@@ -127,10 +128,33 @@ void main() {
     );
     final doc = outcome.document!;
     expect(doc.truncated, isTrue);
-    expect(doc.content.length, DocumentImporter.maxChars - 1);
+    // 按字数口径截到 12000 字：11999 个 a + 完整 emoji（算 1 个字，占 2 码元）。
+    expect(DocumentImporter.charCount(doc.content), DocumentImporter.maxChars);
+    expect(doc.content.endsWith('😀'), isTrue);
     // 末尾是完整字符（不留下孤立高代理码元）。
     final last = doc.content.codeUnitAt(doc.content.length - 1);
     expect(last >= 0xD800 && last <= 0xDBFF, isFalse);
+    expect(doc.notice, contains('已截取前 12000 字'));
+    expect(doc.notice, contains('12100'));
+  });
+
+  test('字数口径 charCount：不含换行符，emoji / 代理对算 1 个字', () {
+    expect(DocumentImporter.charCount('abc'), 3);
+    expect(DocumentImporter.charCount('第一行\n第二行'), 6);
+    expect(DocumentImporter.charCount('a\r\nb\rc'), 3);
+    expect(DocumentImporter.charCount('😀a'), 2);
+    expect(DocumentImporter.charCount(''), 0);
+    // 截断提示与卡片/ chip 共用同一口径：含换行的长文按非换行字数计。
+    final outcome = DocumentImporter.importBytes(
+      name: 'lines.txt',
+      bytes: bytesOf('${'字' * 11999}\n${'字' * 10}'),
+    );
+    final doc = outcome.document!;
+    expect(doc.truncated, isTrue);
+    expect(DocumentImporter.charCount(doc.content), 12000);
+    expect(doc.originalLength, 12009);
+    expect(doc.notice, contains('已截取前 12000 字'));
+    expect(doc.notice, contains('原文共 12009 字'));
   });
 
   test('extensionOf 大小写与边界', () {

@@ -1,6 +1,6 @@
 part of '../pages/annotation_list_page.dart';
 
-/// 底部复习小结：条数统计 + 「只看未答」筛选入口（全部基于现有数据）。
+/// 底部复习小结：条数统计 + 「只看还没答」筛选入口（全部基于现有数据）。
 class ReviewSummaryCard extends StatelessWidget {
   const ReviewSummaryCard({
     super.key,
@@ -116,7 +116,7 @@ class SwipeDeleteBackground extends StatelessWidget {
   }
 }
 
-/// 还没有回答时的状态：生成中 / 失败原因 + 手动重试。
+/// 还没回答时的状态：生成中 / 失败原因 + 手动重试。
 class AnswerStatus extends StatelessWidget {
   const AnswerStatus({
     super.key,

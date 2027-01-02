@@ -70,9 +70,10 @@ void main() {
 
     // 文档卡片呈现：文件名 + 格式/字数 + 预览。
     expect(find.text('notes.txt'), findsOneWidget);
-    // 卡片副标题（notes.txt · 20 字）与格式芯片（txt · 20 字）都展示格式/字数。
+    // 卡片副标题（txt · 20 字）与待发送 chip（notes.txt · 20 字）同一口径同数。
     expect(find.text('txt · 20 字'), findsOneWidget);
     expect(find.text('notes.txt · 20 字'), findsOneWidget);
+    expect(find.byKey(const ValueKey('active-reference-chip')), findsOneWidget);
     expect(find.textContaining('光合作用是植物利用光能'), findsWidgets);
 
     // 继续提问：界面只显示问题本身，请求里带文档上下文。
@@ -87,7 +88,8 @@ void main() {
     expect(prompt, contains('<<<文档开始>>>'));
     expect(prompt, contains('光合作用是植物利用光能合成有机物的过程。'));
     expect(prompt, contains('用户问题：光合作用是什么？'));
-    expect(find.text('光合作用是什么？'), findsOneWidget);
+    // 首问同时成为用户气泡与顶栏对话题目。
+    expect(find.text('光合作用是什么？'), findsWidgets);
     expect(find.text('根据文档，光合作用在叶绿体进行。'), findsOneWidget);
   });
 
@@ -103,8 +105,9 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('composer-attach-button')));
     await tester.pumpAndSettle();
     expect(find.text('study.md'), findsOneWidget);
-    expect(find.text('md · 10 字'), findsOneWidget);
-    expect(find.text('study.md · 10 字'), findsOneWidget);
+    // 字数口径：不含换行符（4 字「学习笔记」+ 4 字「重点内容」= 8 字）。
+    expect(find.text('md · 8 字'), findsOneWidget);
+    expect(find.text('study.md · 8 字'), findsOneWidget);
 
     await tester.tap(find.text('study.md'));
     await tester.pumpAndSettle();
@@ -113,6 +116,39 @@ void main() {
     expect(find.textContaining('**'), findsNothing);
     await tester.tap(find.text('关闭'));
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('附件状态机：发送后待发送 chip 消失、卡片保留；两处字数始终一致（含换行）', (
+    tester,
+  ) async {
+    const content =
+        '租赁合同：租期一年，\n提前退租违约金不超过一个月租金；\n房屋漏水等影响居住安全时，租客可随时解约。';
+    final expected = DocumentImporter.charCount(content);
+    final picker = _FakePicker([_doc('lease.txt', content)]);
+    final runtime = FakeAgentRuntime(
+      replies: [const FakeReply.text('这份资料讲了租期与提前退租的约定。')],
+    );
+    await _pumpChat(tester, picker: picker, runtime: runtime);
+    await tester.tap(find.byKey(const ValueKey('composer-attach-button')));
+    await tester.pumpAndSettle();
+
+    // 待发送态：卡片副标题与 chip 字数一致（同一个数字），chip 存在。
+    expect(find.text('txt · $expected 字'), findsOneWidget);
+    expect(find.text('lease.txt · $expected 字'), findsOneWidget);
+    expect(find.byKey(const ValueKey('active-reference-chip')), findsOneWidget);
+
+    // 发送：成功后 chip 消失，已发送卡片仍在且字数不变；消息里只留问题本身。
+    await tester.enterText(find.byType(TextField), '请总结这份资料');
+    await tester.pump();
+    await tester.tap(find.byTooltip('发送'));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('active-reference-chip')), findsNothing);
+    expect(find.text('lease.txt · $expected 字'), findsNothing);
+    expect(find.text('txt · $expected 字'), findsOneWidget);
+    expect(find.text('这份资料讲了租期与提前退租的约定。'), findsOneWidget);
+    expect(runtime.inputs.single, contains('<<<文档开始>>>'));
+    expect(runtime.inputs.single, contains('用户问题：请总结这份资料'));
   });
 
   testWidgets('导入 PDF：明确提示不支持，不出现文档卡片', (tester) async {
@@ -139,7 +175,7 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('composer-attach-button')));
     await tester.pumpAndSettle();
-    expect(find.text('划线提问'), findsOneWidget);
+    expect(find.text('新对话'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('composer-attach-button')));
     await tester.pumpAndSettle();

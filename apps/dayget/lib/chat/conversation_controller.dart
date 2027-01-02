@@ -408,9 +408,9 @@ class ConversationController extends ChangeNotifier {
       role: MessageRole.document,
       text: document.content,
       attachmentName: document.name,
-      attachmentNote:
-          document.notice ??
-          '${document.format} · ${_strings.charCount(document.content.length)}',
+      attachmentFormat: document.format,
+      // 只存截断提示；格式与字数在展示时按正文统一计算（同一文件同一数字）。
+      attachmentNote: document.notice,
       createdAt: DateTime.now(),
       conversationId: _currentConversationId,
       documentActive: true,
@@ -446,6 +446,19 @@ class ConversationController extends ChangeNotifier {
       }
     }
     if (changed) _notify();
+  }
+
+  /// 发送成功后收起待发送状态：参考资料标记为已发送并落盘，输入框上方
+  /// 的待发送 chip 消失；附件只作为已发送卡片留在对话消息里。
+  void _clearActiveDocumentAfterSend() {
+    for (var i = 0; i < _messages.length; i++) {
+      final m = _messages[i];
+      if (m.role == MessageRole.document && m.documentActive) {
+        final updated = m.copyWith(documentActive: false);
+        _messages[i] = updated;
+        unawaited(_safeSave(updated));
+      }
+    }
   }
 
   /// 把已完成的历史消息转成模型可见的多轮上下文（旧 → 新）：
@@ -593,6 +606,7 @@ class ConversationController extends ChangeNotifier {
 
     String? errorMessage;
     var resultText = '';
+    var sentOk = false;
     final done = Completer<void>();
     _activeSub = _session
         .send(_withDocumentContext(text), history: history)
@@ -655,6 +669,7 @@ class ConversationController extends ChangeNotifier {
         );
         _replace(assistant);
         unawaited(_safeSave(assistant));
+        sentOk = true;
       }
     } else if (errorMessage != null) {
       // 丢弃半截助手气泡（不落盘），落一条分类后的 Error 消息（可重试）。
@@ -693,8 +708,12 @@ class ConversationController extends ChangeNotifier {
         );
         _replace(assistant);
         unawaited(_safeSave(assistant));
+        sentOk = true;
       }
     }
+    // 只有本轮真的发送成功才清待发送 chip；失败/空回复/取消保留待发送状态，
+    // 重试或下一问仍能带上这份参考资料。
+    if (sentOk) _clearActiveDocumentAfterSend();
     _busy = false;
     _touchConversation(_currentConversationId);
     _releaseRetiredSessions();

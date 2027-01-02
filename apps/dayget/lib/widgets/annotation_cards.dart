@@ -47,8 +47,10 @@ class AnnotationRow extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
             child: Row(
               children: [
-                AnnotationTagBadge(hasQuestion: annotation.hasQuestion),
-                SizedBox(width: themedSpace(context, 8)),
+                if (!annotation.hasQuestion) ...[
+                  const AnnotationTagBadge(),
+                  SizedBox(width: themedSpace(context, 8)),
+                ],
                 Expanded(
                   child: annotation.hasQuestion
                       ? Text(
@@ -129,8 +131,10 @@ class AnnotationExpansionCard extends StatelessWidget {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  AnnotationTagBadge(hasQuestion: annotation.hasQuestion),
-                  SizedBox(width: themedSpace(context, 8)),
+                  if (!annotation.hasQuestion) ...[
+                    const AnnotationTagBadge(),
+                    SizedBox(width: themedSpace(context, 8)),
+                  ],
                   Expanded(
                     child: Text(
                       '「${annotation.quote}」',

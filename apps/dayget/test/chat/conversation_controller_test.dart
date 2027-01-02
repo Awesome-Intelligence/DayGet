@@ -625,7 +625,10 @@ void main() {
     final docMsg = controller.addDocument(outcome.document!);
     expect(docMsg.role, MessageRole.document);
     expect(docMsg.attachmentName, 'notes.txt');
-    expect(docMsg.attachmentNote, contains('txt · 20 字'));
+    expect(docMsg.attachmentFormat, 'txt');
+    // 字数不在落盘字段里缓存，展示时统一按正文重算（同一文件同一数字）。
+    expect(docMsg.attachmentNote, isNull);
+    expect(DocumentImporter.charCount(docMsg.text), 20);
     expect(controller.activeDocument()?.id, docMsg.id);
 
     await controller.send('请总结资料');
@@ -638,6 +641,14 @@ void main() {
     // 界面上的用户消息只保存问题本身。
     final userMsg = controller.messages.firstWhere((m) => m.role == MessageRole.user);
     expect(userMsg.text, '请总结资料');
+    // 发送成功即清待发送状态：chip 不再出现，但已发送卡片（文档消息）保留。
+    expect(controller.activeDocument(), isNull);
+    expect(
+      controller.messages.any(
+        (m) => m.role == MessageRole.document && m.id == docMsg.id,
+      ),
+      isTrue,
+    );
 
     await Future<void>.delayed(Duration.zero);
     final reloaded = controllerOn(
@@ -645,11 +656,13 @@ void main() {
       runtime: FakeAgentRuntime(),
     );
     await reloaded.load();
-    final restoredDoc = reloaded.activeDocument();
-    expect(restoredDoc, isNotNull);
-    expect(restoredDoc!.attachmentName, 'notes.txt');
+    // 重启后仍不回到待发送态（chip 不复活），已发送卡片仍在。
+    expect(reloaded.activeDocument(), isNull);
+    final restoredDoc = reloaded.messages.firstWhere((m) => m.id == docMsg.id);
+    expect(restoredDoc.attachmentName, 'notes.txt');
+    expect(restoredDoc.attachmentFormat, 'txt');
     expect(restoredDoc.text, '光合作用是植物利用光能合成有机物的过程。');
-    expect(restoredDoc.attachmentNote, contains('txt · 20 字'));
+    expect(restoredDoc.documentActive, isFalse);
     controller.dispose();
     reloaded.dispose();
   });

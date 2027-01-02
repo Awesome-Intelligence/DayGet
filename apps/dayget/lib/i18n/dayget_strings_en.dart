@@ -87,6 +87,14 @@ class _EnDayGetStrings extends DayGetStrings {
   String get exampleTapHint =>
       'Try highlighting the highlighted sentence above';
   @override
+  String get demoStripLabel => 'Example · highlight to ask';
+  @override
+  String get demoStripText => 'Plants turn light into chemical energy.';
+  @override
+  String get demoStripHighlight => 'turn light energy into chemical energy';
+  @override
+  String get demoStripQuestion => 'What does chemical energy mean here?';
+  @override
   String get exampleAnswerMarkdown =>
       "A rental contract often says the lease renews for another year unless written notice is given 30 days before it ends. An early-termination penalty is usually at most one month's rent; but if the home has leaks, excess formaldehyde or other safety issues, the tenant may end the lease at any time without a penalty.";
   @override
@@ -151,7 +159,6 @@ class _EnDayGetStrings extends DayGetStrings {
   @override
   String get orphanCannotLocate => 'Text changed; cannot locate';
   @override
-  String get batchQuestionTag => 'Q';
   @override
   String get deleteAnnotationTitle => 'Delete this annotation?';
   @override
@@ -444,11 +451,15 @@ class _EnDayGetStrings extends DayGetStrings {
       'No conversations yet. Pick a question below or start a new chat.';
   @override
   String homeAnnotationCounts(int pending, int answered) =>
-      'To ask $pending · Answered $answered';
+      'No answer $pending · Answered $answered';
   @override
   String get sidebarNoConversations => 'No conversations yet';
   @override
   String get pinConversation => 'Pin';
+  @override
+  String get pinnedSectionTitle => 'Pinned';
+  @override
+  String get recentSectionTitle => 'Recent';
   @override
   String get unpinConversation => 'Unpin';
   @override

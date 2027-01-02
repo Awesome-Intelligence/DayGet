@@ -21,6 +21,7 @@ import 'package:kit_agent/kit_agent.dart'
     show AiAvailabilityController, AiAvailabilityReason, AiConsentController;
 import 'package:material_ui/material_ui.dart';
 
+import '../ai/ai_config.dart';
 import '../ai/ai_config_controller.dart';
 import '../chat/conversation_controller.dart';
 import '../chat/document_import.dart';
@@ -248,9 +249,14 @@ class ChatPageState extends State<ChatPage> {
         if (models.isEmpty) return const SizedBox.shrink();
         return SimpleMenuButton(
           key: const ValueKey('chat-model-switcher'),
-          label: current.isEmpty ? s.aiModelUnselected : current,
+          // 紧凑小字 + 短名：把顶栏空间让给对话题目；点开仍是完整模型目录。
+          label: current.isEmpty ? s.aiModelUnselected : shortModelLabel(current),
+          compact: true,
+          maxLabelWidth: 72,
           icon: Icons.expand_more,
-          contentDescription: s.aiModelTitle,
+          contentDescription: current.isEmpty
+              ? s.aiModelTitle
+              : '${s.aiModelTitle} $current',
           items: [
             for (final m in models)
               SimpleMenuItem(title: m, selected: m == current),
@@ -328,14 +334,13 @@ class ChatPageState extends State<ChatPage> {
           final availability = widget.availability.current;
           final showBanner = !availability.isAvailable;
           final busy = widget.controller.busy;
-          // 顶栏：侧栏入口（对话历史）+ 标题 + 新建对话图标 + 当前模型名
-          // （点模型名快速切换已配置模型）。导入文件移到输入框附件按钮。
-          // 第一屏标题直接用「划线提问」，不再重复「AI 对话」。
-          final firstScreen = messages.isEmpty;
+          // 顶栏：侧栏入口（对话历史）+ 对话题目 + 新建对话图标 + 紧凑模型
+          // 选择（短名小字，点开快速切换已配置模型）。题目取首问或已存标题，
+          // 空对话显示「新对话」占位；超长由页头单行省略号截断，不挤两侧按钮。
           return Column(
             children: [
               Header(
-                title: firstScreen ? s.emptyChatTitle : s.chatTitle,
+                title: widget.controller.currentConversationTitle,
                 leading1: dayGetSidebarButton(context),
                 action1: IconButton(
                   key: const ValueKey('chat-new-conversation-button'),
@@ -469,7 +474,11 @@ class ChatPageState extends State<ChatPage> {
                         s.referenceMaterialDetail(
                           widget.controller.activeDocument()!.attachmentName ??
                               s.referenceMaterialLabel,
-                          widget.controller.activeDocument()!.text.length,
+                          // 与已发送卡片同一口径（DocumentImporter.charCount）：
+                          // 不含换行符的码点数，同一文件任何位置数字一致。
+                          DocumentImporter.charCount(
+                            widget.controller.activeDocument()!.text,
+                          ),
                         ),
                         overflow: TextOverflow.ellipsis,
                       ),

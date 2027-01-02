@@ -6,17 +6,17 @@ import '../chat/annotation.dart';
 import '../chat/answer_digest.dart';
 import '../i18n/dayget_strings.dart';
 
-/// 批问标记：有问题的标注挂「问」小徽章，纯高亮挂「高亮」——不共用编号，
-/// 按原文出现顺序排列对应位置（Juno 第二轮：批问加小标记、纯高亮不编号）。
+/// 纯高亮标记：只有没有提问的纯高亮挂「高亮」小徽章。
+///
+/// 批问条目不再挂「问」小 chip —— 问题行本身就写着完整问题（信息更全），
+/// 同一问题只出现一次；纯高亮没有问题行，保留「高亮」徽章区分（Juno build 6）。
 class AnnotationTagBadge extends StatelessWidget {
-  const AnnotationTagBadge({super.key, required this.hasQuestion});
-
-  final bool hasQuestion;
+  const AnnotationTagBadge({super.key});
 
   @override
   Widget build(BuildContext context) {
     final s = DayGetStrings.of(context);
-    return AppBadge(text: hasQuestion ? s.batchQuestionTag : s.highlightLabel);
+    return AppBadge(text: s.highlightLabel);
   }
 }
 
@@ -24,7 +24,9 @@ class AnnotationTagBadge extends StatelessWidget {
 /// 不再用对勾/圆点；展开、清单与卡片均按此显示，语义由 [Semantics] 表达。
 enum AnnotationStatusKind { unanswered, unread, read, highlightOnly }
 
-/// 状态小字标签：未答 / 未读 / 已读 / 还没有提问（四语言，不只靠颜色/形状）。
+/// 状态小字标签（Juno build 6：还没答/未读/已读/还没问过）：全部弱化为浅灰小字，不再用醒目徽章抢注意力；
+/// 未读（有答案还没看）在文字前加一颗 6pt 小圆点 + 字色略深，已读是纯浅灰字，
+/// 未读/已读仍一眼可区分（不只靠颜色，圆点 + 文案双保险）。
 class AnnotationStatusLabel extends StatelessWidget {
   const AnnotationStatusLabel({super.key, required this.kind});
 
@@ -41,31 +43,41 @@ class AnnotationStatusLabel extends StatelessWidget {
       AnnotationStatusKind.read => s.readLabel,
       AnnotationStatusKind.highlightOnly => s.noQuestionYetLabel,
     };
-    final emphasized = kind == AnnotationStatusKind.unread;
-    final background = emphasized
-        ? scheme.primary
-        : scheme.onSurface.withValues(alpha: tokens.isDark ? 0.10 : 0.06);
-    final foreground = emphasized ? scheme.surface : scheme.onSurfaceVariant;
+    final unread = kind == AnnotationStatusKind.unread;
+    final foreground = unread
+        ? scheme.onSurface.withValues(alpha: 0.82)
+        : scheme.onSurfaceVariant.withValues(alpha: 0.72);
+    final text = Text(
+      label,
+      maxLines: 1,
+      style: tokens.textTheme.labelSmall?.copyWith(
+        fontSize: 11,
+        height: 14 / 11,
+        fontWeight: unread ? FontWeight.w600 : FontWeight.w400,
+        color: foreground,
+      ),
+    );
     return Semantics(
       label: label,
       child: ExcludeSemantics(
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-          decoration: BoxDecoration(
-            color: background,
-            borderRadius: BorderRadius.circular(999),
-          ),
-          child: Text(
-            label,
-            maxLines: 1,
-            style: tokens.textTheme.labelSmall?.copyWith(
-              fontSize: 11,
-              height: 14 / 11,
-              fontWeight: FontWeight.w600,
-              color: foreground,
-            ),
-          ),
-        ),
+        child: unread
+            ? Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    key: const ValueKey('status-unread-dot'),
+                    width: 6,
+                    height: 6,
+                    decoration: BoxDecoration(
+                      color: scheme.onSurface.withValues(alpha: 0.72),
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  text,
+                ],
+              )
+            : text,
       ),
     );
   }

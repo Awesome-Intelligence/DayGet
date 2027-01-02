@@ -37,9 +37,9 @@ class AnnotationJumpTarget {
 
 /// 标注清单页：只看标注复习 —— 默认折叠成一行摘要（先看问了什么），
 /// 点开展开问题 + 回答（结论/依据分层）；分组标题用对话主题；按「日期 · 主题」
-/// 分组；折叠行用统一状态小字标签（未答/未读/已读/还没有提问），纯高亮折叠态
+/// 分组；折叠行用统一状态小字标签（还没答/未读/已读/还没问过），纯高亮折叠态
 /// 即带半句前后文；左滑或长按菜单删除（首次轻提示）；底部复习小结与可点筛选样式的
-/// 「只看未答」（全部基于真实数据）。
+/// 「只看还没答」（全部基于真实数据）。
 class AnnotationListPage extends StatefulWidget {
   const AnnotationListPage({super.key, required this.controller});
 
@@ -522,8 +522,10 @@ class _AnnotationListCard extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  AnnotationTagBadge(hasQuestion: annotation.hasQuestion),
-                  SizedBox(width: themedSpace(context, 8)),
+                  if (!annotation.hasQuestion) ...[
+                    const AnnotationTagBadge(),
+                    SizedBox(width: themedSpace(context, 8)),
+                  ],
                   Expanded(
                     child: Text(
                       summary,

@@ -34,13 +34,15 @@ void main() {
       expect(span.style?.decorationColor, isNotNull);
     }
 
-    // 不再用①②③编号：批问挂「问」小标记，纯高亮挂「高亮」。
+    // 去重：批问条目不挂「问」chip（问题行本身就是问题，只出现一次）；
+    // 纯高亮没有问题行，保留「高亮」标记；仍不出现①②编号。
     expect(find.text('①'), findsNothing);
     expect(find.text('②'), findsNothing);
+    expect(find.text('问'), findsNothing);
     expect(
       find.descendant(
         of: find.byKey(const ValueKey('annotation-badge-a1')),
-        matching: find.text('问'),
+        matching: find.text('什么是光合作用？'),
       ),
       findsOneWidget,
     );
@@ -93,8 +95,8 @@ void main() {
     );
     expect(find.byKey(const ValueKey('annotation-badge-a3')), findsNothing);
     expect(find.byKey(const ValueKey('annotation-badge-a1')), findsOneWidget);
-    // 纯高亮展开卡片用用户语言的「还没有提问」+ 半句上下文，不再出现系统腔。
-    expect(find.text('还没有提问'), findsOneWidget);
+    // 纯高亮展开卡片用用户语言的「还没问过」+ 半句上下文，不再出现系统腔。
+    expect(find.text('还没问过'), findsOneWidget);
     expect(find.textContaining('纯高亮'), findsNothing);
 
     // 未定位标注收进专区，详情就地展示。
@@ -303,7 +305,7 @@ void main() {
     );
     expect(find.text('新答案一'), findsWidgets);
 
-    // 状态统一为小字标签：展开的 a1 已读，折叠的 a2 已读（刚展开看过），a3 纯高亮 → 还没有提问；
+    // 状态统一为小字标签：展开的 a1 已读，折叠的 a2 已读（刚展开看过），a3 纯高亮 → 还没问过；
     // 不再用无图例的对勾。
     expect(find.byIcon(Icons.check_circle), findsNothing);
     expect(
@@ -323,7 +325,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byKey(const ValueKey('annotation-badge-a3')),
-        matching: find.text('还没有提问'),
+        matching: find.text('还没问过'),
       ),
       findsOneWidget,
     );
@@ -338,7 +340,7 @@ void main() {
       find.descendant(
         of: find.byKey(const ValueKey('annotation-badge-a3')),
         matching: find.byWidgetPredicate(
-          (widget) => widget is Semantics && widget.properties.label == '还没有提问',
+          (widget) => widget is Semantics && widget.properties.label == '还没问过',
         ),
       ),
       findsOneWidget,

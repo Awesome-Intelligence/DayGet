@@ -15,6 +15,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../chat/conversation_controller.dart';
 import '../chat/conversation_message.dart';
+import '../chat/document_import.dart';
 import '../i18n/dayget_strings.dart';
 import 'annotated_answer.dart';
 
@@ -181,7 +182,11 @@ class DocumentMessageCard extends StatelessWidget {
                         const SizedBox(height: 2),
                         Text(
                           message.attachmentNote ??
-                              s.charCount(message.text.length),
+                              DocumentImporter.metaLine(
+                                s,
+                                message.attachmentFormat,
+                                message.text,
+                              ),
                           style: tokens.textTheme.bodySmall?.copyWith(
                             color: scheme.onSurfaceVariant,
                           ),
@@ -242,6 +247,19 @@ class _DocumentViewPage extends StatelessWidget {
                   if (message.attachmentNote != null) ...[
                     Text(
                       message.attachmentNote!,
+                      style: tokens.textTheme.bodySmall?.copyWith(
+                        color: tokens.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    SizedBox(height: themedSpace(context, 10)),
+                  ] else ...[
+                    Text(
+                      DocumentImporter.metaLine(
+                        s,
+                        message.attachmentFormat,
+                        message.text,
+                      ),
+                      key: const ValueKey('document-view-meta'),
                       style: tokens.textTheme.bodySmall?.copyWith(
                         color: tokens.colorScheme.onSurfaceVariant,
                       ),

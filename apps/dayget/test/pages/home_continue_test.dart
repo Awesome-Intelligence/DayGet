@@ -172,7 +172,7 @@ void main() {
     // 更新时间真实标签（今天 HH:mm）。
     expect(find.textContaining(s.todayLabel), findsWidgets);
 
-    // 标注真实计数：待问 1 · 已答 1（纯高亮不计），点进标注清单。
+    // 标注真实计数（人话版）：还没答 1 · 已回答 1（纯高亮不计），点进标注清单。
     expect(find.byKey(const ValueKey('home-annotation-summary')), findsOneWidget);
     expect(find.text(s.homeAnnotationCounts(1, 1)), findsOneWidget);
     await tester.ensureVisible(
@@ -193,7 +193,8 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('home-recent-c2')));
     await tester.pumpAndSettle();
     expect(find.byType(ChatPage), findsOneWidget);
-    expect(find.text('劳动合同试用期多久？'), findsOneWidget);
+    // 顶栏对话题目（取首问）+ 用户气泡各一处。
+    expect(find.text('劳动合同试用期多久？'), findsWidgets);
     expect(find.text('试用期最长六个月。'), findsOneWidget);
   });
 
@@ -227,7 +228,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(ChatPage), findsOneWidget);
     expect(runtime.inputs, [s.emptyChatPresets.first]);
-    expect(find.text(s.emptyChatPresets.first), findsOneWidget);
+    // 首问同时成为用户气泡与顶栏对话题目。
+    expect(find.text(s.emptyChatPresets.first), findsWidgets);
     expect(find.text('预设问题的回答'), findsOneWidget);
   });
 }

@@ -2,6 +2,42 @@ part of 'conversation_controller.dart';
 
 /// 对话历史管理：真实历史列表、搜索、置顶、重命名、删除、标注提问计数。
 extension ConversationControllerConversations on ConversationController {
+  /// 对话页顶栏标题：优先已存题目（用户重命名 / 首个提问自动生成的前 20 字）；
+  /// 没有存盘题目（老对话只有占位名）时取首条用户提问；空对话显示「新对话」占位。
+  /// 超长标题由页头 Text 单行省略号截断，不挤压两侧按钮。
+  String get currentConversationTitle {
+    final meta = _conversations
+        .where((c) => c.id == _currentConversationId)
+        .firstOrNull;
+    final stored = meta?.title.trim() ?? '';
+    if (stored.isNotEmpty && !_isPlaceholderTitle(stored)) return stored;
+    return _firstQuestionTitle(_messages) ?? _strings.newConversationTitle;
+  }
+
+  /// 各语言「新对话 / 历史对话」占位名（含旧语言写入的占位名），都不算真实题目。
+  static final Set<String> _placeholderTitles = {
+    for (final s in [
+      DayGetStrings.chinese,
+      DayGetStrings.traditionalChinese,
+      DayGetStrings.english,
+      DayGetStrings.japanese,
+    ]) ...[s.newConversationTitle, s.legacyConversationTitle],
+  };
+
+  static bool _isPlaceholderTitle(String title) =>
+      _placeholderTitles.contains(title);
+
+  static String? _firstQuestionTitle(List<ConversationMessage> messages) {
+    for (final m in messages) {
+      if (m.role == MessageRole.user && m.text.trim().isNotEmpty) {
+        final text = m.text.trim().replaceAll(RegExp(r'\s+'), ' ');
+        final runes = text.runes.toList();
+        return runes.length <= 24 ? text : String.fromCharCodes(runes.take(24));
+      }
+    }
+    return null;
+  }
+
   /// 某条对话的消息（当前对话或其它对话）。
   List<ConversationMessage> _messagesFor(String id) =>
       id == _currentConversationId
@@ -35,7 +71,7 @@ extension ConversationControllerConversations on ConversationController {
     ];
   }
 
-  /// 标注提问的真实计数：待问（有提问未回填答案）/ 已答（有提问且已回填）。
+  /// 标注提问的真实计数：还没答（有提问未回填答案）/ 已回答（有提问且已回填）。
   /// 纯高亮不计；只统计可标注（已完成助手）消息上的标注。
   ({int pending, int answered}) get annotationQuestionCounts {
     var pending = 0;

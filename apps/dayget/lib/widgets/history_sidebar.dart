@@ -155,30 +155,53 @@ class _HistorySidebarState extends State<HistorySidebar> {
                   ),
                 );
               }
+              // 置顶与选中用两套视觉语言：置顶 = 独立「置顶」分区标题 + 中性
+              // 图钉；当前选中 = 行背景高亮 + 标题强调色加粗。两者同时成立
+              // （置顶且正打开）时既在置顶分区里、又有选中底色，一眼能分清。
+              final pinned = [
+                for (final item in items)
+                  if (item.pinned) item,
+              ];
+              final recent = [
+                for (final item in items)
+                  if (!item.pinned) item,
+              ];
+              Widget row(ConversationMeta item) => _HistoryRow(
+                key: ValueKey('sidebar-conversation-${item.id}'),
+                conversation: item,
+                selected: item.id == widget.controller.currentConversationId,
+                onTap: () => _openConversation(context, item.id),
+                onAction: (index) {
+                  switch (index) {
+                    case 0:
+                      widget.controller.setPinned(item.id, !item.pinned);
+                    case 1:
+                      unawaited(_rename(context, item));
+                    case 2:
+                      unawaited(_delete(context, item));
+                  }
+                },
+              );
+              final hasSections = pinned.isNotEmpty && recent.isNotEmpty;
               return ListView(
                 padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
                 children: [
-                  for (final item in items)
-                    _HistoryRow(
-                      key: ValueKey('sidebar-conversation-${item.id}'),
-                      conversation: item,
-                      selected:
-                          item.id == widget.controller.currentConversationId,
-                      onTap: () => _openConversation(context, item.id),
-                      onAction: (index) {
-                        switch (index) {
-                          case 0:
-                            widget.controller.setPinned(
-                              item.id,
-                              !item.pinned,
-                            );
-                          case 1:
-                            unawaited(_rename(context, item));
-                          case 2:
-                            unawaited(_delete(context, item));
-                        }
-                      },
+                  if (pinned.isNotEmpty) ...[
+                    _SidebarSectionLabel(
+                      key: const ValueKey('sidebar-pinned-header'),
+                      text: s.pinnedSectionTitle,
                     ),
+                    for (final item in pinned) row(item),
+                  ],
+                  if (hasSections) const SizedBox(height: 8),
+                  if (recent.isNotEmpty) ...[
+                    if (hasSections)
+                      _SidebarSectionLabel(
+                        key: const ValueKey('sidebar-recent-header'),
+                        text: s.recentSectionTitle,
+                      ),
+                    for (final item in recent) row(item),
+                  ],
                 ],
               );
             },
@@ -256,6 +279,28 @@ class _HistorySidebarState extends State<HistorySidebar> {
             onPressed: widget.onImport,
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// 侧栏历史分区标题（置顶 / 最近）：小号灰字，与列表行区分开。
+class _SidebarSectionLabel extends StatelessWidget {
+  const _SidebarSectionLabel({super.key, required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = KitTheme.of(context);
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(12, 6, 12, 4),
+      child: Text(
+        text,
+        style: tokens.textTheme.labelMedium?.copyWith(
+          color: tokens.colorScheme.onSurfaceVariant,
+          fontWeight: FontWeight.w600,
+        ),
       ),
     );
   }
@@ -356,7 +401,9 @@ class _HistoryRow extends StatelessWidget {
                     child: Icon(
                       themedIcon(context, Icons.push_pin),
                       size: 14,
-                      color: selected ? accent : tokens.colorScheme.onSurfaceVariant,
+                      // 图钉保持中性灰，不跟着选中态变强调色：置顶靠分区 +
+                      // 图钉表达，选中靠底色 + 强调色标题表达，互不抢语义。
+                      color: tokens.colorScheme.onSurfaceVariant,
                     ),
                   ),
                 Expanded(

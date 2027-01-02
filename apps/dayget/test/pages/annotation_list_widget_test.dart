@@ -41,15 +41,11 @@ void main() {
     expect(find.text('光合作用是…'), findsNothing);
     expect(find.text('问题：什么是光合作用？'), findsNothing);
     expect(find.byKey(const ValueKey('list-jump-a1')), findsNothing);
-    // 批问有「问」标记，纯高亮无编号（不出现①②）。
+    // 去重：批问条目不挂「问」chip，同一问题只出现一次（问题行）；
+    // 纯高亮无问题行，保留「高亮」标记；不出现①②编号。
     expect(find.text('①'), findsNothing);
-    expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('annotation-list-item-a1')),
-        matching: find.text('问'),
-      ),
-      findsOneWidget,
-    );
+    expect(find.text('问'), findsNothing);
+    expect(find.text('什么是光合作用？'), findsOneWidget);
     expect(
       find.descendant(
         of: find.byKey(const ValueKey('annotation-list-item-a3')),
@@ -104,10 +100,10 @@ void main() {
     await pumpSeeded(tester, store: store, runtime: runtime);
     await openList(tester);
 
-    // 展开没回答的 a2：显示「还没有回答」+ 重试按钮。
+    // 展开没回答的 a2：显示「还没回答」+ 重试按钮。
     await tester.tap(find.byKey(const ValueKey('annotation-list-item-a2')));
     await tester.pumpAndSettle();
-    expect(find.text('还没有回答'), findsOneWidget);
+    expect(find.text('还没回答'), findsOneWidget);
     expect(find.byKey(const ValueKey('list-retry-a2')), findsOneWidget);
 
     // 点重试 → 先进入生成中状态（请求未完成）。
@@ -248,7 +244,7 @@ void main() {
     expect(find.text('今天 · 对话 #2'), findsNothing);
   });
 
-  testWidgets('标注清单：统一小字状态标签（未读/未答/还没有提问），展开后变已读', (tester) async {
+  testWidgets('标注清单：统一小字状态标签（未读/还没答/还没问过），展开后变已读', (tester) async {
     final store = await seedStore();
     await pumpSeeded(tester, store: store);
     await openList(tester);
@@ -269,11 +265,35 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('未读'), findsOneWidget);
-    expect(find.text('未答'), findsNWidgets(2));
-    expect(find.text('还没有提问'), findsOneWidget);
-    // 不再用圆点体系。
+    expect(find.text('还没答'), findsNWidgets(2));
+    expect(find.text('还没问过'), findsOneWidget);
+    // 旧版常驻圆点体系仍是移除状态；build 6 未读弱化为浅灰小字 + 6pt 小圆点。
     expect(find.byKey(const ValueKey('list-dot-unread-a1')), findsNothing);
     expect(find.byKey(const ValueKey('list-dot-unanswered-a2')), findsNothing);
+    final unreadDot = find.byKey(const ValueKey('status-unread-dot'));
+    expect(unreadDot, findsOneWidget, reason: '未读带小圆点');
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('list-status-unread-a1')),
+        matching: unreadDot,
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('list-status-read-a1')),
+        matching: unreadDot,
+      ),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('list-status-read-a1')),
+        matching: find.text('已读'),
+      ),
+      findsNothing,
+      reason: 'a1 此时仍未读，还没有已读标签',
+    );
 
     await tester.tap(find.byKey(const ValueKey('annotation-list-item-a1')));
     await tester.pumpAndSettle();
@@ -282,6 +302,14 @@ void main() {
       findsNothing,
     );
     expect(find.byKey(const ValueKey('list-status-read-a1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('status-unread-dot')), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('list-status-read-a1')),
+        matching: find.text('已读'),
+      ),
+      findsOneWidget,
+    );
     expect(
       find.byKey(const ValueKey('list-status-unanswered-a2')),
       findsOneWidget,
@@ -318,7 +346,7 @@ void main() {
     expect(find.byKey(const ValueKey('annotation-list-item-a2')), findsNothing);
   });
 
-  testWidgets('标注清单：复习小结统计 + 只看未答筛选', (tester) async {
+  testWidgets('标注清单：复习小结统计 + 只看还没答筛选', (tester) async {
     final store = await seedStore();
     await pumpSeeded(tester, store: store);
     await openList(tester);
@@ -335,13 +363,13 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('复习小结'), findsOneWidget);
-    expect(find.text('共 4 条标注：1 条已答 · 2 条未答 · 1 条还没有提问'), findsOneWidget);
+    expect(find.text('共 4 条标注：1 条已回答 · 2 条还没答 · 1 条还没问过'), findsOneWidget);
 
     await tester.ensureVisible(
       find.byKey(const ValueKey('list-review-filter')),
     );
     await tester.pumpAndSettle();
-    // 「只看未答」是可点筛选样式（KitFilterChip）：未选中 → 选中态可区分。
+    // 「只看还没答」是可点筛选样式（KitFilterChip）：未选中 → 选中态可区分。
     expect(
       tester
           .widget<KitFilterChip>(

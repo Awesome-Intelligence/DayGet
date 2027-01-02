@@ -13,7 +13,6 @@ import '../chat/annotation.dart';
 import '../chat/answer_document.dart';
 import '../chat/conversation_message.dart';
 import '../i18n/dayget_strings.dart';
-import 'annotation_common.dart';
 import 'annotation_composer.dart';
 import 'annotatable_text.dart';
 
@@ -45,7 +44,7 @@ class ChatEmptyState extends StatelessWidget {
     return SingleChildScrollView(
       padding: themedInsets(
         context,
-        EdgeInsets.fromLTRB(16, 12, 16, questioning ? 320 : 16),
+        EdgeInsets.fromLTRB(16, 8, 16, questioning ? 320 : 8),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -65,20 +64,22 @@ class ChatEmptyState extends StatelessWidget {
                 color: tokens.colorScheme.onSurfaceVariant,
               ),
             ),
-          SizedBox(height: themedSpace(context, 16)),
+          SizedBox(height: themedSpace(context, 8)),
+          _AskDemoStrip(strings: s),
+          SizedBox(height: themedSpace(context, 8)),
           _ExampleAnswer(
             strings: s,
             onAsk: onAsk,
             onQuestioningChanged: onQuestioningChanged,
           ),
-          SizedBox(height: themedSpace(context, 16)),
+          SizedBox(height: themedSpace(context, 10)),
           Text(
             s.examplePresetsLabel,
             style: tokens.textTheme.labelMedium?.copyWith(
               color: tokens.colorScheme.onSurfaceVariant,
             ),
           ),
-          SizedBox(height: themedSpace(context, 8)),
+          SizedBox(height: themedSpace(context, 6)),
           Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -92,6 +93,122 @@ class ChatEmptyState extends StatelessWidget {
                       : () => unawaited(onAskPreset(s.emptyChatPresets[i])),
                 ),
             ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 小尺寸「划线就能问」示例条：一句示例段落里高亮划线 + 冒出的提问小气泡。
+///
+/// 纯展示插画（不可点）：没有 InkWell / 涟漪 / 边框 / 箭头，浅色卡片 + 浅色
+/// 气泡，左上角明示「示例」，不长得像按钮误导；不占大块、不编造真实数据。
+class _AskDemoStrip extends StatelessWidget {
+  const _AskDemoStrip({required this.strings});
+
+  final DayGetStrings strings;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = KitTheme.of(context);
+    final scheme = tokens.colorScheme;
+    final s = strings;
+    final text = s.demoStripText;
+    final highlight = s.demoStripHighlight;
+    final start = highlight.isEmpty ? -1 : text.indexOf(highlight);
+    final baseStyle = tokens.textTheme.bodySmall?.copyWith(
+      fontSize: 13,
+      height: 1.4,
+      color: scheme.onSurface,
+    );
+    final markStyle = baseStyle?.copyWith(
+      fontWeight: FontWeight.w600,
+      backgroundColor: scheme.primary.withValues(
+        alpha: tokens.isDark ? 0.28 : 0.12,
+      ),
+      decoration: TextDecoration.underline,
+      decorationColor: scheme.primary.withValues(alpha: 0.55),
+      decorationThickness: 0.9,
+    );
+    final spans = start < 0
+        ? [TextSpan(text: text)]
+        : [
+            if (start > 0) TextSpan(text: text.substring(0, start)),
+            TextSpan(text: highlight, style: markStyle),
+            if (start + highlight.length < text.length)
+              TextSpan(text: text.substring(start + highlight.length)),
+          ];
+    return Container(
+      key: const ValueKey('ask-demo-strip'),
+      padding: const EdgeInsets.fromLTRB(12, 7, 12, 8),
+      decoration: BoxDecoration(
+        color: tokens.extras.surfaceVariant,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.gesture, size: 14, color: scheme.onSurfaceVariant),
+              const SizedBox(width: 4),
+              Text(
+                s.demoStripLabel,
+                style: tokens.textTheme.labelSmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 3),
+          Text.rich(
+            TextSpan(style: baseStyle, children: spans),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+          const SizedBox(height: 4),
+          // 冒出的提问小气泡：浅色底、无边框、不可点（纯示意）。
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: Container(
+              key: const ValueKey('ask-demo-bubble'),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: scheme.primary.withValues(
+                  alpha: tokens.isDark ? 0.20 : 0.10,
+                ),
+                borderRadius: const BorderRadius.only(
+                  topLeft: Radius.circular(12),
+                  topRight: Radius.circular(12),
+                  bottomLeft: Radius.circular(12),
+                  bottomRight: Radius.circular(4),
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.chat_bubble_outline,
+                    size: 12,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 4),
+                  Flexible(
+                    child: Text(
+                      s.demoStripQuestion,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: tokens.textTheme.labelMedium?.copyWith(
+                        fontSize: 12,
+                        height: 16 / 12,
+                        color: scheme.onSurface,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         ],
       ),
@@ -271,7 +388,7 @@ class _ExampleAnswerState extends State<_ExampleAnswer>
       key: const ValueKey('example-answer'),
       padding: themedInsets(
         context,
-        const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       ),
       decoration: BoxDecoration(
         color: tokens.extras.surfaceVariant,
@@ -301,7 +418,7 @@ class _ExampleAnswerState extends State<_ExampleAnswer>
               ),
             ],
           ),
-          SizedBox(height: themedSpace(context, 8)),
+          SizedBox(height: themedSpace(context, 6)),
           AnnotatableText(
             key: _textKey,
             document: _document,
@@ -341,21 +458,12 @@ class _ExampleAnswerState extends State<_ExampleAnswer>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      AnnotationTagBadge(hasQuestion: true),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          s.exampleQuestion,
-                          style: tokens.textTheme.bodyMedium?.copyWith(
-                            color: scheme.onSurface,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ],
+                  Text(
+                    s.exampleQuestion,
+                    style: tokens.textTheme.bodyMedium?.copyWith(
+                      color: scheme.onSurface,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                   const SizedBox(height: 4),
                   Semantics(

@@ -228,7 +228,7 @@ void main() {
     controller.dispose();
   });
 
-  test('标注提问计数：只数有提问的标注（待问 / 已答），纯高亮不计', () async {
+  test('标注提问计数：只数有提问的标注（还没答 / 已回答），纯高亮不计', () async {
     final store = newStore();
     final document = AnswerDocument.parse(
       '光合作用是植物利用光能合成有机物的过程。呼吸作用释放能量。',
@@ -291,5 +291,69 @@ void main() {
     expect(empty.annotationQuestionCounts, (pending: 0, answered: 0));
     controller.dispose();
     empty.dispose();
+  });
+
+  test('顶栏标题：空对话占位「新对话」→ 首问题目 → 重命名跟随；切换对话跟着换', () async {
+    final store = newStore();
+    final runtime = FakeAgentRuntime(
+      replies: [
+        const FakeReply.text('回答一'),
+        const FakeReply.text('回答二'),
+      ],
+    );
+    final controller = _controller(
+      EntityStorePowered(store),
+      MemoryStorageBackend(),
+      runtime,
+    );
+    await controller.load();
+    // 空对话：显示「新对话」占位。
+    expect(controller.currentConversationTitle, '新对话');
+
+    // 首问后：题目取首问（≤20 字原样）。
+    await controller.send('光合作用是什么？');
+    expect(controller.currentConversationTitle, '光合作用是什么？');
+    final firstId = controller.currentConversationId;
+
+    // 重命名后：显示新题目。
+    controller.renameConversation(firstId, '生物复习：光合作用');
+    expect(controller.currentConversationTitle, '生物复习：光合作用');
+
+    // 新建对话：回到「新对话」占位；首问超 20 字取前 20 字题目。
+    controller.newConversation();
+    expect(controller.currentConversationTitle, '新对话');
+    await controller.send('光合作用发生在叶绿体的哪个部位以及需要哪些条件才能进行？');
+    expect(controller.currentConversationTitle, '光合作用发生在叶绿体的哪个部位以及需要哪');
+
+    // 切回旧对话：标题跟着换回重命名后的题目。
+    controller.switchConversation(firstId);
+    expect(controller.currentConversationTitle, '生物复习：光合作用');
+    controller.dispose();
+  });
+
+  test('顶栏标题：存盘题目只有占位名（老对话）时取首条用户提问', () async {
+    final store = newStore();
+    final repo = ConversationRepository(store);
+    await repo.save(
+      ConversationMessage(
+        id: 'u1',
+        seq: 1,
+        role: MessageRole.user,
+        text: '  这是老对话的第一条提问\n带换行  ',
+        createdAt: DateTime(2026, 12, 30),
+      ),
+    );
+    final meta = MemoryStorageBackend();
+    await meta.write(
+      '[{"id":"legacy","title":"历史对话","updatedAt":"","pinned":false}]',
+    );
+    final controller = _controller(
+      EntityStorePowered(store),
+      meta,
+      FakeAgentRuntime(),
+    );
+    await controller.load();
+    expect(controller.currentConversationTitle, '这是老对话的第一条提问 带换行');
+    controller.dispose();
   });
 }

@@ -75,6 +75,14 @@ class _ZhHantDayGetStrings extends _ZhDayGetStrings {
   @override
   String get exampleTapHint => '試試劃一下上面高亮這句';
   @override
+  String get demoStripLabel => '範例 · 劃線就能問';
+  @override
+  String get demoStripText => '植物用光能合成有機物，把光能變成化學能。';
+  @override
+  String get demoStripHighlight => '把光能變成化學能儲存起來';
+  @override
+  String get demoStripQuestion => '這裡說的化學能是什麼？';
+  @override
   String get exampleAnswerMarkdown =>
       '租房合約常約定：租期屆滿前 30 天未書面提出不續租的，自動續期一年。提前退租違約金一般不超過一個月租金；但房屋有漏水、甲醛超標等影響居住安全的問題時，租客可隨時解約且無需付違約金。';
   @override
@@ -122,9 +130,9 @@ class _ZhHantDayGetStrings extends _ZhDayGetStrings {
   @override
   String get answerLabel => '回答';
   @override
-  String get noQuestionYetLabel => '還沒有提問';
+  String get noQuestionYetLabel => '還沒問過';
   @override
-  String get noAnswerYetPrompt => '還沒有回答，點「批問」可一起問';
+  String get noAnswerYetPrompt => '還沒回答，點「批問」可一起問';
   @override
   String orphanSectionTitle(int count) => '找不到原文的標註（$count）';
   @override
@@ -134,7 +142,6 @@ class _ZhHantDayGetStrings extends _ZhDayGetStrings {
   @override
   String get orphanCannotLocate => '原文已變化，無法定位';
   @override
-  String get batchQuestionTag => '問';
   @override
   String get deleteAnnotationTitle => '刪除這條標註？';
   @override
@@ -174,9 +181,9 @@ class _ZhHantDayGetStrings extends _ZhDayGetStrings {
   @override
   String get annotationListEmptyHint => '還沒有標註：在 AI 回答上劃一句試試';
   @override
-  String get noAnswerYet => '還沒有回答';
+  String get noAnswerYet => '還沒回答';
   @override
-  String get unansweredLabel => '未答';
+  String get unansweredLabel => '還沒答';
   @override
   String get unreadLabel => '未讀';
   @override
@@ -193,13 +200,13 @@ class _ZhHantDayGetStrings extends _ZhDayGetStrings {
     int answered,
     int unanswered,
     int highlights,
-  ) => '共 $total 條標註：$answered 條已答 · $unanswered 條未答 · $highlights 條還沒有提問';
+  ) => '共 $total 條標註：$answered 條已回答 · $unanswered 條還沒答 · $highlights 條還沒問過';
   @override
-  String get reviewOnlyUnanswered => '只看未答';
+  String get reviewOnlyUnanswered => '只看還沒答';
   @override
   String get reviewShowAll => '顯示全部';
   @override
-  String get reviewNoUnanswered => '沒有未答的標註';
+  String get reviewNoUnanswered => '所有標註都回答過了';
   @override
   String get aiEmptyReply => 'AI 沒有返回內容，請重試';
   @override
@@ -375,11 +382,15 @@ class _ZhHantDayGetStrings extends _ZhDayGetStrings {
   String get homeEmptyGuide => '還沒有對話，從下面選個問題開始，或新增一個對話。';
   @override
   String homeAnnotationCounts(int pending, int answered) =>
-      '待問 $pending · 已答 $answered';
+      '還沒答 $pending · 已回答 $answered';
   @override
   String get sidebarNoConversations => '還沒有對話';
   @override
   String get pinConversation => '釘選';
+  @override
+  String get pinnedSectionTitle => '釘選';
+  @override
+  String get recentSectionTitle => '最近';
   @override
   String get unpinConversation => '取消釘選';
   @override
